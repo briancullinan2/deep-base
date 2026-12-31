@@ -33,14 +33,14 @@ interface OpsConsoleProps {
 }
 
 const SPECIES_META: Record<SpeciesType, { label: string; color: string }> = {
-  operative: { label: 'Operative', color: '#CBD5E1' },
+  operative: { label: 'MIB Agent', color: '#CBD5E1' },
   scientist: { label: 'Scientist', color: '#5EEAD4' },
   grey: { label: 'Grey', color: '#94A3B8' },
   reptilian: { label: 'Reptilian', color: '#EAB656' },
 };
 
 const BIO_PRINT_OPTIONS: Array<{ species: SpeciesType; label: string; cost: number; note: string }> = [
-  { species: 'operative', label: 'Operative', cost: 320, note: 'Security & radar crew' },
+  { species: 'operative', label: 'MIB Agent', cost: 320, note: 'Black-suit field & training' },
   { species: 'scientist', label: 'Scientist', cost: 420, note: 'Boosts Lab RP yield' },
   { species: 'grey', label: 'Grey Envoy', cost: 680, note: 'High Embassy & Lab fees' },
   { species: 'reptilian', label: 'Reptilian', cost: 950, note: 'Summit prestige & high CR' },
@@ -151,7 +151,7 @@ export function OpsConsole({
 
   return (
     <aside
-      className="fixed top-13 bottom-0 right-0 z-30 w-full max-w-[390px] bg-[#101216]/96 backdrop-blur-md border-l border-[#D4A24E]/35 shadow-2xl flex flex-col text-[#EFE7D5]"
+      className="fixed top-13 bottom-0 right-0 z-30 w-full max-w-[390px] bg-[#101216]/96 backdrop-blur-md border-l border-[#D4A24E]/35 shadow-2xl flex flex-col text-[#EFE7D5] safe-pb safe-pr"
       aria-label="Facility Management Console"
     >
       {/* Header */}
@@ -573,7 +573,7 @@ export function OpsConsole({
           <>
             <section className="space-y-2 pb-4 border-b border-[#D4A24E]/18">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums text-[#BFB5A3]">
-                <span>Operatives {snapshot.speciesCounts.operative}</span>
+                <span>MIB Agents {snapshot.speciesCounts.operative}</span>
                 <span>·</span>
                 <span className="text-[#5EEAD4]">Scientists {snapshot.speciesCounts.scientist}</span>
                 <span>·</span>

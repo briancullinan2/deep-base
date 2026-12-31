@@ -31,15 +31,15 @@ import { soundEngine } from './audio';
 const SAVE_KEY = 'deep_base_save_v2';
 
 const FIRST_NAMES: Record<SpeciesType, string[]> = {
-  operative: ['Vance', 'Keller', 'Mercer', 'Sato', 'Hayes', 'Reyes', 'Cross', 'Hale', 'Nolan', 'Voss'],
+  operative: ['Agent K', 'Agent J', 'Agent M', 'Agent O', 'Agent Zed', 'Agent V', 'Agent T', 'Agent W', 'Agent L', 'Agent R'],
   scientist: ['Dr. Chen', 'Dr. Aris', 'Dr. Patel', 'Dr. Lind', 'Dr. Novak', 'Dr. Okafor', 'Dr. Klein', 'Dr. Cho'],
   grey: ['Zet-4', 'Oris', 'Kael-9', 'Vex', 'Lumis', 'Taren', 'Solin', 'Nyx-2'],
   reptilian: ['Lord Vrak', 'Consul Ssar', 'Magister Keth', 'Archon Drak', 'Envoy Thul', 'Dignitary Zar'],
 };
 
 const ROLE_TITLES: Record<SpeciesType, string[]> = {
-  operative: ['Security Chief', 'Radar Analyst', 'Vault Guard', 'Shift Captain'],
-  scientist: ['Xenobiologist', 'Bio-Printer Lead', 'Reactor Physicist', 'Cryo Specialist'],
+  operative: ['Field Handler', 'Tactical Trainer', 'Neuralyzer Tech', 'Armory Officer', 'Cover Archivist'],
+  scientist: ['Xenobiologist', 'Bio-Printer Lead', 'Saucer Engineer', 'Cryo Specialist'],
   grey: ['Signal Envoy', 'Tech Auditor', 'Star Diplomat', 'Stasis Observer'],
   reptilian: ['Council Delegate', 'High Archon', 'Treaty Envoy', 'Elder Magistrate'],
 };
@@ -187,6 +187,73 @@ const EVENT_POOL: Array<Omit<ActiveEvent, 'id'>> = [
       },
     ],
   },
+  {
+    title: 'Witness Spotted the Maglev',
+    category: 'security',
+    description: 'Two hikers near the mountain radar outpost filmed a glowing rail vent. The Neuralyzer Bureau recommends immediate cover-up.',
+    choices: [
+      {
+        id: 'flash_cover',
+        label: 'Dispatch Black-Suit Team',
+        effectText: '-240 CR · +14 Cover · +8% Satisfaction',
+        creditsDelta: -240,
+        satisfactionDelta: 8,
+        coverBoost: 14,
+      },
+      {
+        id: 'weather_balloon',
+        label: 'Release Weather Balloon Story',
+        effectText: '+190 CR · -5% Satisfaction',
+        creditsDelta: 190,
+        satisfactionDelta: -5,
+      },
+    ],
+  },
+  {
+    title: 'Mini-Blaster Calibration Test',
+    category: 'bio',
+    description: 'The Advanced Equipment Lab finished tuning a palm-sized plasma sidearm with extreme recoil. Scientists request live range clearance.',
+    choices: [
+      {
+        id: 'range_test',
+        label: 'Run Training Lab Trial',
+        effectText: '+560 CR · +6 RP · +5% Satisfaction',
+        creditsDelta: 560,
+        rpDelta: 6,
+        satisfactionDelta: 5,
+      },
+      {
+        id: 'sell_spec',
+        label: 'License Schematic to Orbital Wing',
+        effectText: '+920 CR · +2 RP',
+        creditsDelta: 920,
+        rpDelta: 2,
+      },
+    ],
+  },
+  {
+    title: 'Black-Suit Recruitment Drive',
+    category: 'diplomacy',
+    description: 'Three elite surface agents passed the blank-page exam and requested immediate induction at the Training Lab.',
+    choices: [
+      {
+        id: 'induct_agents',
+        label: 'Suit Up Recruits',
+        effectText: '-300 CR · +3 MIB Agents · +5 RP',
+        creditsDelta: -300,
+        rpDelta: 5,
+        spawnSpecies: 'operative',
+        spawnCount: 3,
+      },
+      {
+        id: 'defer_class',
+        label: 'Defer to Next Quarter',
+        effectText: '+350 CR · +4 Cover',
+        creditsDelta: 350,
+        coverBoost: 4,
+      },
+    ],
+  },
 ];
 
 const BOOKING_TEMPLATES: Array<{
@@ -198,6 +265,10 @@ const BOOKING_TEMPLATES: Array<{
   payoutCredits: number;
   payoutRp: number;
 }> = [
+  { guestName: 'Black-Suit Recruit Class', species: 'operative', targetType: 'training', guestsCount: 3, stayLabel: 'Tactical Drill', payoutCredits: 1080, payoutRp: 4 },
+  { guestName: 'Armory Field Inspection', species: 'operative', targetType: 'armory', guestsCount: 2, stayLabel: 'Tech Audit', payoutCredits: 1380, payoutRp: 6 },
+  { guestName: 'Neuralyzer Cover Debrief', species: 'grey', targetType: 'memory', guestsCount: 2, stayLabel: 'Memory Wipe', payoutCredits: 1290, payoutRp: 5 },
+  { guestName: 'Orbital Interceptor Crew', species: 'operative', targetType: 'hangar', guestsCount: 3, stayLabel: 'Refit Bay', payoutCredits: 2200, payoutRp: 9 },
   { guestName: 'Nordic Telemetry Team', species: 'operative', targetType: 'command', guestsCount: 3, stayLabel: '1-Day Ops', payoutCredits: 950, payoutRp: 2 },
   { guestName: 'Vega Bio-Research Cohort', species: 'scientist', targetType: 'research', guestsCount: 2, stayLabel: '2-Day Lab', payoutCredits: 1180, payoutRp: 6 },
   { guestName: 'Zeta Envoy Delegation', species: 'grey', targetType: 'research', guestsCount: 2, stayLabel: '1-Day Audit', payoutCredits: 1320, payoutRp: 7 },
@@ -338,10 +409,11 @@ export class GameSimulation {
       },
     ];
 
-    // Recognizable layout matching the poster levels 01–05 + Utilities Bay!
+    // Recognizable layout matching the poster levels 01–05 + Utilities Bay + Agent Training Lab!
     this.rooms = [
       this.createRoom('lobby', 0, 4, 1),
       this.createRoom('command', 1, 4, 1),
+      this.createRoom('training', 1, 12, 1),
       this.createRoom('quarters', 2, 4, 1),
       this.createRoom('mess', 2, 8, 1),
       this.createRoom('utilities', 2, 12, 1),
@@ -362,11 +434,12 @@ export class GameSimulation {
     // Populate initial incoming bookings immediately
     this.bookings = [];
     this.generateBooking(BOOKING_TEMPLATES[0]);
-    this.generateBooking(BOOKING_TEMPLATES[1]);
-    this.generateBooking(BOOKING_TEMPLATES[3]);
+    this.generateBooking(BOOKING_TEMPLATES[4]);
+    this.generateBooking(BOOKING_TEMPLATES[5]);
 
     // Seed an active lively initial population
     this.spawnAgent('operative', 0, 7, 'command');
+    this.spawnAgent('operative', 1, 14, 'training');
     this.spawnAgent('scientist', 0, 5, 'research');
     this.spawnAgent('scientist', 2, 5, 'research');
     this.spawnAgent('operative', 2, 9, 'mess');
@@ -623,10 +696,14 @@ export class GameSimulation {
       'utilities',
       'transit',
       'command',
+      'training',
+      'armory',
+      'memory',
       'research',
       'vault',
       'quarters',
       'mess',
+      'hangar',
       'embassy',
       'reptilian',
       'hallway',
@@ -682,6 +759,8 @@ export class GameSimulation {
       };
     };
 
+    const hasArmory = this.rooms.some((r) => r.type === 'armory');
+    const hasMemory = this.rooms.some((r) => r.type === 'memory');
     return [
       make(
         'first_booking',
@@ -691,6 +770,24 @@ export class GameSimulation {
         1,
         1200,
         3
+      ),
+      make(
+        'build_armory',
+        'Build Advanced Equipment Lab',
+        'Unlocked at 6 RP. Place the weapon wall & saucer workbench to earn tech credits and RP.',
+        hasArmory ? 1 : 0,
+        1,
+        1600,
+        5
+      ),
+      make(
+        'build_memory',
+        'Open Neuralyzer Bureau',
+        'Reach 10 RP and build the Neuralyzer Bureau to keep Cover high and run witness debriefs.',
+        hasMemory ? 1 : 0,
+        1,
+        1800,
+        6
       ),
       make(
         'boost_energy',
@@ -704,7 +801,7 @@ export class GameSimulation {
       make(
         'print_life',
         'Bio-Print New Resident',
-        'Open Manage → Roster and grow a new Operative, Scientist, or Grey in your Bio Lab.',
+        'Open Manage → Roster and grow a new MIB Agent, Scientist, or Grey in your Bio Lab.',
         this.printedCount,
         1,
         950,
@@ -911,6 +1008,18 @@ export class GameSimulation {
     this.activeEvent = null;
     this.eventTimer = 34 + Math.random() * 16;
     this.saveToLocal();
+  }
+
+  public dismissEvent(): void {
+    if (!this.activeEvent) return;
+    this.pushNotification(`Deferred: ${this.activeEvent.title}`, 'info');
+    this.activeEvent = null;
+    this.eventTimer = 32;
+    soundEngine.playClick();
+  }
+
+  public dismissNotification(id: string): void {
+    this.notifications = this.notifications.filter((n) => n.id !== id);
   }
 
   public canPlaceRoom(type: RoomType, floor: number, col: number): { ok: boolean; reason?: string } {
@@ -1193,6 +1302,10 @@ export class GameSimulation {
       case 'research':
       case 'vault': return 'Bio-Lab';
       case 'command': return 'Briefing';
+      case 'training': return 'Drills';
+      case 'armory': return 'Gear';
+      case 'memory': return 'Debrief';
+      case 'hangar': return 'Flight';
       case 'power':
       case 'zeropoint': return 'Reactor';
       case 'utilities': return 'Utilities';
@@ -1387,7 +1500,7 @@ export class GameSimulation {
     return rating;
   }
 
-  public tick(realDt: number): void {
+  public tick(realDt: number, allowEvents = true): void {
     const dt = Math.min(0.05, realDt);
     for (let i = this.notifications.length - 1; i >= 0; i -= 1) {
       this.notifications[i].timeLeft -= dt;
@@ -1478,13 +1591,15 @@ export class GameSimulation {
       }
     }
 
-    // 5. Periodic Alien Satisfaction / Bunker Events
-    this.eventTimer -= scaledDt;
-    if (this.eventTimer <= 0 && this.simTime > 12) {
-      const tpl = EVENT_POOL[Math.floor(Math.random() * EVENT_POOL.length)];
-      this.activeEvent = { id: nextId('ev'), ...tpl };
-      soundEngine.playElevatorDing();
-      this.eventTimer = 38 + Math.random() * 18;
+    // 5. Periodic Alien Satisfaction / Bunker Events (only during active play)
+    if (allowEvents) {
+      this.eventTimer -= scaledDt;
+      if (this.eventTimer <= 0 && this.simTime > 12) {
+        const tpl = EVENT_POOL[Math.floor(Math.random() * EVENT_POOL.length)];
+        this.activeEvent = { id: nextId('ev'), ...tpl };
+        soundEngine.playElevatorDing();
+        this.eventTimer = 38 + Math.random() * 18;
+      }
     }
 
     // 6. Research generation from powered labs

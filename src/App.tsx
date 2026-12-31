@@ -6,17 +6,24 @@ import {
   Building2,
   CalendarCheck,
   ClipboardList,
+  Crosshair,
   Crown,
+  EyeOff,
   FlaskConical,
   Globe2,
   Hammer,
   Image as ImageIcon,
   Layers,
+  Monitor,
+  MoreHorizontal,
   MousePointer2,
   Pause,
+  Plane,
   Play,
   RotateCcw,
   Save,
+  ShieldCheck,
+  Smartphone,
   Sparkles,
   Star,
   TrainFront,
@@ -74,6 +81,14 @@ function getRoomIcon(type: RoomType) {
     case 'power':
     case 'zeropoint':
       return <Zap className="w-4 h-4" />;
+    case 'training':
+      return <Crosshair className="w-4 h-4" />;
+    case 'armory':
+      return <ShieldCheck className="w-4 h-4" />;
+    case 'memory':
+      return <EyeOff className="w-4 h-4" />;
+    case 'hangar':
+      return <Plane className="w-4 h-4" />;
     case 'embassy':
       return <Building2 className="w-4 h-4" />;
     case 'reptilian':
@@ -115,9 +130,27 @@ export default function App() {
   const [muted, setMuted] = useState<boolean>(false);
   const [showRefModal, setShowRefModal] = useState<boolean>(false);
   const [showResetConfirm, setShowResetConfirm] = useState<boolean>(false);
+  const [layoutMode, setLayoutMode] = useState<'auto' | 'mobile' | 'desktop'>(() => {
+    try {
+      const saved = localStorage.getItem('deep_base_layout_mode');
+      if (saved === 'mobile' || saved === 'desktop' || saved === 'auto') return saved;
+    } catch {
+      // ignore
+    }
+    return 'auto';
+  });
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1024
+  );
+  const isMobileUI = layoutMode === 'mobile' || (layoutMode === 'auto' && viewportWidth < 768);
+
   const [paletteOpen, setPaletteOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
+  const [directiveOpen, setDirectiveOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
   const [opsOpen, setOpsOpen] = useState<boolean>(false);
   const [opsTab, setOpsTab] = useState<OpsTab>('goals');
   const [snapshot, setSnapshot] = useState<GameSnapshot>(() => simRef.current!.getSnapshot());
@@ -142,18 +175,45 @@ export default function App() {
     phaseRef.current = phase;
   }, [phase]);
 
+  const isMobileUIRef = useRef<boolean>(isMobileUI);
+  useEffect(() => {
+    isMobileUIRef.current = isMobileUI;
+  }, [isMobileUI]);
+
+  const toggleMobileMode = () => {
+    const next = isMobileUI ? 'desktop' : 'mobile';
+    setLayoutMode(next);
+    try {
+      localStorage.setItem('deep_base_layout_mode', next);
+    } catch {
+      // ignore
+    }
+    if (next === 'mobile') {
+      setPaletteOpen(false);
+      setDirectiveOpen(false);
+    } else {
+      setPaletteOpen(true);
+      setDirectiveOpen(true);
+    }
+    setMoreMenuOpen(false);
+    soundEngine.playClick();
+    setTimeout(() => fitCamera(next === 'mobile'), 20);
+  };
+
   // Fit initial camera smoothly to center the starter base
-  const fitCamera = () => {
+  const fitCamera = (forceMobile?: boolean) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     const viewW = rect.width || window.innerWidth;
     const viewH = rect.height || window.innerHeight;
-    const targetZoom = Math.max(0.56, Math.min(0.96, (viewW - 280) / (WORLD_WIDTH * 0.68)));
+    const mobile = forceMobile ?? isMobileUIRef.current;
+    const sideOffset = mobile ? 24 : 280;
+    const targetZoom = Math.max(mobile ? 0.44 : 0.56, Math.min(0.96, (viewW - sideOffset) / (WORLD_WIDTH * 0.68)));
     camRef.current = {
       zoom: targetZoom,
-      x: Math.round((viewW - WORLD_WIDTH * 0.52 * targetZoom) * 0.5 + (paletteOpen ? 64 : 0)),
-      y: Math.round(viewH * 0.08 - (WORLD_SURFACE_Y - 110) * targetZoom),
+      x: Math.round((viewW - WORLD_WIDTH * 0.52 * targetZoom) * 0.5 + (!mobile && paletteOpen ? 64 : 0)),
+      y: Math.round(viewH * (mobile ? 0.12 : 0.08) - (WORLD_SURFACE_Y - 110) * targetZoom),
     };
   };
 
@@ -173,6 +233,7 @@ export default function App() {
   useEffect(() => {
     fitCamera();
     const onResize = () => {
+      setViewportWidth(window.innerWidth);
       const canvas = canvasRef.current;
       if (!canvas) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -198,8 +259,8 @@ export default function App() {
       const renderer = rendererRef.current!;
       const canvas = canvasRef.current;
 
-      // Keep world gently animated even behind the title screen
-      sim.tick(dt);
+      // Keep world gently animated behind the title screen, but NEVER spawn popup events until actively playing
+      sim.tick(dt, phaseRef.current === 'PLAYING');
 
       if (canvas) {
         const ctx = canvas.getContext('2d');
@@ -250,6 +311,11 @@ export default function App() {
         setShowRefModal(false);
         setShowResetConfirm(false);
         setOpsOpen(false);
+        setMoreMenuOpen(false);
+        if (sim.activeEvent) {
+          sim.dismissEvent();
+          setSnapshot(sim.getSnapshot());
+        }
       } else if (e.key === '1') {
         sim.speed = 1;
       } else if (e.key === '2') {
@@ -320,10 +386,11 @@ export default function App() {
     if (dragRef.current.active) {
       const dx = e.clientX - dragRef.current.startX;
       const dy = e.clientY - dragRef.current.startY;
-      if (Math.hypot(dx, dy) > 6) {
+      if (Math.hypot(dx, dy) > 8) {
         dragRef.current.moved = true;
       }
-      if (dragRef.current.moved && (activeTool === 'select' || e.buttons === 2 || e.buttons === 4)) {
+      // Allow smooth 1-finger drag panning regardless of selected tool (quick tap places/selects!)
+      if (dragRef.current.moved) {
         camRef.current.x = dragRef.current.camX + dx;
         camRef.current.y = dragRef.current.camY + dy;
         clampCamera(camRef.current);
@@ -499,25 +566,38 @@ export default function App() {
       {phase === 'PLAYING' && (
         <>
           {/* Compact Top HUD Bar */}
-          <header className="fixed top-0 left-0 right-0 z-20 h-13 px-4 bg-[#101216]/94 backdrop-blur-sm border-b border-[#D4A24E]/28 flex items-center justify-between gap-4">
-            {/* Left: Single-element Brand Wordmark */}
-            <div className="flex items-center gap-4 shrink-0">
+          <header className="fixed top-0 left-0 right-0 z-20 min-h-13 safe-pt px-2.5 sm:px-4 bg-[#101216]/95 backdrop-blur-sm border-b border-[#D4A24E]/28 flex items-center justify-between gap-2 sm:gap-4">
+            {/* Left: Build Toggle / Brand Wordmark */}
+            <div className="flex items-center gap-2.5 shrink-0">
               <button
-                onClick={() => setPaletteOpen((p) => !p)}
-                className="text-base font-semibold tracking-wider text-[#EAB656] whitespace-nowrap shrink-0 cursor-pointer hover:text-[#F5CC70] transition-colors"
-                style={{ fontFamily: 'var(--font-display)' }}
+                onClick={() => {
+                  setPaletteOpen((p) => !p);
+                  setMoreMenuOpen(false);
+                  soundEngine.playClick();
+                }}
+                className={`${isMobileUI ? 'px-2 py-1.5 rounded border border-[#D4A24E]/35 bg-[#191C22] text-xs' : 'text-base tracking-wider'} font-semibold text-[#EAB656] whitespace-nowrap shrink-0 cursor-pointer hover:text-[#F5CC70] transition-colors flex items-center gap-1.5`}
+                style={isMobileUI ? undefined : { fontFamily: 'var(--font-display)' }}
                 title="Toggle build rail"
               >
-                Deep Base
+                {isMobileUI ? (
+                  <>
+                    <Building2 className="w-3.5 h-3.5" />
+                    <span>Build</span>
+                  </>
+                ) : (
+                  'Deep Base'
+                )}
               </button>
-              <span className="hidden lg:inline text-xs text-[#9C9486] whitespace-nowrap shrink-0">
-                Day {snapshot.day} · <span className="font-mono tabular-nums text-[#E5DAC5]">{formatHour(snapshot.hour)}</span>
-              </span>
+              {!isMobileUI && (
+                <span className="hidden lg:inline text-xs text-[#9C9486] whitespace-nowrap shrink-0">
+                  Day {snapshot.day} · <span className="font-mono tabular-nums text-[#E5DAC5]">{formatHour(snapshot.hour)}</span>
+                </span>
+              )}
             </div>
 
             {/* Center: Core Simulation Metrics (unboxed, tabular numerals) */}
-            <div className="flex items-center gap-5 text-xs overflow-x-auto no-scrollbar">
-              <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0" title="Credits">
+            <div className={`flex items-center ${isMobileUI ? 'gap-2.5 text-[11px]' : 'gap-4 sm:gap-5 text-xs'} overflow-x-auto no-scrollbar`}>
+              <div className="flex items-center gap-1 whitespace-nowrap shrink-0" title="Credits">
                 <span className="text-[#9C9486]">CR</span>
                 <span className="font-mono font-semibold tabular-nums text-[#EAB656]">
                   {snapshot.credits.toLocaleString()}
@@ -526,7 +606,7 @@ export default function App() {
 
               <span className="text-[#D4A24E]/25" aria-hidden="true">|</span>
 
-              <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0" title="Power used / generated">
+              <div className="flex items-center gap-1 whitespace-nowrap shrink-0" title="Power used / generated">
                 <span className="text-[#9C9486]">MW</span>
                 <span className={`font-mono font-semibold tabular-nums ${powerDeficit ? 'text-[#F87171]' : 'text-[#60A5FA]'}`}>
                   {snapshot.powerUsed}/{snapshot.powerProduced}
@@ -535,123 +615,265 @@ export default function App() {
 
               <span className="text-[#D4A24E]/25" aria-hidden="true">|</span>
 
-              <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0" title="Research points">
+              <div className="flex items-center gap-1 whitespace-nowrap shrink-0" title="Research points">
                 <span className="text-[#9C9486]">RP</span>
                 <span className="font-mono font-semibold tabular-nums text-[#2DD4BF]">
                   {snapshot.research.toFixed(1)}
                 </span>
               </div>
 
-              <span className="hidden sm:inline text-[#D4A24E]/25" aria-hidden="true">|</span>
+              {!isMobileUI && (
+                <>
+                  <span className="hidden sm:inline text-[#D4A24E]/25" aria-hidden="true">|</span>
 
-              <div className="hidden sm:flex items-center gap-1.5 whitespace-nowrap shrink-0" title="Active personnel and alien visitors">
-                <span className="text-[#9C9486]">Pop</span>
-                <span className="font-mono font-semibold tabular-nums text-[#EFE7D5]">
-                  {snapshot.population}
-                </span>
-              </div>
+                  <div className="hidden sm:flex items-center gap-1.5 whitespace-nowrap shrink-0" title="Active personnel and alien visitors">
+                    <span className="text-[#9C9486]">Pop</span>
+                    <span className="font-mono font-semibold tabular-nums text-[#EFE7D5]">
+                      {snapshot.population}
+                    </span>
+                  </div>
 
-              <span className="hidden md:inline text-[#D4A24E]/25" aria-hidden="true">|</span>
+                  <span className="hidden md:inline text-[#D4A24E]/25" aria-hidden="true">|</span>
 
-              <div className="hidden md:flex items-center gap-1 whitespace-nowrap shrink-0" title={starInfo.label}>
-                <Star className="w-3.5 h-3.5 text-[#EAB656] fill-[#EAB656]" />
-                <span className="font-mono font-semibold tabular-nums text-[#EFE7D5]">{snapshot.rating}</span>
-                <span className="text-[#9C9486] hidden xl:inline">· {starInfo.label}</span>
-              </div>
+                  <div className="hidden md:flex items-center gap-1 whitespace-nowrap shrink-0" title={starInfo.label}>
+                    <Star className="w-3.5 h-3.5 text-[#EAB656] fill-[#EAB656]" />
+                    <span className="font-mono font-semibold tabular-nums text-[#EFE7D5]">{snapshot.rating}</span>
+                    <span className="text-[#9C9486] hidden xl:inline">· {starInfo.label}</span>
+                  </div>
 
-              <span className="hidden lg:inline text-[#D4A24E]/25" aria-hidden="true">|</span>
+                  <span className="hidden lg:inline text-[#D4A24E]/25" aria-hidden="true">|</span>
 
-              <div className="hidden lg:flex items-center gap-1 whitespace-nowrap shrink-0" title="Alien & crew satisfaction">
-                <span className="text-[#9C9486]">Sat</span>
-                <span className={`font-mono font-semibold tabular-nums ${snapshot.satisfaction < 65 ? 'text-[#F87171]' : 'text-[#2DD4BF]'}`}>
-                  {snapshot.satisfaction}%
-                </span>
-              </div>
+                  <div className="hidden lg:flex items-center gap-1 whitespace-nowrap shrink-0" title="Alien & crew satisfaction">
+                    <span className="text-[#9C9486]">Sat</span>
+                    <span className={`font-mono font-semibold tabular-nums ${snapshot.satisfaction < 65 ? 'text-[#F87171]' : 'text-[#2DD4BF]'}`}>
+                      {snapshot.satisfaction}%
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
 
-            {/* Right: Manage, Speed & Utility Controls */}
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Right: Manage, Speed, Mobile Toggle & Utility Controls */}
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 onClick={() => {
+                  setMoreMenuOpen(false);
                   if (opsOpen) {
                     setOpsOpen(false);
                     soundEngine.playClick();
                   } else {
+                    if (isMobileUI) setPaletteOpen(false);
                     openOps(snapshot.pendingBookings > 0 ? 'bookings' : 'goals');
                   }
                 }}
-                className={`px-2.5 py-1.5 rounded border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-1.5 rounded border text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                   opsOpen
                     ? 'bg-[#D4A24E] border-[#D4A24E] text-[#111317] font-semibold'
                     : 'bg-[#191C22] border-[#D4A24E]/35 text-[#EAB656] hover:bg-[#D4A24E]/15'
                 }`}
-                title="Open Facility Management (Goals, Accounting, Bookings, Schedule, Roster)"
+                title="Open Facility Management"
               >
                 <ClipboardList className="w-3.5 h-3.5" />
-                <span>Manage</span>
+                {!isMobileUI && <span>Manage</span>}
                 {opsAlertCount > 0 && !opsOpen && (
-                  <span className="font-mono text-[10px] tabular-nums text-[#2DD4BF]">({opsAlertCount})</span>
+                  <span className="font-mono text-[10px] tabular-nums text-[#2DD4BF]">{isMobileUI ? opsAlertCount : `(${opsAlertCount})`}</span>
                 )}
               </button>
 
-              <div className="flex items-center bg-[#191C22] border border-[#D4A24E]/22 rounded-md p-0.5">
-                {([0, 1, 2, 4] as const).map((spd) => {
-                  const active = snapshot.speed === spd;
-                  return (
-                    <button
-                      key={spd}
-                      onClick={() => {
-                        sim.speed = spd;
-                        soundEngine.playClick();
-                        setSnapshot(sim.getSnapshot());
-                      }}
-                      className={`px-2 py-1 rounded text-[11px] font-mono tabular-nums transition-colors cursor-pointer flex items-center gap-1 ${
-                        active ? 'bg-[#D4A24E] text-[#111317] font-semibold' : 'text-[#BFB5A3] hover:text-white'
-                      }`}
-                      title={spd === 0 ? 'Pause (Space)' : `Speed ${spd}x`}
-                    >
-                      {spd === 0 ? <Pause className="w-3 h-3" /> : spd === 1 ? <Play className="w-3 h-3" /> : spd === 4 ? <FastForward className="w-3 h-3" /> : null}
-                      {spd === 0 ? '' : `${spd}x`}
-                    </button>
-                  );
-                })}
-              </div>
+              {!isMobileUI ? (
+                <>
+                  <div className="flex items-center bg-[#191C22] border border-[#D4A24E]/22 rounded-md p-0.5">
+                    {([0, 1, 2, 4] as const).map((spd) => {
+                      const active = snapshot.speed === spd;
+                      return (
+                        <button
+                          key={spd}
+                          onClick={() => {
+                            sim.speed = spd;
+                            soundEngine.playClick();
+                            setSnapshot(sim.getSnapshot());
+                          }}
+                          className={`px-2 py-1 rounded text-[11px] font-mono tabular-nums transition-colors cursor-pointer flex items-center gap-1 ${
+                            active ? 'bg-[#D4A24E] text-[#111317] font-semibold' : 'text-[#BFB5A3] hover:text-white'
+                          }`}
+                          title={spd === 0 ? 'Pause (Space)' : `Speed ${spd}x`}
+                        >
+                          {spd === 0 ? <Pause className="w-3 h-3" /> : spd === 1 ? <Play className="w-3 h-3" /> : spd === 4 ? <FastForward className="w-3 h-3" /> : null}
+                          {spd === 0 ? '' : `${spd}x`}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-              <button
-                onClick={() => setShowRefModal(true)}
-                className="p-1.5 rounded border border-[#D4A24E]/22 bg-[#191C22] text-[#D7CCB8] hover:text-[#EAB656] transition-colors cursor-pointer"
-                title="View blueprint reference"
-              >
-                <ImageIcon className="w-3.5 h-3.5" />
-              </button>
-              <PWAInstallButton compact />
-              <button
-                onClick={() => setMuted(soundEngine.toggleMute())}
-                className="p-1.5 rounded border border-[#D4A24E]/22 bg-[#191C22] text-[#D7CCB8] hover:text-[#EAB656] transition-colors cursor-pointer"
-                title={muted ? 'Unmute audio' : 'Mute audio'}
-              >
-                {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-              </button>
-              <button
-                onClick={handleManualSave}
-                className="p-1.5 rounded border border-[#D4A24E]/22 bg-[#191C22] text-[#D7CCB8] hover:text-[#EAB656] transition-colors cursor-pointer"
-                title="Save base"
-              >
-                <Save className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => setShowResetConfirm(true)}
-                className="p-1.5 rounded border border-[#D4A24E]/22 bg-[#191C22] text-[#D7CCB8] hover:text-[#F87171] transition-colors cursor-pointer"
-                title="Reset base"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
+                  <button
+                    onClick={toggleMobileMode}
+                    className="p-1.5 rounded border border-[#D4A24E]/22 bg-[#191C22] text-[#D7CCB8] hover:text-[#EAB656] transition-colors cursor-pointer"
+                    title="Switch to Mobile layout"
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setShowRefModal(true)}
+                    className="p-1.5 rounded border border-[#D4A24E]/22 bg-[#191C22] text-[#D7CCB8] hover:text-[#EAB656] transition-colors cursor-pointer"
+                    title="View blueprint reference"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                  </button>
+                  <PWAInstallButton compact />
+                  <button
+                    onClick={() => setMuted(soundEngine.toggleMute())}
+                    className="p-1.5 rounded border border-[#D4A24E]/22 bg-[#191C22] text-[#D7CCB8] hover:text-[#EAB656] transition-colors cursor-pointer"
+                    title={muted ? 'Unmute audio' : 'Mute audio'}
+                  >
+                    {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    onClick={handleManualSave}
+                    className="p-1.5 rounded border border-[#D4A24E]/22 bg-[#191C22] text-[#D7CCB8] hover:text-[#EAB656] transition-colors cursor-pointer"
+                    title="Save base"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setShowResetConfirm(true)}
+                    className="p-1.5 rounded border border-[#D4A24E]/22 bg-[#191C22] text-[#D7CCB8] hover:text-[#F87171] transition-colors cursor-pointer"
+                    title="Reset base"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => {
+                      sim.speed = sim.speed === 0 ? 1 : sim.speed === 1 ? 2 : 0;
+                      soundEngine.playClick();
+                      setSnapshot(sim.getSnapshot());
+                    }}
+                    className="px-2 py-1.5 rounded border border-[#D4A24E]/28 bg-[#191C22] text-[11px] font-mono tabular-nums text-[#EFE7D5] flex items-center gap-1 cursor-pointer"
+                    title="Cycle simulation speed"
+                  >
+                    {snapshot.speed === 0 ? <Pause className="w-3.5 h-3.5 text-[#F87171]" /> : <Play className="w-3.5 h-3.5 text-[#2DD4BF]" />}
+                    <span>{snapshot.speed === 0 ? '||' : `${snapshot.speed}x`}</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setMoreMenuOpen((o) => !o);
+                      soundEngine.playClick();
+                    }}
+                    className={`p-1.5 rounded border transition-colors cursor-pointer ${
+                      moreMenuOpen
+                        ? 'bg-[#D4A24E] border-[#D4A24E] text-[#111317]'
+                        : 'bg-[#191C22] border-[#D4A24E]/28 text-[#D7CCB8]'
+                    }`}
+                    title="More controls"
+                    aria-label="More controls"
+                  >
+                    <MoreHorizontal className="w-4 h-4" />
+                  </button>
+                </>
+              )}
             </div>
           </header>
 
-          {/* Left Build Palette Rail */}
+          {/* Mobile Overflow Menu Dropdown */}
+          {isMobileUI && moreMenuOpen && (
+            <>
+              <div className="fixed inset-0 z-20" onClick={() => setMoreMenuOpen(false)} />
+              <div className="fixed top-14 right-2.5 z-30 w-52 bg-[#12151B]/98 backdrop-blur-md border border-[#D4A24E]/38 rounded-lg shadow-2xl p-2 space-y-1 text-xs">
+                <div className="px-2.5 py-1.5 text-[11px] text-[#9C9486] border-b border-[#D4A24E]/15 flex items-center justify-between font-mono tabular-nums">
+                  <span>Day {snapshot.day}</span>
+                  <span>Pop {snapshot.population} · {snapshot.satisfaction}%</span>
+                </div>
+                <button
+                  onClick={() => {
+                    setDirectiveOpen((v) => !v);
+                    setMoreMenuOpen(false);
+                    soundEngine.playClick();
+                  }}
+                  className="w-full px-2.5 py-2 rounded text-left hover:bg-white/5 flex items-center gap-2 text-[#EFE7D5] cursor-pointer"
+                >
+                  <ClipboardList className="w-3.5 h-3.5 text-[#EAB656]" />
+                  <span>{directiveOpen ? 'Hide Goal Card' : 'Show Goal Card'}</span>
+                </button>
+                <button
+                  onClick={toggleMobileMode}
+                  className="w-full px-2.5 py-2 rounded text-left hover:bg-white/5 flex items-center gap-2 text-[#EFE7D5] cursor-pointer"
+                >
+                  <Monitor className="w-3.5 h-3.5 text-[#60A5FA]" />
+                  <span>Switch to Desktop UI</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setShowRefModal(true);
+                    setMoreMenuOpen(false);
+                  }}
+                  className="w-full px-2.5 py-2 rounded text-left hover:bg-white/5 flex items-center gap-2 text-[#EFE7D5] cursor-pointer"
+                >
+                  <ImageIcon className="w-3.5 h-3.5 text-[#D7CCB8]" />
+                  <span>Blueprint Reference</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setMuted(soundEngine.toggleMute());
+                    setMoreMenuOpen(false);
+                  }}
+                  className="w-full px-2.5 py-2 rounded text-left hover:bg-white/5 flex items-center gap-2 text-[#EFE7D5] cursor-pointer"
+                >
+                  {muted ? <VolumeX className="w-3.5 h-3.5 text-[#F87171]" /> : <Volume2 className="w-3.5 h-3.5 text-[#2DD4BF]" />}
+                  <span>{muted ? 'Unmute Audio' : 'Mute Audio'}</span>
+                </button>
+                <button
+                  onClick={() => {
+                    handleManualSave();
+                    setMoreMenuOpen(false);
+                  }}
+                  className="w-full px-2.5 py-2 rounded text-left hover:bg-white/5 flex items-center gap-2 text-[#EFE7D5] cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5 text-[#EAB656]" />
+                  <span>Save Base</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setShowResetConfirm(true);
+                    setMoreMenuOpen(false);
+                  }}
+                  className="w-full px-2.5 py-2 rounded text-left hover:bg-white/5 flex items-center gap-2 text-[#FCA5A5] cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset Base</span>
+                </button>
+                <div className="pt-1 border-t border-[#D4A24E]/15">
+                  <PWAInstallButton />
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Left Build Palette Rail (slide-over with close button on mobile) */}
           {paletteOpen && (
-            <aside className="fixed top-13 bottom-0 left-0 z-10 w-60 bg-[#101216]/94 backdrop-blur-sm border-r border-[#D4A24E]/25 flex flex-col">
+            <aside
+              className={`fixed top-13 bottom-0 left-0 z-20 ${
+                isMobileUI ? 'w-[82vw] max-w-[290px] shadow-2xl' : 'w-60'
+              } bg-[#101216]/96 backdrop-blur-md border-r border-[#D4A24E]/28 flex flex-col safe-pb safe-pl`}
+            >
+              {/* Drawer header with explicit Close button */}
+              <div className="px-3 py-2 border-b border-[#D4A24E]/18 flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-[#EAB656] uppercase tracking-wider">
+                  Build & Excavate
+                </span>
+                <button
+                  onClick={() => {
+                    setPaletteOpen(false);
+                    soundEngine.playClick();
+                  }}
+                  className="p-1 rounded text-[#9C9486] hover:text-white hover:bg-white/5 cursor-pointer"
+                  aria-label="Close build drawer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
               {/* Primary Tools */}
               <div className="p-2.5 border-b border-[#D4A24E]/18 grid grid-cols-3 gap-1.5">
                 <button
@@ -671,6 +893,7 @@ export default function App() {
                 <button
                   onClick={() => {
                     setActiveTool('elevator');
+                    if (isMobileUI) setPaletteOpen(false);
                     soundEngine.playClick();
                   }}
                   className={`flex flex-col items-center justify-center gap-1 py-2 rounded text-[11px] font-medium border transition-colors cursor-pointer ${
@@ -686,6 +909,7 @@ export default function App() {
                 <button
                   onClick={() => {
                     setActiveTool('demolish');
+                    if (isMobileUI) setPaletteOpen(false);
                     soundEngine.playClick();
                   }}
                   className={`flex flex-col items-center justify-center gap-1 py-2 rounded text-[11px] font-medium border transition-colors cursor-pointer ${
@@ -722,6 +946,7 @@ export default function App() {
                           return;
                         }
                         setActiveTool(type);
+                        if (isMobileUI) setPaletteOpen(false);
                         soundEngine.playClick();
                       }}
                       className={`w-full text-left px-2.5 py-2 rounded border transition-colors cursor-pointer flex items-center gap-2.5 ${
@@ -810,14 +1035,27 @@ export default function App() {
             </aside>
           )}
 
-          {/* Compact Next-Goal & Quick Action Strip (when Ops & Inspector closed) */}
-          {!opsOpen && !selectedRoom && !selectedShaft && nextGoal && (
-            <aside className="fixed top-16 right-4 z-10 w-64 bg-[#101216]/92 backdrop-blur-sm border border-[#D4A24E]/30 rounded-md p-3 shadow-xl space-y-2.5">
+          {/* Compact Next-Goal & Quick Action Strip (dismissible with X!) */}
+          {!opsOpen && !selectedRoom && !selectedShaft && nextGoal && directiveOpen && (
+            <aside className="fixed top-16 right-3 sm:right-4 z-10 w-60 sm:w-64 bg-[#101216]/94 backdrop-blur-sm border border-[#D4A24E]/35 rounded-md p-3 shadow-xl space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-semibold text-[#EAB656]">
                   {nextGoal.completed && !nextGoal.claimed ? 'Goal Ready' : 'Current Directive'}
                 </span>
-                <span className="font-mono tabular-nums text-[#9C9486]">{nextGoal.progressText}</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono tabular-nums text-[#9C9486]">{nextGoal.progressText}</span>
+                  <button
+                    onClick={() => {
+                      setDirectiveOpen(false);
+                      soundEngine.playClick();
+                    }}
+                    className="p-0.5 -mr-1 text-[#9C9486] hover:text-white cursor-pointer"
+                    aria-label="Hide goal card"
+                    title="Dismiss goal card"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
               <div>
                 <button
@@ -983,6 +1221,28 @@ export default function App() {
             </aside>
           )}
 
+          {/* Active Placement Banner when building on mobile */}
+          {activeTool !== 'select' && (
+            <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-3.5 py-2 rounded-md bg-[#111419]/96 border border-[#EAB656]/55 shadow-xl text-xs whitespace-nowrap">
+              <span className="text-[#EAB656] font-medium">
+                {activeTool === 'demolish'
+                  ? 'Tap room to clear'
+                  : activeTool === 'elevator'
+                    ? 'Tap column to build lift'
+                    : `Tap floor: ${ROOM_CATALOG[activeTool as RoomType].shortName}`}
+              </span>
+              <button
+                onClick={() => {
+                  setActiveTool('select');
+                  soundEngine.playClick();
+                }}
+                className="px-2 py-0.5 rounded bg-white/10 text-[#EFE7D5] hover:bg-white/20 text-[11px] font-medium cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          )}
+
           {/* Mobile / Collapsed Build Drawer Toggle */}
           {!paletteOpen && (
             <button
@@ -990,7 +1250,7 @@ export default function App() {
                 setPaletteOpen(true);
                 soundEngine.playClick();
               }}
-              className="fixed bottom-4 left-4 z-20 px-4 py-2.5 rounded-md bg-[#101216]/95 border border-[#D4A24E]/45 text-xs font-semibold text-[#EAB656] shadow-lg flex items-center gap-2 cursor-pointer"
+              className="fixed bottom-4 left-3 sm:left-4 z-20 px-3.5 py-2.5 rounded-md bg-[#101216]/95 border border-[#D4A24E]/45 text-xs font-semibold text-[#EAB656] shadow-lg flex items-center gap-2 cursor-pointer safe-pb"
             >
               <Building2 className="w-4 h-4" />
               <span>Build</span>
@@ -998,16 +1258,17 @@ export default function App() {
           )}
 
           {/* Zoom Controls (Bottom-Right Corner) */}
-          <div className="fixed bottom-4 right-4 z-10 flex items-center gap-1 bg-[#101216]/90 border border-[#D4A24E]/28 rounded-md p-1">
+          <div className="fixed bottom-4 right-3 sm:right-4 z-10 flex items-center gap-1 bg-[#101216]/92 border border-[#D4A24E]/28 rounded-md p-1 safe-pb">
             <button
               onClick={() => adjustZoom(-0.12)}
-              className="p-1.5 text-[#D7CCB8] hover:text-[#EAB656] cursor-pointer"
+              className="p-2 sm:p-1.5 text-[#D7CCB8] hover:text-[#EAB656] cursor-pointer"
               title="Zoom out"
+              aria-label="Zoom out"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
             <button
-              onClick={fitCamera}
+              onClick={() => fitCamera()}
               className="px-2 text-[11px] font-mono text-[#BFB5A3] hover:text-white cursor-pointer"
               title="Reset view"
             >
@@ -1015,32 +1276,39 @@ export default function App() {
             </button>
             <button
               onClick={() => adjustZoom(0.12)}
-              className="p-1.5 text-[#D7CCB8] hover:text-[#EAB656] cursor-pointer"
+              className="p-2 sm:p-1.5 text-[#D7CCB8] hover:text-[#EAB656] cursor-pointer"
               title="Zoom in"
+              aria-label="Zoom in"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Quiet Inline Event Notifications */}
+          {/* Quiet Inline Event Notifications (tap to dismiss) */}
           {snapshot.notifications.length > 0 && (
-            <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 pointer-events-none">
+            <div className={`fixed ${isMobileUI ? 'top-16' : 'bottom-4'} left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 max-w-[90vw]`}>
               {snapshot.notifications.slice(0, 2).map((n) => (
-                <div
+                <button
                   key={n.id}
-                  className={`px-3.5 py-1.5 rounded text-xs font-medium backdrop-blur-sm border shadow-lg ${
+                  onClick={() => {
+                    sim.dismissNotification(n.id);
+                    setSnapshot(sim.getSnapshot());
+                  }}
+                  className={`px-3 py-1.5 rounded text-xs font-medium backdrop-blur-sm border shadow-lg flex items-center gap-2 cursor-pointer text-left ${
                     n.kind === 'success'
-                      ? 'bg-[#0F2420]/92 border-[#2DD4BF]/45 text-[#CCFBF1]'
+                      ? 'bg-[#0F2420]/95 border-[#2DD4BF]/45 text-[#CCFBF1]'
                       : n.kind === 'warning'
-                        ? 'bg-[#2A1812]/92 border-[#F59E0B]/45 text-[#FDE68A]'
-                        : 'bg-[#12151B]/92 border-[#D4A24E]/35 text-[#EFE7D5]'
+                        ? 'bg-[#2A1812]/95 border-[#F59E0B]/45 text-[#FDE68A]'
+                        : 'bg-[#12151B]/95 border-[#D4A24E]/35 text-[#EFE7D5]'
                   }`}
                 >
-                  {n.text}
-                </div>
+                  <span>{n.text}</span>
+                  <X className="w-3 h-3 opacity-60 shrink-0" />
+                </button>
               ))}
             </div>
           )}
+
           {/* Facility Management Slide-Over Console */}
           <OpsConsole
             open={opsOpen}
@@ -1052,24 +1320,45 @@ export default function App() {
             onSync={() => setSnapshot(sim.getSnapshot())}
             onFocusFloor={(floor) => {
               focusFloor(floor);
-              if (window.innerWidth < 768) setOpsOpen(false);
+              if (isMobileUI) setOpsOpen(false);
             }}
           />
 
-          {/* Random Event Dispatch Modal (pauses simulation while active) */}
+          {/* Random Event Dispatch Modal (dismissible via X, backdrop tap, or Handle Later) */}
           {snapshot.activeEvent && (
-            <div className="fixed inset-0 z-40 bg-[#07090D]/68 backdrop-blur-[2px] flex items-center justify-center p-4">
-              <div className="max-w-md w-full bg-[#111419] border border-[#EAB656]/55 rounded-lg p-6 shadow-2xl space-y-4">
-                <div className="space-y-1">
-                  <div className="text-[11px] uppercase tracking-wider text-[#2DD4BF] font-medium">
-                    Incoming Dispatch · {snapshot.activeEvent.category}
+            <div
+              className="fixed inset-0 z-40 bg-[#07090D]/68 backdrop-blur-[2px] flex items-center justify-center p-4"
+              onClick={() => {
+                sim.dismissEvent();
+                setSnapshot(sim.getSnapshot());
+              }}
+            >
+              <div
+                className="max-w-md w-full bg-[#111419] border border-[#EAB656]/55 rounded-lg p-5 sm:p-6 shadow-2xl space-y-4"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-[11px] uppercase tracking-wider text-[#2DD4BF] font-medium">
+                      Incoming Dispatch · {snapshot.activeEvent.category}
+                    </div>
+                    <h2
+                      className="text-lg sm:text-xl font-bold text-[#EAB656]"
+                      style={{ fontFamily: 'var(--font-display)' }}
+                    >
+                      {snapshot.activeEvent.title}
+                    </h2>
                   </div>
-                  <h2
-                    className="text-xl font-bold text-[#EAB656]"
-                    style={{ fontFamily: 'var(--font-display)' }}
+                  <button
+                    onClick={() => {
+                      sim.dismissEvent();
+                      setSnapshot(sim.getSnapshot());
+                    }}
+                    className="p-1.5 -mr-1.5 -mt-1 rounded text-[#9C9486] hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+                    aria-label="Close event dispatch"
                   >
-                    {snapshot.activeEvent.title}
-                  </h2>
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
                 <p className="text-xs text-[#CFC4B0] leading-relaxed">
                   {snapshot.activeEvent.description}
@@ -1102,6 +1391,15 @@ export default function App() {
                     );
                   })}
                 </div>
+                <button
+                  onClick={() => {
+                    sim.dismissEvent();
+                    setSnapshot(sim.getSnapshot());
+                  }}
+                  className="w-full py-1.5 text-[11px] text-[#9C9486] hover:text-[#EFE7D5] cursor-pointer"
+                >
+                  Handle Later
+                </button>
               </div>
             </div>
           )}

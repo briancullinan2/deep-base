@@ -470,6 +470,9 @@ export class BaseRenderer {
       } else if (room.type === 'zeropoint') {
         ctx.fillStyle = 'rgba(59, 130, 246, 0.26)';
         ctx.fillRect(x, y, w, h);
+      } else if (room.type === 'hangar') {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+        ctx.fillRect(x, y, w, h);
       }
 
       // Soft bottom vignette for crisp agent silhouette contrast & grounding
@@ -505,6 +508,58 @@ export class BaseRenderer {
         ctx.fillRect(x, y, w, h);
       } else if (room.type === 'transit') {
         this.drawMaglevOverlay(ctx, x, y, w, h, sim, room, t);
+      } else if (room.type === 'training') {
+        // Subtle cyan firing-range pulse on the left holographic alien targets
+        const shotCycle = (t * 2.1 + room.specimenSeed) % 1;
+        if (shotCycle < 0.22) {
+          const flash = (1 - shotCycle / 0.22) * 0.38;
+          const beam = ctx.createLinearGradient(x + w * 0.14, y + h * 0.45, x + w * 0.03, y + h * 0.42);
+          beam.addColorStop(0, `rgba(103, 232, 249, ${flash})`);
+          beam.addColorStop(1, 'rgba(34, 211, 238, 0)');
+          ctx.fillStyle = beam;
+          ctx.fillRect(x, y + h * 0.28, w * 0.22, h * 0.35);
+        }
+        // Subtle sweeping telemetry scanline on right display console
+        const scanY = y + h * (0.28 + 0.42 * ((t * 0.45) % 1));
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.fillRect(x + w * 0.72, scanY, w * 0.24, 2);
+      } else if (room.type === 'armory') {
+        // Saucer propulsion core pulse in center bay
+        const coreGlow = 0.18 + 0.14 * Math.sin(t * 3.8 + room.specimenSeed);
+        const halo = ctx.createRadialGradient(x + w * 0.54, y + h * 0.48, 4, x + w * 0.54, y + h * 0.48, 46);
+        halo.addColorStop(0, `rgba(56, 189, 248, ${coreGlow})`);
+        halo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = halo;
+        ctx.fillRect(x, y, w, h);
+        // Weapon case shimmer sweep
+        const sweepX = x + ((t * 42 + room.specimenSeed) % (w * 0.32));
+        ctx.fillStyle = 'rgba(207, 250, 254, 0.12)';
+        ctx.fillRect(sweepX, y + 10, 12, h - 24);
+      } else if (room.type === 'memory') {
+        // Iconic periodic Neuralyzer optical flash pulse inside center booth
+        const flashPhase = (t * 0.55 + room.specimenSeed * 0.13) % 3.2;
+        if (flashPhase < 0.32) {
+          const alpha = Math.pow(1 - flashPhase / 0.32, 2) * 0.62;
+          const booth = ctx.createRadialGradient(x + w * 0.5, y + h * 0.46, 2, x + w * 0.5, y + h * 0.46, w * 0.42);
+          booth.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+          booth.addColorStop(0.45, `rgba(186, 230, 253, ${alpha * 0.55})`);
+          booth.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.fillStyle = booth;
+          ctx.fillRect(x, y, w, h);
+        }
+      } else if (room.type === 'hangar') {
+        // Sweeping runway beacon lights along bay floor
+        for (let i = 0; i < 6; i += 1) {
+          const activeIdx = Math.floor(t * 4) % 6;
+          ctx.fillStyle = i === activeIdx ? 'rgba(96, 165, 250, 0.85)' : 'rgba(56, 189, 248, 0.2)';
+          ctx.fillRect(x + 26 + i * ((w - 52) / 5), y + h - 8, 12, 3);
+        }
+        const craftGlow = 0.2 + 0.12 * Math.sin(t * 3.1);
+        const halo = ctx.createRadialGradient(x + w * 0.54, y + h * 0.48, 6, x + w * 0.54, y + h * 0.48, 64);
+        halo.addColorStop(0, `rgba(125, 211, 252, ${craftGlow})`);
+        halo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = halo;
+        ctx.fillRect(x, y, w, h);
       }
     } else {
       switch (room.type) {
@@ -515,6 +570,12 @@ export class BaseRenderer {
           this.drawHallway(ctx, x, y, w, h);
           break;
         case 'command':
+          this.drawCommandCenter(ctx, x, y, w, h, room, t);
+          break;
+        case 'training':
+        case 'armory':
+        case 'memory':
+        case 'hangar':
           this.drawCommandCenter(ctx, x, y, w, h, room, t);
           break;
         case 'quarters':
@@ -1375,16 +1436,40 @@ export class BaseRenderer {
     ctx.translate(px, y);
 
     if (a.species === 'operative') {
-      // Dark tactical suit
-      ctx.fillStyle = '#1E293B';
-      ctx.fillRect(-3.5, -18, 7, 13);
-      ctx.fillStyle = '#0F172A';
+      // Crisp Men in Black tailored black suit, white shirt V, black tie & sunglasses
+      ctx.fillStyle = '#090C11';
+      ctx.fillRect(-3.6, -18, 7.2, 13);
+      // White shirt collar triangle
+      ctx.fillStyle = '#F8FAFC';
+      ctx.beginPath();
+      ctx.moveTo(-1.8, -18);
+      ctx.lineTo(1.8, -18);
+      ctx.lineTo(0, -13);
+      ctx.closePath();
+      ctx.fill();
+      // Narrow black tie
+      ctx.fillStyle = '#090C11';
+      ctx.fillRect(-0.5, -17.5, 1, 5);
+      // Trousers
+      ctx.fillStyle = '#0B0E14';
       ctx.fillRect(-3, -6, 2.5, 6);
       ctx.fillRect(0.5, -6, 2.5, 6);
+      // Head
       ctx.fillStyle = '#E2BFA2';
       ctx.beginPath();
       ctx.arc(0, -21, 3.3, 0, Math.PI * 2);
       ctx.fill();
+      // Hair cap
+      ctx.fillStyle = '#18181B';
+      ctx.beginPath();
+      ctx.arc(0, -22, 3.2, Math.PI, Math.PI * 2);
+      ctx.fill();
+      // Iconic dark MIB sunglasses
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(-2.7, -21.8, 5.4, 1.8);
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
+      ctx.fillRect(-2.2, -21.6, 1.1, 0.7);
+      ctx.fillRect(0.8, -21.6, 1.1, 0.7);
     } else if (a.species === 'scientist') {
       // Crisp white lab coat
       ctx.fillStyle = '#E2E8F0';
