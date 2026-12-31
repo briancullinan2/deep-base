@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1B2538"/>
+      <stop offset="32%" stop-color="#4A3830"/>
+      <stop offset="36%" stop-color="#171415"/>
+      <stop offset="100%" stop-color="#0B0D11"/>
+    </linearGradient>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#5EEAD4" stop-opacity="0.9"/>
+      <stop offset="55%" stop-color="#0EA5E9" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#0B0D11" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F5CC70"/>
+      <stop offset="100%" stop-color="#9E7330"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- Outer brass frame -->
+  <rect x="28" y="28" width="456" height="456" rx="64" fill="none" stroke="url(#brass)" stroke-width="10"/>
+  <!-- Mountain silhouette -->
+  <polygon points="48,184 128,110 212,162 296,96 392,158 464,122 464,192 48,192" fill="#232834"/>
+  <!-- Radar dish -->
+  <rect x="356" y="148" width="44" height="36" fill="#2C2B30"/>
+  <rect x="366" y="158" width="8" height="8" fill="#EAB656"/>
+  <rect x="382" y="158" width="8" height="8" fill="#EAB656"/>
+  <!-- Elevator shaft on left -->
+  <rect x="84" y="192" width="52" height="260" fill="#1F1911" stroke="#EAB656" stroke-width="6"/>
+  <rect x="93" y="276" width="34" height="46" rx="4" fill="#F5CC70"/>
+  <!-- Subterranean floor chambers -->
+  <rect x="148" y="204" width="280" height="72" rx="6" fill="#13202E" stroke="#9E7330" stroke-width="5"/>
+  <!-- Glowing holographic globe -->
+  <circle cx="288" cy="240" r="38" fill="url(#coreGlow)"/>
+  <circle cx="288" cy="240" r="22" fill="#0EA5E9" fill-opacity="0.7" stroke="#BAE6FD" stroke-width="3"/>
+  <ellipse cx="288" cy="240" rx="22" ry="8" fill="none" stroke="#BAE6FD" stroke-width="2"/>
+  <!-- Middle research lab chamber -->
+  <rect x="148" y="292" width="280" height="72" rx="6" fill="#0D2226" stroke="#9E7330" stroke-width="5"/>
+  <rect x="174" y="306" width="38" height="44" rx="4" fill="#2DD4BF" fill-opacity="0.7"/>
+  <rect x="234" y="306" width="38" height="44" rx="4" fill="#38BDF8" fill-opacity="0.7"/>
+  <rect x="294" y="306" width="38" height="44" rx="4" fill="#2DD4BF" fill-opacity="0.7"/>
+  <rect x="354" y="306" width="38" height="44" rx="4" fill="#38BDF8" fill-opacity="0.7"/>
+  <!-- Bottom gilded reptilian chamber -->
+  <rect x="148" y="380" width="280" height="72" rx="6" fill="#2C1F0A" stroke="#EAB656" stroke-width="5"/>
+  <path d="M180 452 L180 410 A28 24 0 0 1 236 410 L236 452" fill="none" stroke="#EAB656" stroke-width="5"/>
+  <path d="M260 452 L260 410 A28 24 0 0 1 316 410 L316 452" fill="none" stroke="#EAB656" stroke-width="5"/>
+  <path d="M340 452 L340 410 A28 24 0 0 1 396 410 L396 452" fill="none" stroke="#EAB656" stroke-width="5"/>
+</svg>

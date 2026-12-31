@@ -1,0 +1,6 @@
+{
+  "name": "Deep Base",
+  "description": "A 90s-style subterranean hotel and alien facility management simulation game inspired by underground cross-section architecture.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
