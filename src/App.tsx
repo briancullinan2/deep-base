@@ -5,7 +5,10 @@ import {
   BedDouble,
   Building2,
   CalendarCheck,
+  ChevronDown,
+  ChevronRight,
   ClipboardList,
+  Coffee,
   Crosshair,
   Crown,
   EyeOff,
@@ -17,6 +20,7 @@ import {
   Monitor,
   MoreHorizontal,
   MousePointer2,
+  Orbit,
   Pause,
   Plane,
   Play,
@@ -25,9 +29,11 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Sprout,
   Star,
   TrainFront,
   Trash2,
+  Users,
   Utensils,
   Volume2,
   VolumeX,
@@ -42,6 +48,7 @@ import {
 import { GameSimulation } from './game/simulation';
 import { BaseRenderer, CameraState, HoverCell, WORLD_HEIGHT, WORLD_SURFACE_Y, WORLD_WIDTH } from './game/renderer';
 import {
+  AlienVariant,
   BUILDABLE_ORDER,
   ELEVATOR_CAR_COST,
   ELEVATOR_COST_PER_FLOOR,
@@ -52,6 +59,7 @@ import {
   MAX_CARS_PER_SHAFT,
   OpsTab,
   ROOM_CATALOG,
+  RoomCategory,
   RoomType,
   STAR_THRESHOLDS,
   ToolType,
@@ -61,6 +69,29 @@ import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButto
 import { OpsConsole } from './components/OpsConsole';
 
 const REFERENCE_IMAGE_URL = '/assets/aistudio/HZc1cENXMAAceey_22017f7a.jpg';
+
+const BUILD_CATEGORIES: Array<{ id: RoomCategory; label: string; accent: string }> = [
+  { id: 'crew', label: 'Crew & Living', accent: '#EAB656' },
+  { id: 'infra', label: 'Transit & Infra', accent: '#22D3EE' },
+  { id: 'science', label: 'Labs & Tech', accent: '#2DD4BF' },
+  { id: 'diplomacy', label: 'MIB & Diplomacy', accent: '#CBD5E1' },
+  { id: 'power', label: 'Power & Energy', accent: '#C084FC' },
+];
+
+function getCategoryIcon(category: RoomCategory) {
+  switch (category) {
+    case 'crew':
+      return <Users className="w-3.5 h-3.5" />;
+    case 'infra':
+      return <Layers className="w-3.5 h-3.5" />;
+    case 'science':
+      return <FlaskConical className="w-3.5 h-3.5" />;
+    case 'diplomacy':
+      return <Crown className="w-3.5 h-3.5" />;
+    case 'power':
+      return <Zap className="w-3.5 h-3.5" />;
+  }
+}
 
 function getRoomIcon(type: RoomType) {
   switch (type) {
@@ -72,6 +103,10 @@ function getRoomIcon(type: RoomType) {
       return <BedDouble className="w-4 h-4" />;
     case 'mess':
       return <Utensils className="w-4 h-4" />;
+    case 'breakroom':
+      return <Coffee className="w-4 h-4" />;
+    case 'hydrofarm':
+      return <Sprout className="w-4 h-4" />;
     case 'utilities':
       return <Wrench className="w-4 h-4" />;
     case 'research':
@@ -81,6 +116,8 @@ function getRoomIcon(type: RoomType) {
     case 'power':
     case 'zeropoint':
       return <Zap className="w-4 h-4" />;
+    case 'aether':
+      return <Orbit className="w-4 h-4" />;
     case 'training':
       return <Crosshair className="w-4 h-4" />;
     case 'armory':
@@ -153,8 +190,10 @@ export default function App() {
   const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
   const [opsOpen, setOpsOpen] = useState<boolean>(false);
   const [opsTab, setOpsTab] = useState<OpsTab>('goals');
+  const [openBuildCategory, setOpenBuildCategory] = useState<RoomCategory | null>('crew');
   const [snapshot, setSnapshot] = useState<GameSnapshot>(() => simRef.current!.getSnapshot());
   const [hoveredTool, setHoveredTool] = useState<ToolType | null>(null);
+  const [printVariant, setPrintVariant] = useState<AlienVariant>('jelly');
   const pinchRef = useRef<{ active: boolean; startDist: number; startZoom: number; midX: number; midY: number; camX: number; camY: number }>({
     active: false,
     startDist: 0,
@@ -209,11 +248,11 @@ export default function App() {
     const viewH = rect.height || window.innerHeight;
     const mobile = forceMobile ?? isMobileUIRef.current;
     const sideOffset = mobile ? 24 : 280;
-    const targetZoom = Math.max(mobile ? 0.44 : 0.56, Math.min(0.96, (viewW - sideOffset) / (WORLD_WIDTH * 0.68)));
+    const targetZoom = Math.max(mobile ? 0.24 : 0.3, Math.min(0.56, (viewW - sideOffset) / (WORLD_WIDTH * 0.72)));
     camRef.current = {
       zoom: targetZoom,
-      x: Math.round((viewW - WORLD_WIDTH * 0.52 * targetZoom) * 0.5 + (!mobile && paletteOpen ? 64 : 0)),
-      y: Math.round(viewH * (mobile ? 0.12 : 0.08) - (WORLD_SURFACE_Y - 110) * targetZoom),
+      x: Math.round((viewW - WORLD_WIDTH * 0.56 * targetZoom) * 0.5 + (!mobile && paletteOpen ? 64 : 0)),
+      y: Math.round(viewH * (mobile ? 0.1 : 0.06) - (WORLD_SURFACE_Y - 140) * targetZoom),
     };
   };
 
@@ -350,7 +389,7 @@ export default function App() {
   const adjustZoom = (delta: number) => {
     const cam = camRef.current;
     const oldZoom = cam.zoom;
-    const newZoom = Math.max(0.5, Math.min(1.65, Number((oldZoom + delta).toFixed(2))));
+    const newZoom = Math.max(0.22, Math.min(1.15, Number((oldZoom + delta * 0.6).toFixed(2))));
     const cx = window.innerWidth * 0.5;
     const cy = window.innerHeight * 0.5;
     cam.x = cx - ((cx - cam.x) / oldZoom) * newZoom;
@@ -435,10 +474,10 @@ export default function App() {
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     if (phase !== 'PLAYING') return;
-    const delta = e.deltaY < 0 ? 0.09 : -0.09;
+    const delta = e.deltaY < 0 ? 0.06 : -0.06;
     const cam = camRef.current;
     const oldZoom = cam.zoom;
-    const newZoom = Math.max(0.5, Math.min(1.65, Number((oldZoom + delta).toFixed(2))));
+    const newZoom = Math.max(0.22, Math.min(1.15, Number((oldZoom + delta).toFixed(2))));
     const rect = e.currentTarget.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
@@ -477,7 +516,7 @@ export default function App() {
     const midX = (t0.clientX + t1.clientX) * 0.5;
     const midY = (t0.clientY + t1.clientY) * 0.5;
     const scale = dist / pinchRef.current.startDist;
-    const newZoom = Math.max(0.45, Math.min(1.85, pinchRef.current.startZoom * scale));
+    const newZoom = Math.max(0.22, Math.min(1.25, pinchRef.current.startZoom * scale));
     const cam = camRef.current;
     const worldMidX = (pinchRef.current.midX - pinchRef.current.camX) / pinchRef.current.startZoom;
     const worldMidY = (pinchRef.current.midY - pinchRef.current.camY) / pinchRef.current.startZoom;
@@ -923,68 +962,129 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Scrollable Room Catalog */}
-              <div className="flex-1 overflow-y-auto p-2 space-y-1">
-                <div className="px-2 pt-1 pb-1.5 text-[11px] font-medium text-[#9C9486]">
+              {/* Scrollable Accordion Room Catalog */}
+              <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+                <div className="px-2 pt-1 pb-1 text-[11px] font-medium text-[#9C9486]">
                   Excavate & Build
                 </div>
-                {BUILDABLE_ORDER.map((type) => {
-                  const def = ROOM_CATALOG[type];
-                  const locked = snapshot.research < def.unlockRp;
-                  const canAfford = snapshot.credits >= def.cost;
-                  const active = activeTool === type;
+                {BUILD_CATEGORIES.map((cat) => {
+                  const items = BUILDABLE_ORDER.filter((type) => ROOM_CATALOG[type].category === cat.id);
+                  const isOpen = openBuildCategory === cat.id;
+                  const containsActive = items.includes(activeTool as RoomType);
                   return (
-                    <button
-                      key={type}
-                      onMouseEnter={() => setHoveredTool(type)}
-                      onMouseLeave={() => setHoveredTool(null)}
-                      onClick={() => {
-                        if (locked) {
-                          soundEngine.playError();
-                          sim.pushNotification(`Unlock ${def.name} at ${def.unlockRp} RP`, 'warning');
-                          setSnapshot(sim.getSnapshot());
-                          return;
-                        }
-                        setActiveTool(type);
-                        if (isMobileUI) setPaletteOpen(false);
-                        soundEngine.playClick();
-                      }}
-                      className={`w-full text-left px-2.5 py-2 rounded border transition-colors cursor-pointer flex items-center gap-2.5 ${
-                        active
-                          ? 'bg-[#D4A24E]/18 border-[#D4A24E] text-[#F5E8CE]'
-                          : locked
-                            ? 'bg-[#14161B]/60 border-transparent text-[#767065]'
-                            : 'bg-[#16191F] border-transparent text-[#D8CEBC] hover:border-[#D4A24E]/35'
+                    <div
+                      key={cat.id}
+                      className={`rounded border transition-colors ${
+                        isOpen
+                          ? 'border-[#D4A24E]/35 bg-[#12151B]/90'
+                          : containsActive
+                            ? 'border-[#D4A24E]/45 bg-[#151820]'
+                            : 'border-[#D4A24E]/15 bg-[#13161C]/70'
                       }`}
                     >
-                      <span
-                        className="shrink-0 w-7 h-7 rounded flex items-center justify-center bg-[#0F1116]"
-                        style={{ color: locked ? '#5C574E' : def.accentHex }}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenBuildCategory((prev) => (prev === cat.id ? null : cat.id));
+                          soundEngine.playClick();
+                        }}
+                        aria-expanded={isOpen}
+                        className="w-full px-2.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
                       >
-                        {locked ? <Lock className="w-3.5 h-3.5" /> : getRoomIcon(type)}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-xs font-medium truncate">{def.shortName}</span>
+                        <span className="flex items-center gap-2 min-w-0">
                           <span
-                            className={`text-[10px] font-mono tabular-nums shrink-0 ${
-                              locked ? 'text-[#2DD4BF]/70' : canAfford ? 'text-[#EAB656]' : 'text-[#F87171]'
-                            }`}
+                            className="shrink-0 w-5 h-5 rounded flex items-center justify-center bg-[#0C0E12]"
+                            style={{ color: cat.accent }}
                           >
-                            {locked ? `${def.unlockRp} RP` : def.cost.toLocaleString()}
+                            {getCategoryIcon(cat.id)}
                           </span>
-                        </div>
-                        <div className="text-[10px] text-[#8E8678] flex items-center gap-1.5 font-mono tabular-nums">
-                          <span>{def.width}w</span>
-                          <span>·</span>
-                          <span>L{def.minFloor}–{def.maxFloor}</span>
-                          <span>·</span>
-                          <span className={def.powerDraw < 0 ? 'text-[#60A5FA]' : ''}>
-                            {def.powerDraw < 0 ? `+${-def.powerDraw}MW` : `-${def.powerDraw}MW`}
+                          <span className="text-xs font-semibold text-[#EFE7D5] truncate">
+                            {cat.label}
                           </span>
+                        </span>
+                        <span className="flex items-center gap-1.5 shrink-0">
+                          {containsActive && !isOpen && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full"
+                              style={{ backgroundColor: cat.accent }}
+                              aria-label="Selected room inside"
+                            />
+                          )}
+                          <span className="text-[10px] font-mono tabular-nums text-[#8E8678]">
+                            {items.length}
+                          </span>
+                          {isOpen ? (
+                            <ChevronDown className="w-3.5 h-3.5 text-[#EAB656]" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5 text-[#8E8678]" />
+                          )}
+                        </span>
+                      </button>
+
+                      {isOpen && (
+                        <div className="px-1.5 pb-1.5 pt-0.5 space-y-1 border-t border-[#D4A24E]/12">
+                          {items.map((type) => {
+                            const def = ROOM_CATALOG[type];
+                            const locked = snapshot.research < def.unlockRp;
+                            const canAfford = snapshot.credits >= def.cost;
+                            const active = activeTool === type;
+                            return (
+                              <button
+                                key={type}
+                                onMouseEnter={() => setHoveredTool(type)}
+                                onMouseLeave={() => setHoveredTool(null)}
+                                onClick={() => {
+                                  if (locked) {
+                                    soundEngine.playError();
+                                    sim.pushNotification(`Unlock ${def.name} at ${def.unlockRp} RP`, 'warning');
+                                    setSnapshot(sim.getSnapshot());
+                                    return;
+                                  }
+                                  setActiveTool(type);
+                                  if (isMobileUI) setPaletteOpen(false);
+                                  soundEngine.playClick();
+                                }}
+                                className={`w-full text-left px-2 py-1.5 rounded border transition-colors cursor-pointer flex items-center gap-2 ${
+                                  active
+                                    ? 'bg-[#D4A24E]/18 border-[#D4A24E] text-[#F5E8CE]'
+                                    : locked
+                                      ? 'bg-[#14161B]/60 border-transparent text-[#767065]'
+                                      : 'bg-[#16191F] border-transparent text-[#D8CEBC] hover:border-[#D4A24E]/35'
+                                }`}
+                              >
+                                <span
+                                  className="shrink-0 w-7 h-7 rounded flex items-center justify-center bg-[#0F1116]"
+                                  style={{ color: locked ? '#5C574E' : def.accentHex }}
+                                >
+                                  {locked ? <Lock className="w-3.5 h-3.5" /> : getRoomIcon(type)}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="text-xs font-medium truncate">{def.shortName}</span>
+                                    <span
+                                      className={`text-[10px] font-mono tabular-nums shrink-0 ${
+                                        locked ? 'text-[#2DD4BF]/70' : canAfford ? 'text-[#EAB656]' : 'text-[#F87171]'
+                                      }`}
+                                    >
+                                      {locked ? `${def.unlockRp} RP` : def.cost.toLocaleString()}
+                                    </span>
+                                  </div>
+                                  <div className="text-[10px] text-[#8E8678] flex items-center gap-1.5 font-mono tabular-nums">
+                                    <span>{def.width}w</span>
+                                    <span>·</span>
+                                    <span>L{def.minFloor}–{def.maxFloor}</span>
+                                    <span>·</span>
+                                    <span className={def.powerDraw < 0 ? 'text-[#60A5FA]' : ''}>
+                                      {def.powerDraw < 0 ? `+${-def.powerDraw}MW` : `-${def.powerDraw}MW`}
+                                    </span>
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })}
                         </div>
-                      </div>
-                    </button>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -1080,6 +1180,20 @@ export default function App() {
                   <span>Supply shortage — inspect Needs</span>
                 </button>
               )}
+              {snapshot.pendingBookings > 0 && (
+                <label className="flex items-start gap-2 pt-1.5 border-t border-[#D4A24E]/15 text-[10px] text-[#BFB5A3] cursor-pointer leading-snug">
+                  <input
+                    type="checkbox"
+                    checked={snapshot.policies.autoAcceptBookings}
+                    onChange={(e) => {
+                      sim.setPolicy('autoAcceptBookings', e.target.checked);
+                      setSnapshot(sim.getSnapshot());
+                    }}
+                    className="mt-0.5 accent-[#2DD4BF] cursor-pointer"
+                  />
+                  <span>Auto-accept new bookings if room available</span>
+                </label>
+              )}
               <div className="flex items-center gap-1.5 pt-1 border-t border-[#D4A24E]/15">
                 <button
                   onClick={() => openOps('bookings')}
@@ -1146,6 +1260,115 @@ export default function App() {
                       <span className="text-[#9C9486] font-sans">Visits</span>
                       <span className="text-right text-[#EFE7D5]">{selectedRoom.totalVisits}</span>
                     </div>
+
+                    {/* Interactive Inventory Action + Step-by-Step Automation */}
+                    {selectedRoom.inventory && (
+                      <div className="p-2.5 rounded bg-[#161920] border border-[#D4A24E]/20 space-y-2">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-[#D8CEBC] font-medium">{selectedRoom.inventory.label}</span>
+                          <span className="font-mono tabular-nums text-[#2DD4BF]">
+                            {selectedRoom.inventory.stock}/{selectedRoom.inventory.maxStock}
+                          </span>
+                        </div>
+                        <div className="h-1.5 bg-[#0C0E12] rounded-full overflow-hidden">
+                          <div
+                            className={`h-full transition-all ${
+                              selectedRoom.inventory.stock < selectedRoom.inventory.maxStock * 0.3
+                                ? 'bg-[#EF4444]'
+                                : 'bg-[#2DD4BF]'
+                            }`}
+                            style={{
+                              width: `${Math.min(100, Math.round((selectedRoom.inventory.stock / Math.max(1, selectedRoom.inventory.maxStock)) * 100))}%`,
+                            }}
+                          />
+                        </div>
+                        <button
+                          onClick={() => {
+                            sim.performRoomAction(selectedRoom.id);
+                            setSnapshot(sim.getSnapshot());
+                          }}
+                          className="w-full py-1.5 px-2 rounded text-[11px] font-semibold bg-[#1F2937] border border-[#2DD4BF]/40 text-[#CCFBF1] hover:bg-[#2DD4BF]/20 transition-colors cursor-pointer"
+                        >
+                          {selectedRoom.inventory.manualLabel}
+                        </button>
+                        <label className="flex items-start gap-2 text-[10px] text-[#BFB5A3] cursor-pointer leading-snug">
+                          <input
+                            type="checkbox"
+                            checked={selectedRoom.inventory.autoAction}
+                            onChange={() => {
+                              sim.toggleRoomAutoAction(selectedRoom.id);
+                              setSnapshot(sim.getSnapshot());
+                            }}
+                            className="mt-0.5 accent-[#2DD4BF] cursor-pointer"
+                          />
+                          <span>{selectedRoom.inventory.autoLabel}</span>
+                        </label>
+                      </div>
+                    )}
+
+                    {/* Interactive Animated Bio-Printer Control */}
+                    {selectedRoom.bioPrinter && (
+                      <div className="p-2.5 rounded bg-[#0F1E22] border border-[#2DD4BF]/30 space-y-2">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-[#5EEAD4] font-semibold flex items-center gap-1">
+                            <FlaskConical className="w-3 h-3" />
+                            Bio-Printer Tank
+                          </span>
+                          <span className="font-mono uppercase text-[10px] text-[#CCFBF1]">
+                            {selectedRoom.bioPrinter.phase}
+                          </span>
+                        </div>
+                        {selectedRoom.bioPrinter.phase !== 'idle' && (
+                          <div className="h-1.5 bg-[#081012] rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-[#5EEAD4] transition-all"
+                              style={{ width: `${Math.min(100, Math.round(selectedRoom.bioPrinter.progress * 100))}%` }}
+                            />
+                          </div>
+                        )}
+                        <div className="grid grid-cols-5 gap-1">
+                          {(['jelly', 'serpent', 'starburst', 'embryo', 'insectoid'] as AlienVariant[]).map((v) => (
+                            <button
+                              key={v}
+                              onClick={() => setPrintVariant(v)}
+                              className={`py-1 rounded text-[9px] font-medium border cursor-pointer ${
+                                printVariant === v
+                                  ? 'bg-[#2DD4BF]/25 border-[#5EEAD4] text-white'
+                                  : 'bg-[#091316] border-transparent text-[#94A3B8] hover:text-white'
+                              }`}
+                            >
+                              {v === 'starburst' ? 'Star' : v === 'insectoid' ? 'Mantis' : v === 'embryo' ? 'Pod' : v === 'serpent' ? 'Serp' : 'Jelly'}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          disabled={selectedRoom.bioPrinter.phase !== 'idle' || !selectedRoom.powered}
+                          onClick={() => {
+                            sim.startBioPrint(selectedRoom.id, 'grey', printVariant);
+                            setSnapshot(sim.getSnapshot());
+                          }}
+                          className={`w-full py-1.5 px-2 rounded text-[11px] font-semibold transition-colors ${
+                            selectedRoom.bioPrinter.phase !== 'idle' || !selectedRoom.powered
+                              ? 'bg-[#142024] text-[#64748B] cursor-not-allowed'
+                              : 'bg-[#14B8A6] text-[#042F2E] hover:bg-[#2DD4BF] cursor-pointer'
+                          }`}
+                        >
+                          {selectedRoom.bioPrinter.phase === 'idle' ? 'Print Alien (680 CR)' : 'Tank Cycling...'}
+                        </button>
+                        <label className="flex items-start gap-2 text-[10px] text-[#CCFBF1]/80 cursor-pointer leading-snug">
+                          <input
+                            type="checkbox"
+                            checked={selectedRoom.bioPrinter.autoPrint}
+                            onChange={() => {
+                              sim.toggleBioPrinterAuto(selectedRoom.id);
+                              setSnapshot(sim.getSnapshot());
+                            }}
+                            className="mt-0.5 accent-[#2DD4BF] cursor-pointer"
+                          />
+                          <span>Auto-print next resident when tank empties</span>
+                        </label>
+                      </div>
+                    )}
 
                     {selectedRoom.type !== 'lobby' && (
                       <div className="flex items-center gap-2">

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { GameSimulation } from '../game/simulation';
 import {
+  AlienVariant,
   BasePolicies,
   FLOOR_LABELS,
   GameSnapshot,
@@ -44,6 +45,14 @@ const BIO_PRINT_OPTIONS: Array<{ species: SpeciesType; label: string; cost: numb
   { species: 'scientist', label: 'Scientist', cost: 420, note: 'Boosts Lab RP yield' },
   { species: 'grey', label: 'Grey Envoy', cost: 680, note: 'High Embassy & Lab fees' },
   { species: 'reptilian', label: 'Reptilian', cost: 950, note: 'Summit prestige & high CR' },
+];
+
+const VARIANT_OPTIONS: Array<{ id: AlienVariant; label: string }> = [
+  { id: 'jelly', label: 'Jelly' },
+  { id: 'serpent', label: 'Serpent' },
+  { id: 'starburst', label: 'Star' },
+  { id: 'embryo', label: 'Psi-Pod' },
+  { id: 'insectoid', label: 'Mantis' },
 ];
 
 function formatActivity(state: string): string {
@@ -80,6 +89,7 @@ export function OpsConsole({
   onFocusFloor,
 }: OpsConsoleProps) {
   const [rosterFilter, setRosterFilter] = useState<'all' | SpeciesType>('all');
+  const [selectedVariant, setSelectedVariant] = useState<AlienVariant>('jelly');
 
   if (!open) return null;
 
@@ -243,6 +253,36 @@ export function OpsConsole({
                     </div>
                   );
                 })}
+              </div>
+              <div className="pt-3 border-t border-[#D4A24E]/15 grid grid-cols-4 gap-2 text-center font-mono tabular-nums">
+                <div className="p-1.5 rounded bg-[#14171D]">
+                  <div className="text-[10px] font-sans text-[#9C9486]">Food</div>
+                  <div className="text-xs font-semibold text-[#4ADE80]">{snapshot.supplies.food}</div>
+                </div>
+                <div className="p-1.5 rounded bg-[#14171D]">
+                  <div className="text-[10px] font-sans text-[#9C9486]">Snacks</div>
+                  <div className="text-xs font-semibold text-[#34D399]">{snapshot.supplies.snacks}</div>
+                </div>
+                <div className="p-1.5 rounded bg-[#14171D]">
+                  <div className="text-[10px] font-sans text-[#9C9486]">Parts</div>
+                  <div className="text-xs font-semibold text-[#67E8F9]">{snapshot.supplies.parts}</div>
+                </div>
+                <div className="p-1.5 rounded bg-[#14171D]">
+                  <div className="text-[10px] font-sans text-[#9C9486]">Pairs</div>
+                  <div className="text-xs font-semibold text-[#F472B6]">{snapshot.supplies.pairedCouples}</div>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] text-[#9C9486]">
+                  <span>Crew Pairing & Morale Cycle</span>
+                  <span className="font-mono tabular-nums text-[#F472B6]">{snapshot.supplies.pairProgress}%</span>
+                </div>
+                <div className="h-1 bg-[#1B1F27] rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-[#F472B6] transition-all"
+                    style={{ width: `${Math.min(100, snapshot.supplies.pairProgress)}%` }}
+                  />
+                </div>
               </div>
             </section>
 
@@ -436,6 +476,15 @@ export function OpsConsole({
                   Check Desk
                 </button>
               </div>
+              <label className="flex items-start gap-2 p-2.5 rounded bg-[#151820] border border-[#D4A24E]/22 cursor-pointer text-[11px] text-[#D8CEBC]">
+                <input
+                  type="checkbox"
+                  checked={snapshot.policies.autoAcceptBookings}
+                  onChange={(e) => setPolicy('autoAcceptBookings', e.target.checked)}
+                  className="mt-0.5 accent-[#2DD4BF] cursor-pointer"
+                />
+                <span>Automatically accept all new bookings if room availability exists</span>
+              </label>
               {pendingBookings.length === 0 ? (
                 <p className="text-xs text-[#9C9486]">No pending reservation requests right now.</p>
               ) : (
@@ -596,6 +645,22 @@ export function OpsConsole({
                         : 'Ready'}
                   </span>
                 </div>
+                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+                  <span className="text-[10px] text-[#9C9486] shrink-0 mr-1">Morph:</span>
+                  {VARIANT_OPTIONS.map((v) => (
+                    <button
+                      key={v.id}
+                      onClick={() => setSelectedVariant(v.id)}
+                      className={`px-2 py-0.5 rounded text-[10px] border cursor-pointer whitespace-nowrap ${
+                        selectedVariant === v.id
+                          ? 'bg-[#2DD4BF]/20 border-[#2DD4BF] text-[#CCFBF1]'
+                          : 'bg-[#14171D] border-transparent text-[#9C9486] hover:text-white'
+                      }`}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {BIO_PRINT_OPTIONS.map((opt) => {
                     const disabled =
@@ -606,7 +671,10 @@ export function OpsConsole({
                       <button
                         key={opt.species}
                         onClick={() => {
-                          sim.bioPrintAgent(opt.species);
+                          sim.bioPrintAgent(
+                            opt.species,
+                            opt.species === 'grey' || opt.species === 'reptilian' ? selectedVariant : 'standard'
+                          );
                           onSync();
                         }}
                         disabled={disabled}
@@ -660,6 +728,9 @@ export function OpsConsole({
                         </div>
                         <div className="text-[10px] text-[#9C9486] truncate">
                           {agent.roleTitle} · L{FLOOR_LABELS[agent.floor]} · {agent.currentNeed} · {formatActivity(agent.state)}
+                        </div>
+                        <div className="text-[10px] font-mono tabular-nums text-[#60A5FA]/90 truncate">
+                          Q3 {agent.aiScore} · {agent.aiGoalReason}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">

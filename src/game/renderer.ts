@@ -25,9 +25,9 @@ export interface HoverCell {
   col: number;
 }
 
-export const WORLD_SURFACE_Y = 230;
+export const WORLD_SURFACE_Y = 360;
 export const WORLD_WIDTH = GRID_COLS * TILE_W;
-export const WORLD_HEIGHT = WORLD_SURFACE_Y + (MAX_FLOOR + 1) * FLOOR_H + 140;
+export const WORLD_HEIGHT = WORLD_SURFACE_Y + (MAX_FLOOR + 1) * FLOOR_H + 220;
 
 export function getFloorTopY(floor: number): number {
   return WORLD_SURFACE_Y + floor * FLOOR_H;
@@ -205,13 +205,12 @@ export class BaseRenderer {
   }
 
   private drawSurfaceSkyAndMountains(ctx: CanvasRenderingContext2D, hour: number, t: number): void {
-    const padX = 520;
+    const padX = 960;
     const x0 = -padX;
     const w = WORLD_WIDTH + padX * 2;
-    const skyTop = -260;
-    const skyBottom = WORLD_SURFACE_Y + 40;
+    const skyTop = -480;
+    const skyBottom = WORLD_SURFACE_Y + 60;
 
-    // Shift sky slightly from dusk amber twilight to cool deep mountain night
     const daylight = Math.max(0, Math.sin(((hour - 5) / 14) * Math.PI));
     const grad = ctx.createLinearGradient(0, skyTop, 0, skyBottom);
     if (daylight > 0.2) {
@@ -228,125 +227,115 @@ export class BaseRenderer {
     ctx.fillStyle = grad;
     ctx.fillRect(x0, skyTop, w, skyBottom - skyTop);
 
-    // Soft sunset glow near right radar ridge (matches reference mood)
-    const sunGrad = ctx.createRadialGradient(WORLD_WIDTH * 0.68, WORLD_SURFACE_Y - 12, 10, WORLD_WIDTH * 0.68, WORLD_SURFACE_Y - 12, 340);
+    const sunGrad = ctx.createRadialGradient(WORLD_WIDTH * 0.68, WORLD_SURFACE_Y - 24, 20, WORLD_WIDTH * 0.68, WORLD_SURFACE_Y - 24, 620);
     sunGrad.addColorStop(0, `rgba(244, 162, 89, ${0.26 + daylight * 0.22})`);
     sunGrad.addColorStop(0.5, 'rgba(184, 104, 62, 0.14)');
     sunGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = sunGrad;
     ctx.fillRect(x0, skyTop, w, skyBottom - skyTop);
 
-    // Subtle stars in upper sky
     ctx.fillStyle = 'rgba(240, 232, 214, 0.65)';
-    for (let i = 0; i < 42; i += 1) {
+    for (let i = 0; i < 64; i += 1) {
       const sx = x0 + hashNoise(i * 13.3) * w;
-      const sy = skyTop + 20 + hashNoise(i * 29.7) * 260;
+      const sy = skyTop + 30 + hashNoise(i * 29.7) * 520;
       const twinkle = 0.4 + 0.6 * Math.sin(t * 1.4 + i);
       ctx.globalAlpha = twinkle * (1 - daylight * 0.55);
-      ctx.fillRect(sx, sy, 2, 2);
+      ctx.fillRect(sx, sy, 3.2, 3.2);
     }
     ctx.globalAlpha = 1;
 
-    // Distant mountain range silhouette
     ctx.fillStyle = '#242934';
     ctx.beginPath();
-    ctx.moveTo(x0, WORLD_SURFACE_Y + 20);
+    ctx.moveTo(x0, WORLD_SURFACE_Y + 30);
     const peaks = [
-      [-420, 120],
-      [-210, 60],
-      [-30, 118],
-      [150, 48],
-      [340, 105],
-      [560, 42],
-      [780, 112],
-      [980, 58],
-      [1220, 100],
-      [1480, 40],
-      [1720, 110],
+      [-840, 220],
+      [-420, 110],
+      [-60, 210],
+      [300, 92],
+      [680, 195],
+      [1120, 82],
+      [1560, 208],
+      [1960, 106],
+      [2440, 188],
+      [2960, 78],
+      [3440, 210],
     ];
     for (const [px, py] of peaks) {
       ctx.lineTo(px, WORLD_SURFACE_Y - py);
     }
-    ctx.lineTo(x0 + w, WORLD_SURFACE_Y + 20);
+    ctx.lineTo(x0 + w, WORLD_SURFACE_Y + 30);
     ctx.closePath();
     ctx.fill();
 
-    // Closer warm-lit ridge with pine silhouette
     ctx.fillStyle = '#181A1F';
     ctx.beginPath();
-    ctx.moveTo(x0, WORLD_SURFACE_Y + 26);
-    for (let px = x0; px <= x0 + w; px += 44) {
-      const ridge = 14 + Math.sin(px * 0.008) * 18 + Math.cos(px * 0.022) * 10;
+    ctx.moveTo(x0, WORLD_SURFACE_Y + 40);
+    for (let px = x0; px <= x0 + w; px += 80) {
+      const ridge = 24 + Math.sin(px * 0.004) * 32 + Math.cos(px * 0.011) * 18;
       ctx.lineTo(px, WORLD_SURFACE_Y - ridge);
     }
-    ctx.lineTo(x0 + w, WORLD_SURFACE_Y + 26);
+    ctx.lineTo(x0 + w, WORLD_SURFACE_Y + 40);
     ctx.closePath();
     ctx.fill();
 
-    // Pine trees along left mountain edge
-    for (let i = 0; i < 14; i += 1) {
-      const tx = 18 + i * 24 + hashNoise(i * 4.7) * 10;
-      if (tx > 180 && tx < 560) continue; // keep lobby clear
-      const h = 24 + hashNoise(i * 9.3) * 26;
-      const base = WORLD_SURFACE_Y - 12;
+    for (let i = 0; i < 16; i += 1) {
+      const tx = 36 + i * 48 + hashNoise(i * 4.7) * 18;
+      if (tx > 360 && tx < 1120) continue;
+      const h = 46 + hashNoise(i * 9.3) * 48;
+      const base = WORLD_SURFACE_Y - 20;
       ctx.fillStyle = '#111618';
       ctx.beginPath();
       ctx.moveTo(tx, base - h);
-      ctx.lineTo(tx - 9, base);
-      ctx.lineTo(tx + 9, base);
+      ctx.lineTo(tx - 17, base);
+      ctx.lineTo(tx + 17, base);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Surface radar station on the right ridge (iconic outpost silhouette from reference)
-    this.drawSurfaceRadarComplex(ctx, WORLD_WIDTH * 0.72, WORLD_SURFACE_Y - 8, t);
+    this.drawSurfaceRadarComplex(ctx, WORLD_WIDTH * 0.72, WORLD_SURFACE_Y - 14, t);
   }
 
   private drawSurfaceRadarComplex(ctx: CanvasRenderingContext2D, rx: number, ry: number, t: number): void {
-    // Low bunker building
     ctx.fillStyle = '#25262B';
-    ctx.fillRect(rx - 44, ry - 26, 98, 28);
+    ctx.fillRect(rx - 86, ry - 52, 192, 54);
     ctx.fillStyle = '#36363D';
-    ctx.fillRect(rx - 44, ry - 26, 98, 4);
-    // Warm lit outpost windows
+    ctx.fillRect(rx - 86, ry - 52, 192, 8);
     ctx.fillStyle = '#EAB656';
     for (let i = 0; i < 5; i += 1) {
-      ctx.fillRect(rx - 32 + i * 16, ry - 16, 8, 6);
+      ctx.fillRect(rx - 62 + i * 32, ry - 32, 16, 12);
     }
 
-    // Rotating radar dish
     ctx.save();
-    ctx.translate(rx - 14, ry - 36);
+    ctx.translate(rx - 28, ry - 70);
     ctx.fillStyle = '#4B4E56';
-    ctx.fillRect(-3, 0, 6, 12);
+    ctx.fillRect(-6, 0, 12, 24);
     ctx.rotate(Math.sin(t * 0.7) * 0.45 - 0.35);
     ctx.strokeStyle = '#B8A98E';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.arc(0, -10, 16, 0.25 * Math.PI, 0.95 * Math.PI);
+    ctx.arc(0, -20, 32, 0.25 * Math.PI, 0.95 * Math.PI);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(-4, -12);
-    ctx.lineTo(-10, -24);
+    ctx.moveTo(-8, -24);
+    ctx.lineTo(-20, -48);
     ctx.stroke();
     ctx.restore();
 
-    // Antenna masts with blinking amber/red beacon
-    const masts = [rx + 28, rx + 46];
+    const masts = [rx + 56, rx + 90];
     for (let i = 0; i < masts.length; i += 1) {
       const mx = masts[i];
-      const mh = i === 0 ? 52 : 38;
+      const mh = i === 0 ? 102 : 76;
       ctx.strokeStyle = '#5B5C63';
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(mx, ry - 26);
-      ctx.lineTo(mx, ry - 26 - mh);
+      ctx.moveTo(mx, ry - 52);
+      ctx.lineTo(mx, ry - 52 - mh);
       ctx.stroke();
       const pulse = Math.sin(t * 3 + i * 2) > 0.3;
       if (pulse) {
         ctx.fillStyle = '#EF4444';
         ctx.beginPath();
-        ctx.arc(mx, ry - 26 - mh, 2.6, 0, Math.PI * 2);
+        ctx.arc(mx, ry - 52 - mh, 5, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -415,22 +404,22 @@ export class BaseRenderer {
 
   private drawFloorMarkers(ctx: CanvasRenderingContext2D): void {
     ctx.save();
-    ctx.font = '600 13px "Cinzel", Georgia, serif';
+    ctx.font = '600 22px "Cinzel", Georgia, serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
 
     for (let f = 0; f <= MAX_FLOOR; f += 1) {
       const cy = getFloorTopY(f) + (FLOOR_H - FLOOR_SLAB_H) * 0.5;
       const label = FLOOR_LABELS[f];
-      ctx.fillStyle = f === 0 ? 'rgba(234, 182, 86, 0.85)' : 'rgba(218, 198, 160, 0.72)';
-      ctx.fillText(label, -18, cy);
+      ctx.fillStyle = f === 0 ? 'rgba(234, 182, 86, 0.9)' : 'rgba(218, 198, 160, 0.8)';
+      ctx.fillText(label, -30, cy);
 
-      // Tiny horizontal brass leader tick
-      ctx.strokeStyle = 'rgba(212, 162, 78, 0.45)';
-      ctx.lineWidth = 1;
+      // Horizontal brass leader tick
+      ctx.strokeStyle = 'rgba(212, 162, 78, 0.5)';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(-12, cy);
-      ctx.lineTo(-2, cy);
+      ctx.moveTo(-22, cy);
+      ctx.lineTo(-4, cy);
       ctx.stroke();
     }
     ctx.restore();
@@ -475,33 +464,91 @@ export class BaseRenderer {
         ctx.fillRect(x, y, w, h);
       }
 
-      // Soft bottom vignette for crisp agent silhouette contrast & grounding
-      const ground = ctx.createLinearGradient(0, y + h - 34, 0, y + h);
+      // Soft bottom vignette for crisp 3D agent silhouette contrast & grounding
+      const ground = ctx.createLinearGradient(0, y + h - 68, 0, y + h);
       ground.addColorStop(0, 'rgba(8, 10, 14, 0)');
-      ground.addColorStop(1, 'rgba(8, 10, 14, 0.65)');
+      ground.addColorStop(1, 'rgba(8, 10, 14, 0.72)');
       ctx.fillStyle = ground;
-      ctx.fillRect(x, y + h - 34, w, 34);
+      ctx.fillRect(x, y + h - 68, w, 68);
 
       // Animated live overlays on top of crisp painted interiors
       if (room.type === 'command') {
         const pulse = 0.14 + 0.08 * Math.sin(t * 2.4);
-        const halo = ctx.createRadialGradient(x + w * 0.5, y + h * 0.46, 6, x + w * 0.5, y + h * 0.46, 48);
+        const halo = ctx.createRadialGradient(x + w * 0.5, y + h * 0.46, 12, x + w * 0.5, y + h * 0.46, 98);
         halo.addColorStop(0, `rgba(103, 232, 249, ${pulse})`);
         halo.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = halo;
         ctx.fillRect(x, y, w, h);
       } else if (room.type === 'research' || room.type === 'vault') {
-        ctx.fillStyle = 'rgba(204, 251, 241, 0.72)';
-        for (let i = 0; i < 6; i += 1) {
-          const bx = x + 36 + i * ((w - 72) / 5);
-          const by = y + h - 12 - (((t * 18 + i * 21 + room.specimenSeed) % (h - 22)));
+        ctx.fillStyle = 'rgba(204, 251, 241, 0.74)';
+        for (let i = 0; i < 8; i += 1) {
+          const bx = x + 64 + i * ((w - 128) / 7);
+          const by = y + h - 22 - (((t * 32 + i * 37 + room.specimenSeed) % (h - 44)));
           ctx.beginPath();
-          ctx.arc(bx, by, 1.8, 0, Math.PI * 2);
+          ctx.arc(bx, by, 3.2, 0, Math.PI * 2);
           ctx.fill();
         }
+        // Interactive animated Bio-Printer tank overlay
+        if (room.bioPrinter) {
+          this.drawBioPrinterOverlay(ctx, x, y, w, h, room, t);
+        }
+      } else if (room.type === 'hydrofarm') {
+        // Gentle golden grow-lamp pulse & rising turquoise mist
+        const lampPulse = 0.1 + 0.08 * Math.sin(t * 1.9 + room.specimenSeed);
+        const glow = ctx.createLinearGradient(x, y, x, y + h * 0.65);
+        glow.addColorStop(0, `rgba(134, 239, 172, ${lampPulse})`);
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(x, y, w, h * 0.65);
+        ctx.fillStyle = 'rgba(167, 243, 208, 0.35)';
+        for (let i = 0; i < 6; i += 1) {
+          const mx = x + 60 + i * ((w - 120) / 5) + Math.sin(t * 1.5 + i) * 14;
+          const my = y + h - 24 - ((t * 22 + i * 44) % (h - 52));
+          ctx.beginPath();
+          ctx.arc(mx, my, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (room.type === 'breakroom') {
+        // Warm espresso glow + blinking vending machine LED strip
+        const warm = 0.12 + 0.06 * Math.sin(t * 2.2);
+        const halo = ctx.createRadialGradient(x + w * 0.35, y + h * 0.45, 10, x + w * 0.35, y + h * 0.45, 110);
+        halo.addColorStop(0, `rgba(251, 191, 36, ${warm})`);
+        halo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = halo;
+        ctx.fillRect(x, y, w, h);
+        for (let i = 0; i < 4; i += 1) {
+          ctx.fillStyle = Math.sin(t * 3 + i * 1.7) > 0 ? '#34D399' : '#38BDF8';
+          ctx.fillRect(x + w * 0.72 + i * 14, y + h * 0.36, 7, 4);
+        }
+      } else if (room.type === 'aether') {
+        // Dramatic toroidal free-energy resonance rings & pulsing violet-gold core!
+        const cx = x + w * 0.5;
+        const cy = y + h * 0.5;
+        const pulse = 0.24 + 0.16 * Math.sin(t * 4.6);
+        const halo = ctx.createRadialGradient(cx, cy, 8, cx, cy, 165);
+        halo.addColorStop(0, `rgba(233, 213, 255, ${pulse + 0.18})`);
+        halo.addColorStop(0.4, `rgba(192, 132, 252, ${pulse})`);
+        halo.addColorStop(0.75, `rgba(250, 204, 21, ${pulse * 0.45})`);
+        halo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = halo;
+        ctx.fillRect(x, y, w, h);
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        for (let i = 0; i < 3; i += 1) {
+          ctx.save();
+          ctx.rotate(t * (0.9 + i * 0.4) * (i % 2 === 0 ? 1 : -1));
+          ctx.strokeStyle = i === 1 ? 'rgba(253, 224, 71, 0.7)' : 'rgba(216, 180, 254, 0.75)';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 74 - i * 16, 28 - i * 4, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
       } else if (room.type === 'power' || room.type === 'zeropoint') {
         const pulse = 0.18 + 0.14 * Math.sin(t * 4.2);
-        const halo = ctx.createRadialGradient(x + w * 0.5, y + h * 0.5, 4, x + w * 0.5, y + h * 0.5, 58);
+        const halo = ctx.createRadialGradient(x + w * 0.5, y + h * 0.5, 10, x + w * 0.5, y + h * 0.5, 120);
         halo.addColorStop(0, `rgba(96, 165, 250, ${pulse})`);
         halo.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = halo;
@@ -509,7 +556,6 @@ export class BaseRenderer {
       } else if (room.type === 'transit') {
         this.drawMaglevOverlay(ctx, x, y, w, h, sim, room, t);
       } else if (room.type === 'training') {
-        // Subtle cyan firing-range pulse on the left holographic alien targets
         const shotCycle = (t * 2.1 + room.specimenSeed) % 1;
         if (shotCycle < 0.22) {
           const flash = (1 - shotCycle / 0.22) * 0.38;
@@ -519,28 +565,24 @@ export class BaseRenderer {
           ctx.fillStyle = beam;
           ctx.fillRect(x, y + h * 0.28, w * 0.22, h * 0.35);
         }
-        // Subtle sweeping telemetry scanline on right display console
         const scanY = y + h * (0.28 + 0.42 * ((t * 0.45) % 1));
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
-        ctx.fillRect(x + w * 0.72, scanY, w * 0.24, 2);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+        ctx.fillRect(x + w * 0.72, scanY, w * 0.24, 3);
       } else if (room.type === 'armory') {
-        // Saucer propulsion core pulse in center bay
         const coreGlow = 0.18 + 0.14 * Math.sin(t * 3.8 + room.specimenSeed);
-        const halo = ctx.createRadialGradient(x + w * 0.54, y + h * 0.48, 4, x + w * 0.54, y + h * 0.48, 46);
+        const halo = ctx.createRadialGradient(x + w * 0.54, y + h * 0.48, 8, x + w * 0.54, y + h * 0.48, 92);
         halo.addColorStop(0, `rgba(56, 189, 248, ${coreGlow})`);
         halo.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = halo;
         ctx.fillRect(x, y, w, h);
-        // Weapon case shimmer sweep
-        const sweepX = x + ((t * 42 + room.specimenSeed) % (w * 0.32));
-        ctx.fillStyle = 'rgba(207, 250, 254, 0.12)';
-        ctx.fillRect(sweepX, y + 10, 12, h - 24);
+        const sweepX = x + ((t * 84 + room.specimenSeed) % (w * 0.32));
+        ctx.fillStyle = 'rgba(207, 250, 254, 0.14)';
+        ctx.fillRect(sweepX, y + 18, 22, h - 44);
       } else if (room.type === 'memory') {
-        // Iconic periodic Neuralyzer optical flash pulse inside center booth
         const flashPhase = (t * 0.55 + room.specimenSeed * 0.13) % 3.2;
         if (flashPhase < 0.32) {
           const alpha = Math.pow(1 - flashPhase / 0.32, 2) * 0.62;
-          const booth = ctx.createRadialGradient(x + w * 0.5, y + h * 0.46, 2, x + w * 0.5, y + h * 0.46, w * 0.42);
+          const booth = ctx.createRadialGradient(x + w * 0.5, y + h * 0.46, 4, x + w * 0.5, y + h * 0.46, w * 0.42);
           booth.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
           booth.addColorStop(0.45, `rgba(186, 230, 253, ${alpha * 0.55})`);
           booth.addColorStop(1, 'rgba(255, 255, 255, 0)');
@@ -548,14 +590,13 @@ export class BaseRenderer {
           ctx.fillRect(x, y, w, h);
         }
       } else if (room.type === 'hangar') {
-        // Sweeping runway beacon lights along bay floor
         for (let i = 0; i < 6; i += 1) {
           const activeIdx = Math.floor(t * 4) % 6;
           ctx.fillStyle = i === activeIdx ? 'rgba(96, 165, 250, 0.85)' : 'rgba(56, 189, 248, 0.2)';
-          ctx.fillRect(x + 26 + i * ((w - 52) / 5), y + h - 8, 12, 3);
+          ctx.fillRect(x + 48 + i * ((w - 96) / 5), y + h - 14, 24, 5);
         }
         const craftGlow = 0.2 + 0.12 * Math.sin(t * 3.1);
-        const halo = ctx.createRadialGradient(x + w * 0.54, y + h * 0.48, 6, x + w * 0.54, y + h * 0.48, 64);
+        const halo = ctx.createRadialGradient(x + w * 0.54, y + h * 0.48, 12, x + w * 0.54, y + h * 0.48, 128);
         halo.addColorStop(0, `rgba(125, 211, 252, ${craftGlow})`);
         halo.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = halo;
@@ -570,8 +611,6 @@ export class BaseRenderer {
           this.drawHallway(ctx, x, y, w, h);
           break;
         case 'command':
-          this.drawCommandCenter(ctx, x, y, w, h, room, t);
-          break;
         case 'training':
         case 'armory':
         case 'memory':
@@ -582,19 +621,19 @@ export class BaseRenderer {
           this.drawQuarters(ctx, x, y, w, h, room);
           break;
         case 'mess':
+        case 'breakroom':
           this.drawMessHall(ctx, x, y, w, h);
           break;
         case 'utilities':
+        case 'power':
           this.drawPowerCore(ctx, x, y, w, h, t);
           break;
         case 'research':
+        case 'hydrofarm':
           this.drawResearchLab(ctx, x, y, w, h, room, t);
           break;
         case 'transit':
           this.drawTransitHub(ctx, x, y, w, h, sim, room, t);
-          break;
-        case 'power':
-          this.drawPowerCore(ctx, x, y, w, h, t);
           break;
         case 'reptilian':
           this.drawReptilianChambers(ctx, x, y, w, h, t);
@@ -606,6 +645,7 @@ export class BaseRenderer {
           this.drawBioStasisVault(ctx, x, y, w, h, room, t);
           break;
         case 'zeropoint':
+        case 'aether':
           this.drawZeroPointCore(ctx, x, y, w, h, t);
           break;
       }
@@ -617,41 +657,192 @@ export class BaseRenderer {
       ctx.fillStyle = `rgba(10, 6, 4, ${flicker})`;
       ctx.fillRect(x, y, w, h);
       ctx.fillStyle = '#F59E0B';
-      ctx.font = '600 10px "JetBrains Mono", monospace';
+      ctx.font = '700 18px "JetBrains Mono", monospace';
       ctx.textAlign = 'right';
-      ctx.fillText('LOW PWR', x + w - 8, y + 14);
+      ctx.fillText('LOW PWR', x + w - 16, y + 28);
     }
 
-    // Crisp recognizable brass room placard in top-left corner
+    // Crisp recognizable brass room placard in top-left corner (scaled up for doubled floors)
     if (def.plateLabel) {
-      ctx.font = '600 9px "JetBrains Mono", monospace';
-      const labelW = ctx.measureText(def.plateLabel).width + 10;
-      ctx.fillStyle = 'rgba(11, 13, 17, 0.78)';
-      ctx.fillRect(x + 5, y + 5, labelW, 14);
-      ctx.strokeStyle = def.accentHex + '88';
-      ctx.lineWidth = 0.8;
-      ctx.strokeRect(x + 5, y + 5, labelW, 14);
+      ctx.font = '600 15px "JetBrains Mono", monospace';
+      const labelW = ctx.measureText(def.plateLabel).width + 20;
+      ctx.fillStyle = 'rgba(11, 13, 17, 0.82)';
+      ctx.fillRect(x + 10, y + 10, labelW, 24);
+      ctx.strokeStyle = def.accentHex + 'AA';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(x + 10, y + 10, labelW, 24);
       ctx.fillStyle = def.accentHex;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(def.plateLabel, x + 10, y + 12.2);
+      ctx.fillText(def.plateLabel, x + 20, y + 22.5);
       ctx.textBaseline = 'alphabetic';
     }
 
-    // Tier indicator chevrons (subtle brass dots on top-right)
+    // Diegetic Room Inventory Gauge along top-right so players see stock levels directly on the base
+    if (room.inventory) {
+      const gw = 110;
+      const gh = 10;
+      const gx = x + w - gw - 14;
+      const gy = y + 16;
+      const ratio = Math.max(0, Math.min(1, room.inventory.stock / Math.max(1, room.inventory.maxStock)));
+      ctx.fillStyle = 'rgba(11, 13, 17, 0.82)';
+      ctx.fillRect(gx - 2, gy - 2, gw + 4, gh + 4);
+      ctx.fillStyle = ratio < 0.25 ? '#EF4444' : ratio < 0.55 ? '#F59E0B' : room.inventory.autoAction ? '#2DD4BF' : '#EAB656';
+      ctx.fillRect(gx, gy, gw * ratio, gh);
+      ctx.strokeStyle = 'rgba(212, 162, 78, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(gx - 2, gy - 2, gw + 4, gh + 4);
+    }
+
+    // Tier indicator chevrons (subtle brass dots below inventory bar or top-right)
     if (room.level > 1) {
+      const pipY = room.inventory ? y + 36 : y + 14;
       for (let i = 0; i < room.level - 1; i += 1) {
         ctx.fillStyle = '#EAB656';
-        ctx.fillRect(x + w - 10 - i * 8, y + 7, 5, 5);
+        ctx.fillRect(x + w - 20 - i * 16, pipY, 10, 10);
       }
     }
 
     // Subtle recessed steel/stone room border
-    ctx.strokeStyle = 'rgba(212, 162, 78, 0.34)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.strokeStyle = 'rgba(212, 162, 78, 0.36)';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
 
     ctx.restore();
+  }
+
+  private drawBioPrinterOverlay(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    room: PlacedRoom,
+    t: number
+  ): void {
+    const bp = room.bioPrinter;
+    if (!bp) return;
+
+    const tankW = 92;
+    const tankH = h - 34;
+    const tx = x + w * 0.5 - tankW * 0.5;
+    const ty = y + 18;
+    const cx = tx + tankW * 0.5;
+    const cy = ty + tankH * 0.52;
+
+    // Tank steel frame backdrop
+    ctx.fillStyle = 'rgba(6, 18, 22, 0.66)';
+    ctx.fillRect(tx, ty, tankW, tankH);
+
+    // Fluid level based on animated phase
+    let fluidRatio = bp.phase === 'idle' ? 0.85 : bp.phase === 'incubating' ? 0.25 + bp.progress * 0.72 : bp.phase === 'draining' ? 0.97 * (1 - bp.progress) : 0;
+    if (fluidRatio > 0.01) {
+      const fh = tankH * fluidRatio;
+      const fy = ty + tankH - fh;
+      const lg = ctx.createLinearGradient(tx, fy, tx, ty + tankH);
+      lg.addColorStop(0, bp.phase === 'draining' ? 'rgba(165, 243, 252, 0.75)' : 'rgba(45, 212, 191, 0.58)');
+      lg.addColorStop(1, 'rgba(13, 148, 136, 0.72)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(tx + 4, fy, tankW - 8, fh);
+
+      // Meniscus wave line
+      ctx.strokeStyle = 'rgba(204, 251, 241, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(tx + 4, fy);
+      ctx.quadraticCurveTo(cx, fy + Math.sin(t * 7) * 3.5, tx + tankW - 4, fy);
+      ctx.stroke();
+    }
+
+    // Bobbing alien silhouette inside tank matching targetVariant
+    if (bp.phase !== 'releasing') {
+      const bob = Math.sin(t * 2.8) * 5;
+      ctx.save();
+      ctx.translate(cx, cy + bob);
+      const scale = bp.phase === 'incubating' ? 0.6 + bp.progress * 0.45 : 1.05;
+      ctx.scale(scale, scale);
+      ctx.fillStyle = bp.phase === 'idle' ? 'rgba(94, 234, 212, 0.45)' : 'rgba(204, 251, 241, 0.85)';
+      ctx.strokeStyle = 'rgba(153, 246, 228, 0.9)';
+      ctx.lineWidth = 2;
+      if (bp.targetVariant === 'jelly') {
+        ctx.beginPath();
+        ctx.arc(0, -10, 18, Math.PI, 0);
+        ctx.fill();
+        for (let k = -10; k <= 10; k += 6) {
+          ctx.beginPath();
+          ctx.moveTo(k, -10);
+          ctx.quadraticCurveTo(k + Math.sin(t * 4 + k) * 5, 10, k, 28);
+          ctx.stroke();
+        }
+      } else if (bp.targetVariant === 'starburst') {
+        for (let a = 0; a < 8; a += 1) {
+          const ang = (a / 8) * Math.PI * 2 + t * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(ang) * 24, Math.sin(ang) * 24);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (bp.targetVariant === 'serpent') {
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(-10, 26);
+        ctx.bezierCurveTo(22, 10, -22, -12, 8, -28);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.ellipse(0, -12, 11, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(0, 12, 8, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else {
+      // Bright hatch exit halo when resident emerges!
+      const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, 62);
+      halo.addColorStop(0, 'rgba(204, 251, 241, 0.85)');
+      halo.addColorStop(1, 'rgba(45, 212, 191, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(tx, ty, tankW, tankH);
+    }
+
+    // Twin sliding glass hatch doors opening left/right
+    const openFrac = bp.phase === 'opening' ? bp.progress : bp.phase === 'releasing' ? 1 : 0;
+    const doorW = (tankW * 0.5) * (1 - openFrac * 0.92);
+    if (doorW > 1) {
+      ctx.fillStyle = 'rgba(20, 48, 56, 0.36)';
+      ctx.fillRect(tx, ty, doorW, tankH);
+      ctx.fillRect(tx + tankW - doorW, ty, doorW, tankH);
+    }
+
+    // Tank steel caps & rim
+    ctx.strokeStyle = bp.phase === 'idle' ? 'rgba(45, 212, 191, 0.55)' : '#5EEAD4';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(tx, ty, tankW, tankH);
+    ctx.fillStyle = '#253139';
+    ctx.fillRect(tx - 4, ty - 6, tankW + 8, 10);
+    ctx.fillRect(tx - 4, ty + tankH - 4, tankW + 8, 10);
+
+    // Compact phase label at base of tank
+    if (bp.phase !== 'idle') {
+      const txt =
+        bp.phase === 'incubating'
+          ? `${Math.round(bp.progress * 100)}%`
+          : bp.phase === 'draining'
+            ? 'DRAIN'
+            : bp.phase === 'opening'
+              ? 'OPEN'
+              : 'EMERGE';
+      ctx.fillStyle = 'rgba(9, 14, 18, 0.86)';
+      ctx.fillRect(cx - 32, ty + tankH - 26, 64, 18);
+      ctx.fillStyle = '#5EEAD4';
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(txt, cx, ty + tankH - 13);
+    }
   }
 
   private drawMaglevOverlay(
@@ -664,19 +855,19 @@ export class BaseRenderer {
     room: PlacedRoom,
     t: number
   ): void {
-    const isThisHub = sim.train.hubRoomId === room.id;
-    const trainOffset = isThisHub ? sim.train.xOffset : -1.8;
-    if (isThisHub && sim.train.phase !== 'away') {
+    const trainState = sim.getTrainState(room.id);
+    const trainOffset = trainState ? trainState.xOffset : -1.8;
+    if (trainState && trainState.phase !== 'away') {
       const trainW = w * 0.78;
-      const trainH = 31;
+      const trainH = 60;
       const tx = x + (w - trainW) * 0.5 + trainOffset * w;
-      const ty = y + h - 12 - trainH;
+      const ty = y + h - 22 - trainH;
 
-      const uGlow = ctx.createLinearGradient(tx, ty + trainH - 4, tx, ty + trainH + 12);
-      uGlow.addColorStop(0, 'rgba(34, 211, 238, 0.8)');
+      const uGlow = ctx.createLinearGradient(tx, ty + trainH - 8, tx, ty + trainH + 22);
+      uGlow.addColorStop(0, 'rgba(34, 211, 238, 0.85)');
       uGlow.addColorStop(1, 'rgba(34, 211, 238, 0)');
       ctx.fillStyle = uGlow;
-      ctx.fillRect(tx + 12, ty + trainH - 2, trainW - 24, 12);
+      ctx.fillRect(tx + 24, ty + trainH - 4, trainW - 48, 24);
 
       const bodyGrad = ctx.createLinearGradient(tx, ty, tx, ty + trainH);
       bodyGrad.addColorStop(0, '#F1F5F9');
@@ -684,27 +875,27 @@ export class BaseRenderer {
       bodyGrad.addColorStop(1, '#334155');
       ctx.fillStyle = bodyGrad;
       ctx.beginPath();
-      ctx.moveTo(tx + 20, ty);
-      ctx.lineTo(tx + trainW - 26, ty);
-      ctx.quadraticCurveTo(tx + trainW + 10, ty + 6, tx + trainW, ty + trainH);
-      ctx.lineTo(tx + 4, ty + trainH);
-      ctx.quadraticCurveTo(tx - 6, ty + 8, tx + 20, ty);
+      ctx.moveTo(tx + 38, ty);
+      ctx.lineTo(tx + trainW - 50, ty);
+      ctx.quadraticCurveTo(tx + trainW + 18, ty + 12, tx + trainW, ty + trainH);
+      ctx.lineTo(tx + 8, ty + trainH);
+      ctx.quadraticCurveTo(tx - 12, ty + 14, tx + 38, ty);
       ctx.closePath();
       ctx.fill();
 
       ctx.fillStyle = '#FDE68A';
-      for (let wx = tx + 26; wx < tx + trainW - 36; wx += 22) {
-        ctx.fillRect(wx, ty + 9, 14, 7);
+      for (let wx = tx + 52; wx < tx + trainW - 70; wx += 44) {
+        ctx.fillRect(wx, ty + 18, 28, 13);
       }
       ctx.fillStyle = '#22D3EE';
-      ctx.fillRect(tx + 12, ty + trainH - 6, trainW - 24, 2.5);
+      ctx.fillRect(tx + 24, ty + trainH - 11, trainW - 48, 4.5);
     } else if (Math.sin(t * 2.2) > 0.2) {
-      ctx.fillStyle = 'rgba(11, 13, 17, 0.7)';
-      ctx.fillRect(x + w * 0.5 - 52, y + 8, 104, 14);
+      ctx.fillStyle = 'rgba(11, 13, 17, 0.78)';
+      ctx.fillRect(x + w * 0.5 - 92, y + 14, 184, 26);
       ctx.fillStyle = '#67E8F9';
-      ctx.font = '500 9px "JetBrains Mono", monospace';
+      ctx.font = '600 15px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('MAGLEV EN ROUTE', x + w * 0.5, y + 18);
+      ctx.fillText('MAGLEV EN ROUTE', x + w * 0.5, y + 32);
     }
   }
 
@@ -1080,9 +1271,9 @@ export class BaseRenderer {
     ctx.fillRect(x + 12, y + 6, w - 24, 2.5);
 
     // Sleek silver Maglev bullet train rushing through tunnel!
-    const isThisHub = sim.train.hubRoomId === room.id;
-    const trainOffset = isThisHub ? sim.train.xOffset : -1.8;
-    if (isThisHub && sim.train.phase !== 'away') {
+    const trainState = sim.getTrainState(room.id);
+    const trainOffset = trainState ? trainState.xOffset : -1.8;
+    if (trainState && trainState.phase !== 'away') {
       const trainW = w * 0.78;
       const trainH = 29;
       const tx = x + (w - trainW) * 0.5 + trainOffset * w;
@@ -1386,25 +1577,29 @@ export class BaseRenderer {
       }
     }
 
-    // Draw elevator cars
+    // Draw elevator cars (doubled scale!)
     for (const car of shaft.cars) {
-      const carH = 44;
-      const carW = TILE_W - 14;
-      const cx = x + 7;
+      const carH = 88;
+      const carW = TILE_W - 26;
+      const cx = x + 13;
       const floorBase = getFloorBaseY(Math.floor(car.floorPos)) + (car.floorPos - Math.floor(car.floorPos)) * FLOOR_H;
       const cy = floorBase - carH;
 
-      // Glowing amber cabin interior
-      ctx.fillStyle = '#F5C469';
+      // Glowing amber cabin interior with vertical depth gradient
+      const cabGrad = ctx.createLinearGradient(cx, cy, cx + carW, cy);
+      cabGrad.addColorStop(0, '#D49E44');
+      cabGrad.addColorStop(0.5, '#FDE08B');
+      cabGrad.addColorStop(1, '#D49E44');
+      ctx.fillStyle = cabGrad;
       ctx.fillRect(cx, cy, carW, carH);
 
-      // Passenger silhouettes inside cabin
+      // 3D passenger silhouettes inside cabin
       const pCount = Math.min(4, car.passengerIds.length);
       for (let i = 0; i < pCount; i += 1) {
-        ctx.fillStyle = '#1E1A15';
-        ctx.fillRect(cx + 6 + i * 8, cy + 16, 5, 22);
+        ctx.fillStyle = '#1C1917';
+        ctx.fillRect(cx + 12 + i * 16, cy + 32, 10, 44);
         ctx.beginPath();
-        ctx.arc(cx + 8.5 + i * 8, cy + 13, 3, 0, Math.PI * 2);
+        ctx.arc(cx + 17 + i * 16, cy + 25, 6, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -1416,133 +1611,320 @@ export class BaseRenderer {
 
       // Outer cabin brass trim
       ctx.strokeStyle = '#EAB656';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 3.5;
       ctx.strokeRect(cx, cy, carW, carH);
     }
 
     // Outer shaft border
-    ctx.strokeStyle = 'rgba(212, 162, 78, 0.55)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(212, 162, 78, 0.58)';
+    ctx.lineWidth = 2.5;
     ctx.strokeRect(x + 1, topY, TILE_W - 2, h);
   }
 
-  private drawAgent(ctx: CanvasRenderingContext2D, a: Agent, _t: number): void {
+  /**
+   * Upgraded 3D-shaded figures scaled cleanly for doubled floor height (216px).
+   * Features ground contact shadows, radial/cylindrical gradients, rim highlights,
+   * limb swing, emerge portal glow, and all 5 Bio-Lab alien morphotypes.
+   */
+  private drawAgent(ctx: CanvasRenderingContext2D, a: Agent, t: number): void {
     const px = a.xCol * TILE_W;
     const baseY = getFloorBaseY(a.floor);
-    const bob = a.state === 'waiting_elevator' ? 0 : Math.abs(Math.sin(a.walkPhase)) * 2.5;
+    const walking = a.state !== 'waiting_elevator';
+    const bob = walking ? Math.abs(Math.sin(a.walkPhase)) * 4.5 : 0;
+    const swing = walking ? Math.sin(a.walkPhase) * 6 : 0;
     const y = baseY - bob;
 
     ctx.save();
-    ctx.translate(px, y);
+    ctx.translate(px, baseY);
 
-    if (a.species === 'operative') {
-      // Crisp Men in Black tailored black suit, white shirt V, black tie & sunglasses
+    // Grounded elliptical contact shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 14, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing emergence halo when freshly released from Bio-Printer tank
+    if (a.emergeTimer > 0) {
+      const alpha = Math.min(0.9, a.emergeTimer * 0.65);
+      const portal = ctx.createRadialGradient(0, -28, 4, 0, -28, 36);
+      portal.addColorStop(0, `rgba(153, 246, 228, ${alpha})`);
+      portal.addColorStop(1, 'rgba(45, 212, 191, 0)');
+      ctx.fillStyle = portal;
+      ctx.beginPath();
+      ctx.arc(0, -28, 36, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.translate(0, -bob);
+
+    // Bio-Lab alien morphotypes take precedence for visually distinct specimens
+    if (a.bioVariant && a.bioVariant !== 'standard') {
+      if (a.bioVariant === 'jelly') {
+        const hover = Math.sin(t * 3.5 + a.walkPhase * 0.2) * 5;
+        ctx.translate(0, -14 + hover);
+        const bellGrad = ctx.createRadialGradient(-4, -30, 2, 0, -24, 18);
+        bellGrad.addColorStop(0, '#E0F2FE');
+        bellGrad.addColorStop(0.55, '#22D3EE');
+        bellGrad.addColorStop(1, '#0E7490');
+        ctx.fillStyle = bellGrad;
+        ctx.beginPath();
+        ctx.arc(0, -24, 14, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(165, 243, 252, 0.85)';
+        ctx.lineWidth = 2.4;
+        for (let k = -8; k <= 8; k += 4) {
+          ctx.beginPath();
+          ctx.moveTo(k, -24);
+          ctx.quadraticCurveTo(k + Math.sin(t * 5 + k) * 6, -8, k + Math.cos(t * 4 + k) * 3, 6);
+          ctx.stroke();
+        }
+      } else if (a.bioVariant === 'serpent') {
+        const sway = Math.sin(t * 4 + a.walkPhase * 0.3) * 4;
+        ctx.lineWidth = 9;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#14532D';
+        ctx.beginPath();
+        ctx.moveTo(-4, -2);
+        ctx.bezierCurveTo(16 + sway, -14, -16 - sway, -28, 6 * a.facing, -46);
+        ctx.stroke();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#4ADE80';
+        ctx.beginPath();
+        ctx.moveTo(-3, -3);
+        ctx.bezierCurveTo(14 + sway, -15, -14 - sway, -29, 6 * a.facing, -46);
+        ctx.stroke();
+        // Glowing golden crest & eye
+        ctx.fillStyle = '#FDE047';
+        ctx.beginPath();
+        ctx.arc(6 * a.facing + a.facing * 2, -47, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (a.bioVariant === 'starburst') {
+        ctx.translate(0, -28 + Math.sin(t * 3.8 + a.walkPhase * 0.1) * 4);
+        ctx.save();
+        ctx.rotate(t * 0.9 * a.facing);
+        for (let k = 0; k < 8; k += 1) {
+          const ang = (k / 8) * Math.PI * 2;
+          ctx.strokeStyle = k % 2 === 0 ? '#FDE68A' : '#F59E0B';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(ang) * 18, Math.sin(ang) * 18);
+          ctx.stroke();
+        }
+        ctx.restore();
+        const coreGrad = ctx.createRadialGradient(-2, -2, 1, 0, 0, 9);
+        coreGrad.addColorStop(0, '#FFFFFF');
+        coreGrad.addColorStop(0.6, '#FCD34D');
+        coreGrad.addColorStop(1, '#B45309');
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (a.bioVariant === 'embryo') {
+        ctx.translate(0, -8 + Math.sin(t * 2.6) * 4);
+        // Levitation halo ring
+        ctx.strokeStyle = 'rgba(153, 246, 228, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 12, 3.8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        const bodyGrad = ctx.createRadialGradient(-4, -22, 2, 0, -20, 15);
+        bodyGrad.addColorStop(0, '#F0FDFA');
+        bodyGrad.addColorStop(0.6, '#99F6E4');
+        bodyGrad.addColorStop(1, '#0F766E');
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, -20, 10, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(0, -39, 10.5, 11.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.ellipse(-4, -40, 2.5, 3.8, -0.25, 0, Math.PI * 2);
+        ctx.ellipse(4, -40, 2.5, 3.8, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Insectoid Mantis Drone (armored bronze-teal)
+        ctx.strokeStyle = '#134E4A';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-4, -14);
+        ctx.lineTo(-9 + swing * 0.4, 0);
+        ctx.moveTo(4, -14);
+        ctx.lineTo(9 - swing * 0.4, 0);
+        ctx.stroke();
+        const shellGrad = ctx.createLinearGradient(-9, -38, 9, -12);
+        shellGrad.addColorStop(0, '#5EEAD4');
+        shellGrad.addColorStop(0.5, '#0F766E');
+        shellGrad.addColorStop(1, '#451A03');
+        ctx.fillStyle = shellGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, -38);
+        ctx.lineTo(10, -22);
+        ctx.lineTo(5, -10);
+        ctx.lineTo(-5, -10);
+        ctx.lineTo(-10, -22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#0F766E';
+        ctx.beginPath();
+        ctx.moveTo(0, -52);
+        ctx.lineTo(8, -42);
+        ctx.lineTo(0, -37);
+        ctx.lineTo(-8, -42);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#5EEAD4';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-3, -50);
+        ctx.lineTo(-10, -60);
+        ctx.moveTo(3, -50);
+        ctx.lineTo(10, -60);
+        ctx.stroke();
+      }
+    } else if (a.species === 'operative') {
+      // 3D-shaded Men in Black agent (cylindrical suit shading, white shirt V, black tie, glossy sunglasses)
+      // Swinging legs
       ctx.fillStyle = '#090C11';
-      ctx.fillRect(-3.6, -18, 7.2, 13);
-      // White shirt collar triangle
+      ctx.fillRect(-6 + swing * 0.4, -14, 5.2, 14);
+      ctx.fillRect(0.8 - swing * 0.4, -14, 5.2, 14);
+      // Tailored suit torso with subtle shoulder specular
+      const suitGrad = ctx.createLinearGradient(-9, -39, 9, -12);
+      suitGrad.addColorStop(0, '#27272A');
+      suitGrad.addColorStop(0.42, '#090C11');
+      suitGrad.addColorStop(1, '#020617');
+      ctx.fillStyle = suitGrad;
+      ctx.beginPath();
+      ctx.roundRect(-8.5, -39, 17, 27, 4);
+      ctx.fill();
+      // White shirt collar V
       ctx.fillStyle = '#F8FAFC';
       ctx.beginPath();
-      ctx.moveTo(-1.8, -18);
-      ctx.lineTo(1.8, -18);
-      ctx.lineTo(0, -13);
+      ctx.moveTo(-4, -39);
+      ctx.lineTo(4, -39);
+      ctx.lineTo(0, -27);
       ctx.closePath();
       ctx.fill();
-      // Narrow black tie
-      ctx.fillStyle = '#090C11';
-      ctx.fillRect(-0.5, -17.5, 1, 5);
-      // Trousers
-      ctx.fillStyle = '#0B0E14';
-      ctx.fillRect(-3, -6, 2.5, 6);
-      ctx.fillRect(0.5, -6, 2.5, 6);
-      // Head
-      ctx.fillStyle = '#E2BFA2';
+      // Black tie
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(-1.2, -38, 2.4, 12);
+      // 3D head
+      const headGrad = ctx.createRadialGradient(-2.5, -48, 1.5, 0, -45.5, 8);
+      headGrad.addColorStop(0, '#F5D5BC');
+      headGrad.addColorStop(0.7, '#D9AA85');
+      headGrad.addColorStop(1, '#9A6C4B');
+      ctx.fillStyle = headGrad;
       ctx.beginPath();
-      ctx.arc(0, -21, 3.3, 0, Math.PI * 2);
+      ctx.arc(0, -45.5, 7.2, 0, Math.PI * 2);
       ctx.fill();
       // Hair cap
       ctx.fillStyle = '#18181B';
       ctx.beginPath();
-      ctx.arc(0, -22, 3.2, Math.PI, Math.PI * 2);
+      ctx.arc(0, -47, 7.1, Math.PI, Math.PI * 2);
       ctx.fill();
-      // Iconic dark MIB sunglasses
+      // Glossy MIB sunglasses
       ctx.fillStyle = '#020617';
-      ctx.fillRect(-2.7, -21.8, 5.4, 1.8);
-      ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
-      ctx.fillRect(-2.2, -21.6, 1.1, 0.7);
-      ctx.fillRect(0.8, -21.6, 1.1, 0.7);
+      ctx.fillRect(-6, -47.5, 12, 4);
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.7)';
+      ctx.fillRect(-5, -47, 2.8, 1.4);
+      ctx.fillRect(1.8, -47, 2.8, 1.4);
     } else if (a.species === 'scientist') {
-      // Crisp white lab coat
-      ctx.fillStyle = '#E2E8F0';
-      ctx.fillRect(-4, -18, 8, 13);
       ctx.fillStyle = '#334155';
-      ctx.fillRect(-2.5, -6, 2, 6);
-      ctx.fillRect(0.5, -6, 2, 6);
-      ctx.fillStyle = '#E2BFA2';
+      ctx.fillRect(-5.5 + swing * 0.4, -14, 4.8, 14);
+      ctx.fillRect(0.8 - swing * 0.4, -14, 4.8, 14);
+      const coatGrad = ctx.createLinearGradient(-9, -40, 9, -12);
+      coatGrad.addColorStop(0, '#F8FAFC');
+      coatGrad.addColorStop(0.65, '#CBD5E1');
+      coatGrad.addColorStop(1, '#64748B');
+      ctx.fillStyle = coatGrad;
       ctx.beginPath();
-      ctx.arc(0, -21, 3.3, 0, Math.PI * 2);
+      ctx.roundRect(-8.5, -39, 17, 28, 3);
       ctx.fill();
-      // Tiny glowing cyan tablet
+      const headGrad = ctx.createRadialGradient(-2, -48, 1.5, 0, -45.5, 8);
+      headGrad.addColorStop(0, '#F5D5BC');
+      headGrad.addColorStop(1, '#A47857');
+      ctx.fillStyle = headGrad;
+      ctx.beginPath();
+      ctx.arc(0, -45.5, 7, 0, Math.PI * 2);
+      ctx.fill();
+      // Glowing cyan tablet
       ctx.fillStyle = '#2DD4BF';
-      ctx.fillRect(a.facing * 4, -14, 2.5, 4);
+      ctx.fillRect(a.facing * 8, -31, 5.5, 8);
     } else if (a.species === 'grey') {
-      // Metallic Grey Envoy
-      ctx.fillStyle = '#94A3B8';
-      ctx.fillRect(-2.8, -16, 5.6, 11);
-      ctx.fillStyle = '#64748B';
-      ctx.fillRect(-2.5, -5, 2, 5);
-      ctx.fillRect(0.5, -5, 2, 5);
-      // Iconic enlarged oval head
-      ctx.fillStyle = '#CBD5E1';
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-5 + swing * 0.35, -13, 4.2, 13);
+      ctx.fillRect(0.8 - swing * 0.35, -13, 4.2, 13);
+      const bodyGrad = ctx.createLinearGradient(-6, -34, 6, -12);
+      bodyGrad.addColorStop(0, '#CBD5E1');
+      bodyGrad.addColorStop(0.5, '#64748B');
+      bodyGrad.addColorStop(1, '#334155');
+      ctx.fillStyle = bodyGrad;
       ctx.beginPath();
-      ctx.ellipse(0, -21, 4.4, 5.2, 0, 0, Math.PI * 2);
+      ctx.roundRect(-6.2, -35, 12.4, 24, 5);
       ctx.fill();
-      // Dark almond eyes
-      ctx.fillStyle = '#0F172A';
+      const headGrad = ctx.createRadialGradient(-3, -49, 2, 0, -46, 12);
+      headGrad.addColorStop(0, '#F1F5F9');
+      headGrad.addColorStop(0.65, '#94A3B8');
+      headGrad.addColorStop(1, '#475569');
+      ctx.fillStyle = headGrad;
       ctx.beginPath();
-      ctx.ellipse(-1.8, -21, 1.3, 2, -0.3, 0, Math.PI * 2);
-      ctx.ellipse(1.8, -21, 1.3, 2, 0.3, 0, Math.PI * 2);
+      ctx.ellipse(0, -46, 9.5, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#020617';
+      ctx.beginPath();
+      ctx.ellipse(-3.8, -46, 2.8, 4.2, -0.28, 0, Math.PI * 2);
+      ctx.ellipse(3.8, -46, 2.8, 4.2, 0.28, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // Tall Reptilian Dignitary in gilded burgundy robes
-      ctx.fillStyle = '#6E1D24';
+      // 3D Reptilian Dignitary in gilded burgundy robes
+      const robeGrad = ctx.createLinearGradient(-12, -46, 12, 0);
+      robeGrad.addColorStop(0, '#9F1239');
+      robeGrad.addColorStop(0.45, '#6E1D24');
+      robeGrad.addColorStop(1, '#3B0A10');
+      ctx.fillStyle = robeGrad;
       ctx.beginPath();
-      ctx.moveTo(-5.5, 0);
-      ctx.lineTo(-4, -21);
-      ctx.lineTo(4, -21);
-      ctx.lineTo(5.5, 0);
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(-8.5, -44);
+      ctx.lineTo(8.5, -44);
+      ctx.lineTo(12, 0);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = '#EAB656';
-      ctx.fillRect(-1, -20, 2, 18);
-      // Emerald reptilian head
-      ctx.fillStyle = '#6E8F4E';
+      ctx.fillRect(-2, -42, 4, 39);
+      const headGrad = ctx.createRadialGradient(-3, -55, 2, 0, -52, 10);
+      headGrad.addColorStop(0, '#A3E635');
+      headGrad.addColorStop(0.6, '#658541');
+      headGrad.addColorStop(1, '#365314');
+      ctx.fillStyle = headGrad;
       ctx.beginPath();
-      ctx.ellipse(0, -24.5, 4.2, 3.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -52, 8.8, 7.6, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#FDE047';
-      ctx.fillRect(a.facing * 1.5 - 0.5, -25.2, 1.4, 1.2);
+      ctx.fillRect(a.facing * 3.2 - 1, -54, 3, 2.4);
     }
 
     // Impatience warning dot when waiting long at elevator
     if (a.state === 'waiting_elevator' && a.waitTime > 6) {
       ctx.fillStyle = a.waitTime > 10 ? '#EF4444' : '#F59E0B';
       ctx.beginPath();
-      ctx.arc(0, -31, 2.5, 0, Math.PI * 2);
+      ctx.arc(0, -68, 5, 0, Math.PI * 2);
       ctx.fill();
     }
 
     ctx.restore();
+    void y;
   }
 
   private drawCrossSectionLips(ctx: CanvasRenderingContext2D, _sim: GameSimulation): void {
-    // Organic dark rock ledges separating every subterranean floor
     for (let f = 0; f <= MAX_FLOOR; f += 1) {
       const y = getFloorBaseY(f);
       ctx.fillStyle = '#231E1A';
       ctx.fillRect(0, y, WORLD_WIDTH, FLOOR_SLAB_H);
-      // Subtle metallic floor edge highlight
-      ctx.fillStyle = 'rgba(212, 162, 78, 0.22)';
-      ctx.fillRect(0, y, WORLD_WIDTH, 1.5);
+      ctx.fillStyle = 'rgba(212, 162, 78, 0.28)';
+      ctx.fillRect(0, y, WORLD_WIDTH, 2.5);
     }
   }
 
@@ -1556,8 +1938,8 @@ export class BaseRenderer {
         const w = r.width * TILE_W;
         const h = FLOOR_H - FLOOR_SLAB_H;
         ctx.strokeStyle = `rgba(234, 182, 86, ${pulse})`;
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(x - 1, y - 1, w + 2, h + 2);
+        ctx.lineWidth = 4.5;
+        ctx.strokeRect(x - 2, y - 2, w + 4, h + 4);
       }
     } else if (sim.selectedShaftId) {
       const s = sim.shafts.find((sh) => sh.id === sim.selectedShaftId);
@@ -1566,8 +1948,8 @@ export class BaseRenderer {
         const topY = getFloorTopY(s.topFloor);
         const h = getFloorBaseY(s.bottomFloor) - topY;
         ctx.strokeStyle = `rgba(234, 182, 86, ${pulse})`;
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(x - 1, topY - 1, TILE_W + 2, h + 2);
+        ctx.lineWidth = 4.5;
+        ctx.strokeRect(x - 2, topY - 2, TILE_W + 4, h + 4);
       }
     }
   }
@@ -1585,7 +1967,7 @@ export class BaseRenderer {
     if (tool === 'demolish') {
       ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
       ctx.strokeStyle = '#EF4444';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 3.5;
       ctx.fillRect(x, y, TILE_W, h);
       ctx.strokeRect(x, y, TILE_W, h);
       return;
@@ -1595,11 +1977,11 @@ export class BaseRenderer {
       const check = sim.canPlaceElevator(hover.floor, hover.col);
       ctx.fillStyle = check.ok ? 'rgba(234, 182, 86, 0.28)' : 'rgba(239, 68, 68, 0.24)';
       ctx.strokeStyle = check.ok ? '#EAB656' : '#EF4444';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 3.5;
       ctx.fillRect(x, y, TILE_W, h);
       ctx.strokeRect(x, y, TILE_W, h);
       ctx.fillStyle = check.ok ? '#FEF3C7' : '#FECACA';
-      ctx.font = '600 10px "JetBrains Mono", monospace';
+      ctx.font = '700 18px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillText(check.ok ? `${check.cost}` : 'X', x + TILE_W / 2, y + h / 2);
       return;
@@ -1611,32 +1993,32 @@ export class BaseRenderer {
     const w = def.width * TILE_W;
     ctx.fillStyle = check.ok ? 'rgba(45, 212, 191, 0.24)' : 'rgba(239, 68, 68, 0.24)';
     ctx.strokeStyle = check.ok ? '#2DD4BF' : '#EF4444';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 3.5;
     ctx.fillRect(x, y, w, h);
     ctx.strokeRect(x, y, w, h);
 
     ctx.fillStyle = check.ok ? '#CCFBF1' : '#FECACA';
-    ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
       check.ok ? `${def.shortName} · ${def.cost.toLocaleString()} CR` : (check.reason ?? 'Blocked'),
       x + w * 0.5,
-      y + h * 0.5 + 4
+      y + h * 0.5 + 8
     );
   }
 
   private drawFloatingTexts(ctx: CanvasRenderingContext2D, sim: GameSimulation): void {
     ctx.save();
-    ctx.font = '600 12px "JetBrains Mono", monospace';
+    ctx.font = '700 21px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     for (const ft of sim.floatingTexts) {
       const progress = ft.life / ft.maxLife;
       const alpha = 1 - progress;
       const px = ft.xCol * TILE_W;
-      const py = getFloorTopY(ft.floor) + 18 - progress * 26;
+      const py = getFloorTopY(ft.floor) + 34 - progress * 48;
       ctx.globalAlpha = Math.max(0, alpha);
       ctx.fillStyle = '#090B0E';
-      ctx.fillText(ft.text, px + 1, py + 1);
+      ctx.fillText(ft.text, px + 2, py + 2);
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, px, py);
     }

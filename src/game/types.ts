@@ -8,6 +8,8 @@ export type RoomType =
   | 'command'
   | 'quarters'
   | 'mess'
+  | 'breakroom'
+  | 'hydrofarm'
   | 'utilities'
   | 'research'
   | 'transit'
@@ -19,7 +21,12 @@ export type RoomType =
   | 'reptilian'
   | 'embassy'
   | 'vault'
-  | 'zeropoint';
+  | 'zeropoint'
+  | 'aether';
+
+export type AlienVariant = 'standard' | 'jelly' | 'serpent' | 'starburst' | 'embryo' | 'insectoid';
+
+export type SupplyKey = 'food' | 'snacks' | 'parts';
 
 export type ToolType = 'select' | 'demolish' | 'elevator' | RoomType;
 
@@ -55,10 +62,10 @@ export interface RoomDefinition {
 }
 
 export const GRID_COLS = 26;
-export const MAX_FLOOR = 8; // 0 = Surface Outpost, 1..8 = Subterranean B1..B8
-export const TILE_W = 54;
-export const FLOOR_H = 108;
-export const FLOOR_SLAB_H = 16;
+export const MAX_FLOOR = 9; // 0 = Surface Outpost, 1..9 = Subterranean B1..B9
+export const TILE_W = 108; // Doubled floor scale
+export const FLOOR_H = 216; // Doubled floor height
+export const FLOOR_SLAB_H = 30; // Doubled architectural slab thickness
 export const ELEVATOR_COST_PER_FLOOR = 450;
 export const ELEVATOR_CAR_COST = 900;
 export const MAX_CARS_PER_SHAFT = 3;
@@ -73,6 +80,7 @@ export const FLOOR_LABELS: Record<number, string> = {
   6: '06',
   7: '07',
   8: '08',
+  9: '09',
 };
 
 export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
@@ -199,10 +207,62 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     minFloor: 1,
     maxFloor: MAX_FLOOR,
     preferredSpecies: ['operative', 'scientist', 'grey'],
-    description: 'Communal dining hall serving rations and boosting crew & guest satisfaction.',
+    description: 'Communal dining hall serving rations and boosting crew & guest satisfaction. Restock food from Hydro-Farms.',
     outputSummary: '+14 Rations · Meal CR',
     accentHex: '#D98E4A',
     imagePath: '/assets/rooms/mess.jpg',
+  },
+  breakroom: {
+    type: 'breakroom',
+    name: 'Break Room & Snacks',
+    shortName: 'Break Room',
+    plateLabel: 'SNACK LOUNGE',
+    category: 'crew',
+    width: 4,
+    cost: 1200,
+    upkeepPerDay: 55,
+    powerDraw: 4,
+    incomePerVisit: 125,
+    rpPerCycle: 0.4,
+    lodgingCap: 0,
+    rationCap: 8,
+    utilityCap: 0,
+    coverCap: 4,
+    capacity: 8,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: MAX_FLOOR,
+    preferredSpecies: ['operative', 'scientist', 'grey'],
+    description: 'Vending machines, espresso counter & leather booths. Restock snacks to boost morale & snack sales.',
+    outputSummary: '+8 Snacks · Morale Boost',
+    accentHex: '#34D399',
+    imagePath: '/assets/rooms/breakroom.jpg',
+  },
+  hydrofarm: {
+    type: 'hydrofarm',
+    name: 'Underground Hydro-Farm',
+    shortName: 'Hydro-Farm',
+    plateLabel: 'HYDRO-FARM',
+    category: 'crew',
+    width: 6,
+    cost: 1850,
+    upkeepPerDay: 90,
+    powerDraw: 7,
+    incomePerVisit: 95,
+    rpPerCycle: 1.4,
+    lodgingCap: 0,
+    rationCap: 16,
+    utilityCap: 6,
+    coverCap: 0,
+    capacity: 6,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: MAX_FLOOR,
+    preferredSpecies: ['scientist', 'grey', 'operative'],
+    description: 'Vertical hydroponic towers growing fresh produce & snacks that supply the Mess Hall and Break Room.',
+    outputSummary: '+Food & Snacks · +RP',
+    accentHex: '#4ADE80',
+    imagePath: '/assets/rooms/hydrofarm.jpg',
   },
   utilities: {
     type: 'utilities',
@@ -516,6 +576,32 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     accentHex: '#60A5FA',
     imagePath: '/assets/rooms/power.jpg',
   },
+  aether: {
+    type: 'aether',
+    name: 'Free Energy Harvester',
+    shortName: 'Free Energy',
+    plateLabel: 'FREE ENERGY',
+    category: 'power',
+    width: 8,
+    cost: 6800,
+    upkeepPerDay: 40,
+    powerDraw: -260, // zero-cost ambient toroidal energy!
+    incomePerVisit: 320,
+    rpPerCycle: 4.5,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 28,
+    coverCap: 10,
+    capacity: 6,
+    unlockRp: 65,
+    minFloor: 6,
+    maxFloor: MAX_FLOOR,
+    preferredSpecies: ['scientist', 'grey', 'reptilian'],
+    description: 'Mythic bottom-level toroidal Tesla & crystal core tapping free ambient vacuum energy with nearly zero upkeep.',
+    outputSummary: '+260 MW FREE · Huge CR',
+    accentHex: '#C084FC',
+    imagePath: '/assets/rooms/freeenergy.jpg',
+  },
 };
 
 export const BUILDABLE_ORDER: RoomType[] = [
@@ -524,6 +610,8 @@ export const BUILDABLE_ORDER: RoomType[] = [
   'training',
   'quarters',
   'mess',
+  'breakroom',
+  'hydrofarm',
   'utilities',
   'armory',
   'research',
@@ -535,7 +623,28 @@ export const BUILDABLE_ORDER: RoomType[] = [
   'reptilian',
   'vault',
   'zeropoint',
+  'aether',
 ];
+
+export interface RoomInventory {
+  supplyType: SupplyKey;
+  label: string;
+  stock: number;
+  maxStock: number;
+  autoAction: boolean;
+  manualLabel: string;
+  autoLabel: string;
+  restockCost: number;
+}
+
+export interface BioPrinterState {
+  phase: 'idle' | 'incubating' | 'draining' | 'opening' | 'releasing';
+  progress: number; // 0..1 within current phase
+  targetSpecies: SpeciesType;
+  targetVariant: AlienVariant;
+  autoPrint: boolean;
+  lastPrintedName?: string;
+}
 
 export interface PlacedRoom {
   id: string;
@@ -551,6 +660,8 @@ export interface PlacedRoom {
   rpProgress: number;
   builtAtDay: number;
   specimenSeed: number;
+  inventory?: RoomInventory;
+  bioPrinter?: BioPrinterState;
 }
 
 export interface ElevatorCar {
@@ -588,9 +699,12 @@ export type AgentState =
 export interface Agent {
   id: string;
   species: SpeciesType;
+  bioVariant: AlienVariant;
   name: string;
   roleTitle: string;
   currentNeed: string;
+  aiScore: number;
+  aiGoalReason: string;
   floor: number;
   xCol: number;
   targetCol: number;
@@ -601,6 +715,7 @@ export interface Agent {
   state: AgentState;
   waitTime: number;
   roomTimer: number;
+  emergeTimer: number;
   elevatorId: string | null;
   carId: string | null;
   happiness: number;
@@ -695,6 +810,16 @@ export interface BasePolicies {
   tariffMode: 'discount' | 'standard' | 'premium';
   shiftMode: 'day' | 'night' | 'continuous';
   shuttleMode: 'economy' | 'standard' | 'express';
+  autoAcceptBookings: boolean;
+  autoHarvestFarms: boolean;
+}
+
+export interface BaseSupplies {
+  food: number;
+  snacks: number;
+  parts: number;
+  pairedCouples: number;
+  pairProgress: number;
 }
 
 export interface BaseNeeds {
@@ -734,6 +859,7 @@ export interface GameSnapshot {
   victoryShown: boolean;
   notifications: NotificationItem[];
   needs: BaseNeeds;
+  supplies: BaseSupplies;
   policies: BasePolicies;
   goals: GoalItem[];
   unclaimedGoals: number;
@@ -748,10 +874,13 @@ export interface GameSnapshot {
     id: string;
     name: string;
     species: SpeciesType;
+    bioVariant: AlienVariant;
     roleTitle: string;
     floor: number;
     state: AgentState;
     currentNeed: string;
+    aiScore: number;
+    aiGoalReason: string;
     happiness: number;
   }>;
   speciesCounts: Record<SpeciesType, number>;
@@ -773,6 +902,7 @@ export interface SaveData {
   acceptedBookingCount?: number;
   printedCount?: number;
   policies?: BasePolicies;
+  supplies?: BaseSupplies;
   ledger?: AccountingDay[];
 }
 

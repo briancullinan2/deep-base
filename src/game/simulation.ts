@@ -2,8 +2,11 @@ import {
   AccountingDay,
   ActiveEvent,
   Agent,
+  AlienVariant,
   BaseNeeds,
   BasePolicies,
+  BaseSupplies,
+  BioPrinterState,
   BookingRequest,
   ELEVATOR_CAR_COST,
   ELEVATOR_COST_PER_FLOOR,
@@ -20,6 +23,7 @@ import {
   NotificationItem,
   PlacedRoom,
   ROOM_CATALOG,
+  RoomInventory,
   RoomType,
   SaveData,
   STAR_THRESHOLDS,
@@ -28,7 +32,20 @@ import {
 } from './types';
 import { soundEngine } from './audio';
 
-const SAVE_KEY = 'deep_base_save_v2';
+const SAVE_KEY = 'deep_base_save_v3';
+
+const BIO_VARIANTS: AlienVariant[] = ['jelly', 'serpent', 'starburst', 'embryo', 'insectoid'];
+
+function variantLabel(v: AlienVariant): string {
+  switch (v) {
+    case 'jelly': return 'Aether Jelly';
+    case 'serpent': return 'Orbital Serpent';
+    case 'starburst': return 'Solaris Star';
+    case 'embryo': return 'Psi-Pod Hybrid';
+    case 'insectoid': return 'Mantis Drone';
+    default: return 'Standard';
+  }
+}
 
 const FIRST_NAMES: Record<SpeciesType, string[]> = {
   operative: ['Agent K', 'Agent J', 'Agent M', 'Agent O', 'Agent Zed', 'Agent V', 'Agent T', 'Agent W', 'Agent L', 'Agent R'],
@@ -266,9 +283,12 @@ const BOOKING_TEMPLATES: Array<{
   payoutRp: number;
 }> = [
   { guestName: 'Black-Suit Recruit Class', species: 'operative', targetType: 'training', guestsCount: 3, stayLabel: 'Tactical Drill', payoutCredits: 1080, payoutRp: 4 },
+  { guestName: 'Midnight Snack Delegation', species: 'grey', targetType: 'breakroom', guestsCount: 2, stayLabel: 'Lounge Visit', payoutCredits: 920, payoutRp: 3 },
+  { guestName: 'Botanical Harvest Inspection', species: 'scientist', targetType: 'hydrofarm', guestsCount: 2, stayLabel: 'Farm Tour', payoutCredits: 1040, payoutRp: 5 },
   { guestName: 'Armory Field Inspection', species: 'operative', targetType: 'armory', guestsCount: 2, stayLabel: 'Tech Audit', payoutCredits: 1380, payoutRp: 6 },
   { guestName: 'Neuralyzer Cover Debrief', species: 'grey', targetType: 'memory', guestsCount: 2, stayLabel: 'Memory Wipe', payoutCredits: 1290, payoutRp: 5 },
   { guestName: 'Orbital Interceptor Crew', species: 'operative', targetType: 'hangar', guestsCount: 3, stayLabel: 'Refit Bay', payoutCredits: 2200, payoutRp: 9 },
+  { guestName: 'Aether Resonance Audit', species: 'reptilian', targetType: 'aether', guestsCount: 3, stayLabel: 'Free Energy', payoutCredits: 3200, payoutRp: 14 },
   { guestName: 'Nordic Telemetry Team', species: 'operative', targetType: 'command', guestsCount: 3, stayLabel: '1-Day Ops', payoutCredits: 950, payoutRp: 2 },
   { guestName: 'Vega Bio-Research Cohort', species: 'scientist', targetType: 'research', guestsCount: 2, stayLabel: '2-Day Lab', payoutCredits: 1180, payoutRp: 6 },
   { guestName: 'Zeta Envoy Delegation', species: 'grey', targetType: 'research', guestsCount: 2, stayLabel: '1-Day Audit', payoutCredits: 1320, payoutRp: 7 },
@@ -317,6 +337,16 @@ export class GameSimulation {
     tariffMode: 'standard',
     shiftMode: 'continuous',
     shuttleMode: 'standard',
+    autoAcceptBookings: false,
+    autoHarvestFarms: true,
+  };
+
+  public supplies: BaseSupplies = {
+    food: 18,
+    snacks: 14,
+    parts: 12,
+    pairedCouples: 1,
+    pairProgress: 0,
   };
 
   public bookings: BookingRequest[] = [];
@@ -333,6 +363,24 @@ export class GameSimulation {
     phase: 'away',
     timer: 5.5,
   };
+  public trains: Record<string, TrainState> = {};
+
+  public getTrainState(roomId: string): TrainState | null {
+    return this.trains[roomId] ?? (this.train.hubRoomId === roomId ? this.train : null);
+  }
+
+  private ensureTrainState(roomId: string, initialTimer: number): TrainState {
+    if (!this.trains[roomId]) {
+      this.trains[roomId] = {
+        active: true,
+        hubRoomId: roomId,
+        xOffset: -1.9,
+        phase: 'away',
+        timer: initialTimer,
+      };
+    }
+    return this.trains[roomId];
+  }
 
   public simTime = 0;
   private spawnTimer = 1.2;
@@ -383,6 +431,16 @@ export class GameSimulation {
       tariffMode: 'standard',
       shiftMode: 'continuous',
       shuttleMode: 'standard',
+      autoAcceptBookings: false,
+      autoHarvestFarms: true,
+    };
+
+    this.supplies = {
+      food: 18,
+      snacks: 14,
+      parts: 12,
+      pairedCouples: 1,
+      pairProgress: 0,
     };
 
     // Starter accounting baseline so ledger chart has instant context
@@ -409,47 +467,64 @@ export class GameSimulation {
       },
     ];
 
-    // Recognizable layout matching the poster levels 01–05 + Utilities Bay + Agent Training Lab!
+    // Recognizable layout matching the poster levels 01–05 + Utilities, Training Lab, Break Room & Hydro-Farm!
     this.rooms = [
       this.createRoom('lobby', 0, 4, 1),
       this.createRoom('command', 1, 4, 1),
       this.createRoom('training', 1, 12, 1),
       this.createRoom('quarters', 2, 4, 1),
       this.createRoom('mess', 2, 8, 1),
-      this.createRoom('utilities', 2, 12, 1),
+      this.createRoom('breakroom', 2, 12, 1),
+      this.createRoom('utilities', 2, 16, 1),
       this.createRoom('research', 3, 4, 1),
-      this.createRoom('quarters', 3, 10, 1),
+      this.createRoom('hydrofarm', 3, 10, 1),
+      this.createRoom('quarters', 3, 16, 1),
       this.createRoom('transit', 4, 4, 1),
       this.createRoom('power', 5, 4, 1),
     ];
 
-    this.train = {
-      active: false,
-      hubRoomId: this.rooms.find((r) => r.type === 'transit')?.id ?? null,
-      xOffset: -1.8,
-      phase: 'away',
-      timer: 4.5,
-    };
+    this.trains = {};
+    this.rooms
+      .filter((r) => r.type === 'transit')
+      .forEach((hub, idx) => {
+        this.trains[hub.id] = {
+          active: true,
+          hubRoomId: hub.id,
+          xOffset: -1.8,
+          phase: 'away',
+          timer: 4.5 + idx * 4,
+        };
+      });
+    const firstHub = this.rooms.find((r) => r.type === 'transit');
+    this.train = firstHub
+      ? this.trains[firstHub.id]
+      : {
+          active: false,
+          hubRoomId: null,
+          xOffset: -1.8,
+          phase: 'away',
+          timer: 4.5,
+        };
 
     // Populate initial incoming bookings immediately
     this.bookings = [];
     this.generateBooking(BOOKING_TEMPLATES[0]);
-    this.generateBooking(BOOKING_TEMPLATES[4]);
-    this.generateBooking(BOOKING_TEMPLATES[5]);
+    this.generateBooking(BOOKING_TEMPLATES[1]);
+    this.generateBooking(BOOKING_TEMPLATES[2]);
 
-    // Seed an active lively initial population
+    // Seed an active lively initial population showcasing 3D aliens & MIB agents
     this.spawnAgent('operative', 0, 7, 'command');
     this.spawnAgent('operative', 1, 14, 'training');
-    this.spawnAgent('scientist', 0, 5, 'research');
-    this.spawnAgent('scientist', 2, 5, 'research');
-    this.spawnAgent('operative', 2, 9, 'mess');
-    this.spawnAgent('grey', 4, 6, 'research');
+    this.spawnAgent('scientist', 3, 12, 'hydrofarm');
+    this.spawnAgent('scientist', 2, 14, 'breakroom');
+    this.spawnAgent('grey', 4, 6, 'research', 'jelly');
+    this.spawnAgent('grey', 3, 8, 'research', 'starburst');
     this.spawnAgent('operative', 5, 6, 'power');
-    this.spawnAgent('operative', 1, 7, 'command');
-    this.spawnAgent('reptilian', 4, 8, 'command');
+    this.spawnAgent('operative', 2, 9, 'mess');
+    this.spawnAgent('reptilian', 4, 8, 'command', 'serpent');
 
     this.recomputePower();
-    this.pushNotification('Deep Base online. Open Manage → Goals for your starting directives.', 'info');
+    this.pushNotification('Deep Base online. Click any room for Inventory & Automation toggles!', 'info');
   }
 
   private createCar(initialFloor: number): ElevatorCar {
@@ -464,6 +539,102 @@ export class GameSimulation {
       passengerIds: [],
       capacity: 6,
       doorOpen: 0,
+    };
+  }
+
+  private createDefaultInventory(type: RoomType): RoomInventory | undefined {
+    switch (type) {
+      case 'mess':
+        return {
+          supplyType: 'food',
+          label: 'Food Supply',
+          stock: 8,
+          maxStock: 12,
+          autoAction: false,
+          manualLabel: 'Restock Food Supply',
+          autoLabel: 'Auto-restock food when supply comes in',
+          restockCost: 85,
+        };
+      case 'breakroom':
+        return {
+          supplyType: 'snacks',
+          label: 'Snacks & Espresso',
+          stock: 6,
+          maxStock: 10,
+          autoAction: false,
+          manualLabel: 'Restock Snacks',
+          autoLabel: 'Auto-restock snacks when supply comes in',
+          restockCost: 70,
+        };
+      case 'hydrofarm':
+        return {
+          supplyType: 'food',
+          label: 'Ripe Crops',
+          stock: 4,
+          maxStock: 10,
+          autoAction: true,
+          manualLabel: 'Harvest Food & Snacks',
+          autoLabel: 'Auto-harvest & route to Mess/Lounge',
+          restockCost: 0,
+        };
+      case 'armory':
+        return {
+          supplyType: 'parts',
+          label: 'Gadget Parts',
+          stock: 5,
+          maxStock: 8,
+          autoAction: false,
+          manualLabel: 'Restock Parts',
+          autoLabel: 'Auto-restock gear parts from supply',
+          restockCost: 110,
+        };
+      case 'training':
+        return {
+          supplyType: 'parts',
+          label: 'Ammo & Targets',
+          stock: 6,
+          maxStock: 10,
+          autoAction: false,
+          manualLabel: 'Restock Training Kits',
+          autoLabel: 'Auto-restock kits from supply',
+          restockCost: 90,
+        };
+      case 'utilities':
+        return {
+          supplyType: 'parts',
+          label: 'Filter Cells',
+          stock: 6,
+          maxStock: 10,
+          autoAction: true,
+          manualLabel: 'Fabricate Parts',
+          autoLabel: 'Auto-fabricate supply parts',
+          restockCost: 0,
+        };
+      case 'quarters':
+        return {
+          supplyType: 'snacks',
+          label: 'Welcome Packs',
+          stock: 6,
+          maxStock: 10,
+          autoAction: false,
+          manualLabel: 'Restock Linen & Snacks',
+          autoLabel: 'Auto-stock guest suites for pairing',
+          restockCost: 60,
+        };
+      default:
+        return undefined;
+    }
+  }
+
+  private createDefaultBioPrinter(type: RoomType): BioPrinterState | undefined {
+    if (type !== 'research' && type !== 'vault') return undefined;
+    const variant = BIO_VARIANTS[Math.floor(Math.random() * BIO_VARIANTS.length)];
+    return {
+      phase: 'idle',
+      progress: 0,
+      targetSpecies: 'grey',
+      targetVariant: variant,
+      autoPrint: false,
     };
   }
 
@@ -483,6 +654,8 @@ export class GameSimulation {
       rpProgress: 0,
       builtAtDay: this.day,
       specimenSeed: Math.floor(Math.random() * 10000),
+      inventory: this.createDefaultInventory(type),
+      bioPrinter: this.createDefaultBioPrinter(type),
     };
   }
 
@@ -512,7 +685,11 @@ export class GameSimulation {
 
   public hasSave(): boolean {
     try {
-      return Boolean(localStorage.getItem(SAVE_KEY) || localStorage.getItem('deep_base_save_v1'));
+      return Boolean(
+        localStorage.getItem(SAVE_KEY) ||
+        localStorage.getItem('deep_base_save_v2') ||
+        localStorage.getItem('deep_base_save_v1')
+      );
     } catch {
       return false;
     }
@@ -521,7 +698,7 @@ export class GameSimulation {
   public saveToLocal(): boolean {
     try {
       const payload: SaveData = {
-        version: 2,
+        version: 3,
         credits: Math.round(this.credits),
         research: Number(this.research.toFixed(1)),
         day: this.day,
@@ -539,6 +716,7 @@ export class GameSimulation {
         acceptedBookingCount: this.acceptedBookingCount,
         printedCount: this.printedCount,
         policies: { ...this.policies },
+        supplies: { ...this.supplies },
         ledger: this.ledger.slice(-14),
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
@@ -550,7 +728,10 @@ export class GameSimulation {
 
   public loadFromLocal(): boolean {
     try {
-      const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem('deep_base_save_v1');
+      const raw =
+        localStorage.getItem(SAVE_KEY) ||
+        localStorage.getItem('deep_base_save_v2') ||
+        localStorage.getItem('deep_base_save_v1');
       if (!raw) return false;
       const data = JSON.parse(raw) as SaveData;
       if (!data || !Array.isArray(data.rooms) || !Array.isArray(data.shafts)) return false;
@@ -561,17 +742,32 @@ export class GameSimulation {
       this.totalVisits = data.totalVisits;
       this.dailyIncome = data.dailyIncome || 0;
       this.victoryShown = Boolean(data.victoryShown);
-      this.rooms = data.rooms.filter((r) => Boolean(ROOM_CATALOG[r.type]));
+      this.rooms = data.rooms
+        .filter((r) => Boolean(ROOM_CATALOG[r.type]))
+        .map((r) => ({
+          ...r,
+          inventory: r.inventory ?? this.createDefaultInventory(r.type),
+          bioPrinter: r.bioPrinter ?? this.createDefaultBioPrinter(r.type),
+        }));
       this.shafts = data.shafts;
       this.satisfactionHistory = data.satisfactionHistory?.length ? data.satisfactionHistory : [88];
       this.claimedGoalIds = data.claimedGoalIds ?? [];
       this.acceptedBookingCount = data.acceptedBookingCount ?? 0;
       this.printedCount = data.printedCount ?? 0;
-      this.policies = data.policies ?? {
-        reactorMode: 'balanced',
-        tariffMode: 'standard',
-        shiftMode: 'continuous',
-        shuttleMode: 'standard',
+      this.policies = {
+        reactorMode: data.policies?.reactorMode ?? 'balanced',
+        tariffMode: data.policies?.tariffMode ?? 'standard',
+        shiftMode: data.policies?.shiftMode ?? 'continuous',
+        shuttleMode: data.policies?.shuttleMode ?? 'standard',
+        autoAcceptBookings: data.policies?.autoAcceptBookings ?? false,
+        autoHarvestFarms: data.policies?.autoHarvestFarms ?? true,
+      };
+      this.supplies = data.supplies ?? {
+        food: 18,
+        snacks: 14,
+        parts: 12,
+        pairedCouples: 1,
+        pairProgress: 0,
       };
       this.ledger = data.ledger?.length ? data.ledger : this.ledger;
       this.agents = [];
@@ -580,14 +776,29 @@ export class GameSimulation {
       this.lastDayProcessed = this.day;
       this.selectedRoomId = null;
       this.selectedShaftId = null;
-      this.train.hubRoomId = this.rooms.find((r) => r.type === 'transit')?.id ?? null;
+      this.trains = {};
+      this.rooms
+        .filter((r) => r.type === 'transit')
+        .forEach((hub, idx) => {
+          this.ensureTrainState(hub.id, 3.5 + idx * 3.5);
+        });
+      const firstHub = this.rooms.find((r) => r.type === 'transit');
+      this.train = firstHub
+        ? this.trains[firstHub.id]
+        : {
+            active: false,
+            hubRoomId: null,
+            xOffset: -1.8,
+            phase: 'away',
+            timer: 4.5,
+          };
       this.recomputePower();
       this.bookings = [];
       this.generateBooking();
       this.generateBooking();
       this.spawnAgent('operative', 0, 6, 'command');
       this.spawnAgent('scientist', 2, 5, 'research');
-      this.spawnAgent('grey', 4, 6, 'research');
+      this.spawnAgent('grey', 4, 6, 'research', 'jelly');
       this.pushNotification('Saved base loaded.', 'success');
       return true;
     } catch {
@@ -691,9 +902,11 @@ export class GameSimulation {
     let remaining = produced;
     const priority: RoomType[] = [
       'lobby',
-      'power',
+      'aether',
       'zeropoint',
+      'power',
       'utilities',
+      'hydrofarm',
       'transit',
       'command',
       'training',
@@ -703,6 +916,7 @@ export class GameSimulation {
       'vault',
       'quarters',
       'mess',
+      'breakroom',
       'hangar',
       'embassy',
       'reptilian',
@@ -726,8 +940,8 @@ export class GameSimulation {
   }
 
   public getGoals(): GoalItem[] {
-    const powerRoomCount = this.rooms.filter((r) => r.type === 'power' || r.type === 'zeropoint').length;
-    const upgradedPower = this.rooms.some((r) => (r.type === 'power' || r.type === 'zeropoint') && r.level >= 2);
+    const powerRoomCount = this.rooms.filter((r) => r.type === 'power' || r.type === 'zeropoint' || r.type === 'aether').length;
+    const upgradedPower = this.rooms.some((r) => (r.type === 'power' || r.type === 'zeropoint' || r.type === 'aether') && r.level >= 2);
     const hasCouncil = this.rooms.some((r) => r.type === 'reptilian');
     const avgSat =
       this.agents.length > 0
@@ -761,7 +975,28 @@ export class GameSimulation {
 
     const hasArmory = this.rooms.some((r) => r.type === 'armory');
     const hasMemory = this.rooms.some((r) => r.type === 'memory');
+    const hasHydrofarm = this.rooms.some((r) => r.type === 'hydrofarm');
+    const hasAether = this.rooms.some((r) => r.type === 'aether');
+    const breakroomStocked = this.rooms.some((r) => r.type === 'breakroom' && (r.inventory?.stock ?? 0) >= 8);
     return [
+      make(
+        'build_hydrofarm',
+        'Run Underground Hydro-Farm',
+        'Tap your Hydro-Farm to harvest fresh Food & Snacks, or enable auto-harvest so Mess & Break Room stay stocked.',
+        hasHydrofarm ? 1 : 0,
+        1,
+        900,
+        3
+      ),
+      make(
+        'stock_breakroom',
+        'Restock Snack Lounge',
+        'Select your Break Room & Snacks chamber and restock snacks (or enable auto-restock when supply arrives).',
+        breakroomStocked ? 1 : 0,
+        1,
+        750,
+        2
+      ),
       make(
         'first_booking',
         'Accept First Delegation Booking',
@@ -827,6 +1062,15 @@ export class GameSimulation {
         12
       ),
       make(
+        'build_aether',
+        'Construct Free Energy Harvester',
+        'Reach 65 RP and build the toroidal Free Energy Harvester on Level 06–09 below Zero-Point for +260 MW free power.',
+        hasAether ? 1 : 0,
+        1,
+        5200,
+        18
+      ),
+      make(
         'reach_3star',
         'Reach 3-Star Black Site',
         'Grow rooms, population, and Research Points to unlock Black Site clearance.',
@@ -861,13 +1105,19 @@ export class GameSimulation {
     const pool = eligible.length > 0 ? eligible : BOOKING_TEMPLATES.slice(0, 4);
     const tpl = templateOverride ?? pool[Math.floor(Math.random() * pool.length)];
 
-    this.bookings.unshift({
+    const newBooking: BookingRequest = {
       id: nextId('bk'),
       ...tpl,
       expiresInSec: 95 + Math.floor(Math.random() * 40),
       status: 'pending',
-    });
+    };
+    this.bookings.unshift(newBooking);
     if (this.bookings.length > 6) this.bookings.length = 6;
+
+    // Auto-accept when policy checkbox is enabled and target room exists
+    if (this.policies.autoAcceptBookings && availableTypes.has(newBooking.targetType)) {
+      this.acceptBooking(newBooking.id);
+    }
   }
 
   public acceptBooking(bookingId: string): boolean {
@@ -918,15 +1168,91 @@ export class GameSimulation {
     soundEngine.playClick();
   }
 
-  public bioPrintAgent(species: SpeciesType): boolean {
-    const lab = this.rooms.find((r) => (r.type === 'research' || r.type === 'vault') && r.powered);
-    if (!lab) {
-      soundEngine.playError();
-      this.pushNotification('Build a powered Bio Lab to print new life.', 'warning');
+  public performRoomAction(roomId: string): boolean {
+    const room = this.rooms.find((r) => r.id === roomId);
+    if (!room || !room.inventory) return false;
+    const inv = room.inventory;
+
+    if (room.type === 'hydrofarm') {
+      const foodGain = 4 + Math.max(0, Math.floor(inv.stock * 0.5)) + (room.level - 1) * 2;
+      const snackGain = 3 + (room.level - 1) * 2;
+      this.supplies.food = Math.min(99, this.supplies.food + foodGain);
+      this.supplies.snacks = Math.min(99, this.supplies.snacks + snackGain);
+      inv.stock = Math.max(1, Math.min(inv.maxStock, inv.stock + 2));
+      this.addFloatingText(`+${foodGain} Food · +${snackGain} Snacks`, room.col + room.width * 0.5, room.floor, '#4ADE80');
+      this.pushNotification(`Harvested +${foodGain} Food & +${snackGain} Snacks into Base Supply.`, 'success');
+      soundEngine.playCash();
+      this.saveToLocal();
+      return true;
+    }
+
+    if (room.type === 'utilities') {
+      const partsGain = 4 + (room.level - 1) * 2;
+      this.supplies.parts = Math.min(99, this.supplies.parts + partsGain);
+      inv.stock = inv.maxStock;
+      this.addFloatingText(`+${partsGain} Parts`, room.col + room.width * 0.5, room.floor, '#67E8F9');
+      this.pushNotification(`Fabricated +${partsGain} Maintenance Parts into Base Supply.`, 'success');
+      soundEngine.playBuild();
+      this.saveToLocal();
+      return true;
+    }
+
+    if (inv.stock >= inv.maxStock) {
+      soundEngine.playClick();
+      this.pushNotification(`${inv.label} is already fully stocked.`, 'info');
       return false;
     }
-    if (this.bioPrintCooldown > 0) {
+
+    const needed = inv.maxStock - inv.stock;
+    const available = this.supplies[inv.supplyType];
+    if (available > 0) {
+      const pull = Math.min(needed, available);
+      this.supplies[inv.supplyType] -= pull;
+      inv.stock += pull;
+      this.addFloatingText(`Restocked +${pull}`, room.col + room.width * 0.5, room.floor, '#2DD4BF');
+      this.pushNotification(`Moved ${pull} ${inv.supplyType} from supply to ${ROOM_CATALOG[room.type].shortName}.`, 'success');
+      soundEngine.playClick();
+      this.saveToLocal();
+      return true;
+    }
+
+    // Fallback: order emergency delivery for credits
+    if (this.credits < inv.restockCost) {
       soundEngine.playError();
+      this.pushNotification(`Need ${inv.restockCost} CR or harvest ${inv.supplyType} first.`, 'warning');
+      return false;
+    }
+    this.credits -= inv.restockCost;
+    inv.stock = inv.maxStock;
+    this.addFloatingText(`-${inv.restockCost} CR · Stocked`, room.col + room.width * 0.5, room.floor, '#EAB656');
+    this.pushNotification(`Emergency delivery restocked ${ROOM_CATALOG[room.type].shortName}.`, 'success');
+    soundEngine.playCash();
+    this.saveToLocal();
+    return true;
+  }
+
+  public toggleRoomAutoAction(roomId: string): void {
+    const room = this.rooms.find((r) => r.id === roomId);
+    if (!room || !room.inventory) return;
+    room.inventory.autoAction = !room.inventory.autoAction;
+    if (room.type === 'hydrofarm') {
+      this.policies.autoHarvestFarms = room.inventory.autoAction;
+    }
+    soundEngine.playClick();
+    this.saveToLocal();
+  }
+
+  public startBioPrint(roomId: string, species: SpeciesType = 'grey', variant?: AlienVariant): boolean {
+    const lab = this.rooms.find((r) => r.id === roomId && (r.type === 'research' || r.type === 'vault'));
+    if (!lab || !lab.bioPrinter) return false;
+    if (!lab.powered) {
+      soundEngine.playError();
+      this.pushNotification('Power up this Bio Lab before printing.', 'warning');
+      return false;
+    }
+    if (lab.bioPrinter.phase !== 'idle') {
+      soundEngine.playError();
+      this.pushNotification('Bio-Printer tank is currently cycling.', 'info');
       return false;
     }
     const cost = species === 'grey' ? 680 : species === 'reptilian' ? 950 : species === 'scientist' ? 420 : 320;
@@ -935,19 +1261,45 @@ export class GameSimulation {
       this.pushNotification(`Need ${cost} CR to bio-print ${species}.`, 'warning');
       return false;
     }
+    const chosenVariant: AlienVariant =
+      variant ?? (species === 'grey' || species === 'reptilian' ? BIO_VARIANTS[Math.floor(Math.random() * BIO_VARIANTS.length)] : 'standard');
+
     this.credits -= cost;
-    this.bioPrintCooldown = 5;
-    this.printedCount += 1;
-    const spawned = this.spawnAgent(species, lab.floor, lab.col + lab.width * 0.5);
-    if (spawned) {
-      this.research += 2.5;
-      this.addFloatingText(`Printed ${spawned.name}`, lab.col + lab.width * 0.5, lab.floor, '#5EEAD4');
-      this.pushNotification(`Bio Lab incubated ${spawned.name} (${species}) · +2.5 RP`, 'success');
-      soundEngine.playUpgradeStar();
-      this.saveToLocal();
-      return true;
+    lab.bioPrinter.phase = 'incubating';
+    lab.bioPrinter.progress = 0;
+    lab.bioPrinter.targetSpecies = species;
+    lab.bioPrinter.targetVariant = chosenVariant;
+    this.bioPrintCooldown = 3;
+    this.addFloatingText(`Incubating ${variantLabel(chosenVariant)}`, lab.col + lab.width * 0.5, lab.floor, '#5EEAD4');
+    this.pushNotification(`Tank incubating ${species === 'operative' ? 'MIB Agent' : variantLabel(chosenVariant)}...`, 'info');
+    soundEngine.playBuild();
+    this.saveToLocal();
+    return true;
+  }
+
+  public toggleBioPrinterAuto(roomId: string): void {
+    const lab = this.rooms.find((r) => r.id === roomId && r.bioPrinter);
+    if (!lab || !lab.bioPrinter) return;
+    lab.bioPrinter.autoPrint = !lab.bioPrinter.autoPrint;
+    soundEngine.playClick();
+    this.saveToLocal();
+  }
+
+  public bioPrintAgent(species: SpeciesType, variant?: AlienVariant): boolean {
+    const idleLab = this.rooms.find(
+      (r) => (r.type === 'research' || r.type === 'vault') && r.powered && r.bioPrinter?.phase === 'idle'
+    );
+    if (idleLab) {
+      return this.startBioPrint(idleLab.id, species, variant);
     }
-    this.credits += cost;
+    const anyLab = this.rooms.find((r) => (r.type === 'research' || r.type === 'vault') && r.powered);
+    if (!anyLab) {
+      soundEngine.playError();
+      this.pushNotification('Build a powered Bio Lab to print new life.', 'warning');
+      return false;
+    }
+    soundEngine.playError();
+    this.pushNotification('Bio-Printer tank is currently incubating — wait for hatch to open.', 'info');
     return false;
   }
 
@@ -1062,8 +1414,11 @@ export class GameSimulation {
     this.credits -= def.cost;
     const room = this.createRoom(type, floor, col, 1);
     this.rooms.push(room);
-    if (type === 'transit' && !this.train.hubRoomId) {
-      this.train.hubRoomId = room.id;
+    if (type === 'transit') {
+      const ts = this.ensureTrainState(room.id, 2.5);
+      if (!this.train.hubRoomId) {
+        this.train = ts;
+      }
     }
     this.recomputePower();
     this.addFloatingText(`-${def.cost.toLocaleString()} CR`, col + def.width / 2, floor, '#EAB656');
@@ -1216,8 +1571,18 @@ export class GameSimulation {
       }
       this.rooms.splice(roomIdx, 1);
       if (this.selectedRoomId === room.id) this.selectedRoomId = null;
+      delete this.trains[room.id];
       if (this.train.hubRoomId === room.id) {
-        this.train.hubRoomId = this.rooms.find((r) => r.type === 'transit')?.id ?? null;
+        const nextHub = this.rooms.find((r) => r.type === 'transit');
+        this.train = nextHub
+          ? this.ensureTrainState(nextHub.id, 4.0)
+          : {
+              active: false,
+              hubRoomId: null,
+              xOffset: -1.8,
+              phase: 'away',
+              timer: 4.5,
+            };
       }
       this.recomputePower();
       this.addFloatingText(`+${refund.toLocaleString()} CR`, room.col + room.width / 2, room.floor, '#86EFAC');
@@ -1299,6 +1664,8 @@ export class GameSimulation {
     switch (type) {
       case 'quarters': return 'Rest';
       case 'mess': return 'Rations';
+      case 'breakroom': return 'Snacks';
+      case 'hydrofarm': return 'Harvest';
       case 'research':
       case 'vault': return 'Bio-Lab';
       case 'command': return 'Briefing';
@@ -1308,6 +1675,7 @@ export class GameSimulation {
       case 'hangar': return 'Flight';
       case 'power':
       case 'zeropoint': return 'Reactor';
+      case 'aether': return 'Free Energy';
       case 'utilities': return 'Utilities';
       case 'embassy':
       case 'reptilian': return 'Summit';
@@ -1315,7 +1683,16 @@ export class GameSimulation {
     }
   }
 
-  private pickDestinationRoom(species: SpeciesType, currentFloor: number): PlacedRoom | null {
+  /**
+   * Q3-style fuzzy utility ranking: multiplies weighted desirability across
+   * species affinity, need urgency, room inventory fullness, power state,
+   * vertical distance cost, crowding penalty, and subtle stochastic tie-break.
+   */
+  private rankDestinationRoomsQ3(
+    species: SpeciesType,
+    currentFloor: number,
+    happiness = 85
+  ): { room: PlacedRoom; score: number; reason: string } | null {
     const reachable = this.getReachableFloorsFrom(currentFloor);
     const candidates = this.rooms.filter((r) => {
       if (r.type === 'lobby' || r.type === 'hallway' || r.type === 'transit') return false;
@@ -1325,16 +1702,64 @@ export class GameSimulation {
     });
     if (candidates.length === 0) return null;
 
-    const weighted: PlacedRoom[] = [];
+    let best: { room: PlacedRoom; score: number; reason: string } | null = null;
+    const moraleUrgency = Math.max(0, (82 - happiness) / 50); // 0..1+
+
     for (const r of candidates) {
       const def = ROOM_CATALOG[r.type];
-      let weight = def.preferredSpecies.includes(species) ? 4 : 1;
-      if (r.powered) weight += 1;
-      if (species === 'reptilian' && r.type === 'reptilian') weight += 6;
-      if (species === 'grey' && (r.type === 'embassy' || r.type === 'research' || r.type === 'vault')) weight += 5;
-      for (let i = 0; i < weight; i += 1) weighted.push(r);
+      const cap = Math.max(1, def.capacity + (r.level - 1) * 2);
+
+      // Base species affinity (Q3 weapon/item weight style)
+      let score = def.preferredSpecies.includes(species) ? 58 : 26;
+      let reason = def.preferredSpecies.includes(species) ? 'Affinity' : 'Duty';
+
+      if (species === 'reptilian' && (r.type === 'reptilian' || r.type === 'aether')) {
+        score += 38;
+        reason = r.type === 'aether' ? 'Free Energy' : 'VIP Summit';
+      } else if (species === 'grey' && (r.type === 'embassy' || r.type === 'research' || r.type === 'vault' || r.type === 'aether')) {
+        score += 30;
+        reason = r.type === 'aether' ? 'Free Energy' : 'Tech Audit';
+      } else if (species === 'operative' && (r.type === 'training' || r.type === 'armory' || r.type === 'memory')) {
+        score += 24;
+        reason = r.type === 'training' ? 'Tactical' : r.type === 'armory' ? 'Gear' : 'Cover Ops';
+      } else if (species === 'scientist' && (r.type === 'hydrofarm' || r.type === 'research' || r.type === 'aether')) {
+        score += 26;
+        reason = r.type === 'hydrofarm' ? 'Botany' : 'Research';
+      }
+
+      // Need urgency boosts Snacks, Rations & Quarters when morale drops
+      if (moraleUrgency > 0.15 && (r.type === 'breakroom' || r.type === 'mess' || r.type === 'quarters')) {
+        score += moraleUrgency * 42;
+        reason = r.type === 'breakroom' ? 'Snacks' : r.type === 'mess' ? 'Hunger' : 'Rest';
+      }
+
+      // Inventory stock desirability multiplier (well-stocked attracts, empty repels!)
+      if (r.inventory && r.type !== 'hydrofarm' && r.type !== 'utilities') {
+        const stockRatio = r.inventory.stock / Math.max(1, r.inventory.maxStock);
+        const stockMult = 0.35 + stockRatio * 1.1; // 0.35x .. 1.45x
+        score *= stockMult;
+        if (stockRatio > 0.7 && reason === 'Duty') reason = 'Stocked';
+      }
+
+      // Power & tier multiplier
+      score *= r.powered ? 1.15 : 0.35;
+      score += (r.level - 1) * 9;
+
+      // Distance & crowding penalty
+      const floorDist = Math.abs(r.floor - currentFloor);
+      score -= floorDist * 4.5;
+      const crowdRatio = r.occupantIds.length / cap;
+      score -= crowdRatio * 20;
+
+      // Subtle Q3 jitter so crowds disperse naturally rather than stampeding
+      score *= 0.92 + Math.random() * 0.16;
+
+      if (!best || score > best.score) {
+        best = { room: r, score: Math.max(10, Math.round(score)), reason };
+      }
     }
-    return weighted[Math.floor(Math.random() * weighted.length)];
+
+    return best;
   }
 
   private chooseElevatorForTrip(fromFloor: number, toFloor: number): ElevatorShaft | null {
@@ -1342,14 +1767,25 @@ export class GameSimulation {
       (s) => fromFloor >= s.topFloor && fromFloor <= s.bottomFloor && toFloor >= s.topFloor && toFloor <= s.bottomFloor
     );
     if (valid.length === 0) return null;
+    // Q3 utility scoring for elevator shaft choice: queue wait + closest car distance + trip span
     return valid.sort((a, b) => {
       const loadA = this.agents.filter((ag) => ag.elevatorId === a.id && ag.state === 'waiting_elevator').length;
       const loadB = this.agents.filter((ag) => ag.elevatorId === b.id && ag.state === 'waiting_elevator').length;
-      return loadA - loadB;
+      const nearestCarA = a.cars.length ? Math.min(...a.cars.map((c) => Math.abs(c.floorPos - fromFloor))) : 9;
+      const nearestCarB = b.cars.length ? Math.min(...b.cars.map((c) => Math.abs(c.floorPos - fromFloor))) : 9;
+      const scoreA = loadA * 2.2 + nearestCarA;
+      const scoreB = loadB * 2.2 + nearestCarB;
+      return scoreA - scoreB;
     })[0];
   }
 
-  public spawnAgent(species?: SpeciesType, spawnFloor?: number, spawnCol?: number, preferType?: RoomType): Agent | null {
+  public spawnAgent(
+    species?: SpeciesType,
+    spawnFloor?: number,
+    spawnCol?: number,
+    preferType?: RoomType,
+    bioVariant?: AlienVariant
+  ): Agent | null {
     if (this.agents.length >= 64) return null;
 
     const hasTransit = this.rooms.some((r) => r.type === 'transit');
@@ -1370,11 +1806,24 @@ export class GameSimulation {
     const startFloor = spawnFloor ?? 0;
     const startCol = spawnCol ?? (lobby ? lobby.col + lobby.width - 1.2 : 6);
 
-    const dest = preferType
-      ? this.rooms.find((r) => r.type === preferType) ?? this.pickDestinationRoom(pickedSpecies, startFloor)
-      : this.pickDestinationRoom(pickedSpecies, startFloor);
+    const ranked = preferType
+      ? (() => {
+          const rm = this.rooms.find((r) => r.type === preferType);
+          return rm ? { room: rm, score: 92, reason: 'Assigned' } : this.rankDestinationRoomsQ3(pickedSpecies, startFloor, 88);
+        })()
+      : this.rankDestinationRoomsQ3(pickedSpecies, startFloor, 88);
 
-    if (!dest) return null;
+    if (!ranked) return null;
+    const dest = ranked.room;
+
+    // Assign alien morphotype matching the Bio Lab tanks for greys/reptilians (or explicit print)
+    const pickedVariant: AlienVariant =
+      bioVariant ??
+      (pickedSpecies === 'grey' && Math.random() < 0.65
+        ? BIO_VARIANTS[Math.floor(Math.random() * BIO_VARIANTS.length)]
+        : pickedSpecies === 'reptilian' && Math.random() < 0.35
+          ? 'serpent'
+          : 'standard');
 
     const names = FIRST_NAMES[pickedSpecies];
     const roles = ROLE_TITLES[pickedSpecies];
@@ -1383,9 +1832,12 @@ export class GameSimulation {
     const agent: Agent = {
       id: nextId('ag'),
       species: pickedSpecies,
-      name: names[Math.floor(Math.random() * names.length)],
-      roleTitle: roles[Math.floor(Math.random() * roles.length)],
+      bioVariant: pickedVariant,
+      name: pickedVariant !== 'standard' ? `${names[Math.floor(Math.random() * names.length)]}` : names[Math.floor(Math.random() * names.length)],
+      roleTitle: pickedVariant !== 'standard' ? variantLabel(pickedVariant) : roles[Math.floor(Math.random() * roles.length)],
       currentNeed: this.getNeedLabelForRoom(dest.type),
+      aiScore: ranked.score,
+      aiGoalReason: ranked.reason,
       floor: startFloor,
       xCol: startCol,
       targetCol: dest.col + 1 + Math.random() * Math.max(0.5, dest.width - 2),
@@ -1396,6 +1848,7 @@ export class GameSimulation {
       state: 'walking_to_room',
       waitTime: 0,
       roomTimer: 0,
+      emergeTimer: 0,
       elevatorId: null,
       carId: null,
       happiness: Math.max(40, Math.min(100, 88 + tariffSatisfactionShift)),
@@ -1464,6 +1917,7 @@ export class GameSimulation {
       victoryShown: this.victoryShown,
       notifications: [...this.notifications],
       needs,
+      supplies: { ...this.supplies },
       policies: { ...this.policies },
       goals,
       unclaimedGoals: goals.filter((g) => g.completed && !g.claimed).length,
@@ -1478,10 +1932,13 @@ export class GameSimulation {
         id: a.id,
         name: a.name,
         species: a.species,
+        bioVariant: a.bioVariant,
         roleTitle: a.roleTitle,
         floor: a.floor,
         state: a.state,
         currentNeed: a.currentNeed,
+        aiScore: a.aiScore,
+        aiGoalReason: a.aiGoalReason,
         happiness: Math.round(a.happiness),
       })),
       speciesCounts,
@@ -1535,8 +1992,105 @@ export class GameSimulation {
         this.credits += gain;
         this.dailyEnergyIncome += gain;
         this.dailyIncome += gain;
-        const core = this.rooms.find((r) => r.type === 'zeropoint' || r.type === 'power');
-        if (core) this.addFloatingText(`+${gain} MW CR`, core.col + core.width * 0.5, core.floor, '#60A5FA');
+        const core = this.rooms.find((r) => r.type === 'aether' || r.type === 'zeropoint' || r.type === 'power');
+        if (core) this.addFloatingText(`+${gain} MW CR`, core.col + core.width * 0.5, core.floor, '#C084FC');
+      }
+
+      // Supply farming, fabrication, auto-restock & crew pairing step every 5s
+      for (const r of this.rooms) {
+        if (!r.powered || !r.inventory) continue;
+        if (r.type === 'hydrofarm') {
+          const grown = r.level;
+          r.inventory.stock = Math.min(r.inventory.maxStock, r.inventory.stock + grown);
+          if (r.inventory.autoAction || this.policies.autoHarvestFarms) {
+            const foodAdd = 2 + (r.level - 1);
+            const snackAdd = 1 + (r.level - 1);
+            this.supplies.food = Math.min(99, this.supplies.food + foodAdd);
+            this.supplies.snacks = Math.min(99, this.supplies.snacks + snackAdd);
+            r.inventory.stock = Math.max(2, r.inventory.stock - 1);
+          }
+        } else if (r.type === 'utilities') {
+          if (r.inventory.autoAction && this.supplies.parts < 99) {
+            this.supplies.parts = Math.min(99, this.supplies.parts + r.level);
+          }
+        } else if (r.inventory.autoAction && r.inventory.stock < Math.ceil(r.inventory.maxStock * 0.55)) {
+          const available = this.supplies[r.inventory.supplyType];
+          if (available > 0) {
+            const pull = Math.min(r.inventory.maxStock - r.inventory.stock, Math.min(4, available));
+            this.supplies[r.inventory.supplyType] -= pull;
+            r.inventory.stock += pull;
+          }
+        }
+      }
+
+      // Crew pairing / marriage morale supply progression
+      const needs = this.getNeeds();
+      if (this.supplies.food >= 8 && this.supplies.snacks >= 6 && needs.lodgingCap > this.agents.length) {
+        this.supplies.pairProgress += 12;
+        if (this.supplies.pairProgress >= 100) {
+          this.supplies.pairProgress = 0;
+          this.supplies.pairedCouples += 1;
+          this.supplies.food = Math.max(0, this.supplies.food - 2);
+          this.supplies.snacks = Math.max(0, this.supplies.snacks - 2);
+          for (const a of this.agents) {
+            a.happiness = Math.min(100, a.happiness + 4);
+          }
+          const q = this.rooms.find((r) => r.type === 'quarters');
+          if (q) this.addFloatingText('New Crew Pair +Morale', q.col + q.width * 0.5, q.floor, '#F472B6');
+          this.spawnAgent('operative', q?.floor ?? 2, q ? q.col + q.width * 0.5 : 6);
+        }
+      }
+    }
+
+    // 2b. Animated Bio-Printer tank cycle (incubating -> draining -> opening -> releasing)
+    for (const r of this.rooms) {
+      if (!r.powered || !r.bioPrinter) continue;
+      const bp = r.bioPrinter;
+      if (bp.phase === 'idle') continue;
+      if (bp.phase === 'incubating') {
+        bp.progress += scaledDt / 5.2;
+        if (bp.progress >= 1) {
+          bp.phase = 'draining';
+          bp.progress = 0;
+        }
+      } else if (bp.phase === 'draining') {
+        bp.progress += scaledDt / 1.8;
+        if (bp.progress >= 1) {
+          bp.phase = 'opening';
+          bp.progress = 0;
+        }
+      } else if (bp.phase === 'opening') {
+        bp.progress += scaledDt / 1.2;
+        if (bp.progress >= 1) {
+          bp.phase = 'releasing';
+          bp.progress = 0;
+          const emerged = this.spawnAgent(
+            bp.targetSpecies,
+            r.floor,
+            r.col + r.width * 0.5,
+            undefined,
+            bp.targetVariant
+          );
+          if (emerged) {
+            emerged.emergeTimer = 1.6;
+            this.printedCount += 1;
+            this.research += 2.5;
+            bp.lastPrintedName = emerged.name;
+            this.addFloatingText(`Emerged: ${emerged.name}`, r.col + r.width * 0.5, r.floor, '#5EEAD4');
+            this.pushNotification(`Bio-Printer released ${emerged.name} (${variantLabel(bp.targetVariant)}) · +2.5 RP`, 'success');
+            soundEngine.playUpgradeStar();
+          }
+        }
+      } else if (bp.phase === 'releasing') {
+        bp.progress += scaledDt / 1.4;
+        if (bp.progress >= 1) {
+          bp.phase = 'idle';
+          bp.progress = 0;
+          if (bp.autoPrint) {
+            const nextVar = BIO_VARIANTS[(BIO_VARIANTS.indexOf(bp.targetVariant) + 1) % BIO_VARIANTS.length];
+            this.startBioPrint(r.id, bp.targetSpecies, nextVar);
+          }
+        }
       }
     }
 
@@ -1660,58 +2214,82 @@ export class GameSimulation {
   }
 
   private updateTrain(dt: number): void {
-    const hub = this.rooms.find((r) => r.id === this.train.hubRoomId) ?? this.rooms.find((r) => r.type === 'transit');
-    if (!hub) {
+    const hubs = this.rooms.filter((r) => r.type === 'transit');
+    if (hubs.length === 0) {
+      this.trains = {};
       this.train.active = false;
+      this.train.hubRoomId = null;
       this.train.phase = 'away';
       return;
     }
-    this.train.hubRoomId = hub.id;
-    this.train.active = true;
-    const { shuttleTimerMult, tariffIncomeMult } = this.getPolicyMultipliers();
 
-    if (this.train.phase === 'away') {
-      this.train.timer -= dt;
-      if (this.train.timer <= 0) {
-        this.train.phase = 'approaching';
-        this.train.xOffset = -1.9;
-        soundEngine.playMaglevArrive();
-      }
-    } else if (this.train.phase === 'approaching') {
-      const dist = 0 - this.train.xOffset;
-      const speed = Math.max(0.32, Math.abs(dist) * 1.48);
-      this.train.xOffset += speed * dt;
-      if (this.train.xOffset >= -0.01) {
-        this.train.xOffset = 0;
-        this.train.phase = 'stopped';
-        this.train.timer = 4.0;
-        const waveCount = hub.powered ? 3 + Math.min(2, hub.level) : 1;
-        for (let i = 0; i < waveCount; i += 1) {
-          const sp: SpeciesType =
-            i === 0 ? 'grey' : i === 1 && this.rooms.some((r) => r.type === 'reptilian') ? 'reptilian' : Math.random() < 0.5 ? 'scientist' : 'operative';
-          this.spawnAgent(sp, hub.floor, hub.col + 2 + i * 0.9);
-        }
-        const fare = Math.round(waveCount * 85 * hub.level * tariffIncomeMult);
-        this.credits += fare;
-        this.dailyRoomRevenue += fare;
-        this.dailyIncome += fare;
-        hub.totalRevenue += fare;
-        this.addFloatingText(`+${fare} CR`, hub.col + hub.width / 2, hub.floor, '#2DD4BF');
-      }
-    } else if (this.train.phase === 'stopped') {
-      this.train.timer -= dt;
-      if (this.train.timer <= 0) {
-        this.train.phase = 'departing';
-        this.train.timer = 0;
-      }
-    } else if (this.train.phase === 'departing') {
-      this.train.timer += dt;
-      this.train.xOffset += (0.65 + this.train.timer * 1.8) * dt;
-      if (this.train.xOffset >= 2.0) {
-        this.train.phase = 'away';
-        this.train.timer = (13 + Math.random() * 4) * shuttleTimerMult;
+    // Prune deleted station states
+    const hubIds = new Set(hubs.map((h) => h.id));
+    for (const id of Object.keys(this.trains)) {
+      if (!hubIds.has(id)) {
+        delete this.trains[id];
       }
     }
+
+    const { shuttleTimerMult, tariffIncomeMult } = this.getPolicyMultipliers();
+
+    hubs.forEach((hub, idx) => {
+      const ts = this.ensureTrainState(hub.id, 3.0 + idx * 3.5);
+      ts.active = true;
+      ts.hubRoomId = hub.id;
+
+      if (ts.phase === 'away') {
+        ts.timer -= dt;
+        if (ts.timer <= 0) {
+          ts.phase = 'approaching';
+          ts.xOffset = -1.9;
+          soundEngine.playMaglevArrive();
+        }
+      } else if (ts.phase === 'approaching') {
+        const dist = 0 - ts.xOffset;
+        const speed = Math.max(0.32, Math.abs(dist) * 1.48);
+        ts.xOffset += speed * dt;
+        if (ts.xOffset >= -0.01) {
+          ts.xOffset = 0;
+          ts.phase = 'stopped';
+          ts.timer = 4.0;
+          const waveCount = hub.powered ? 3 + Math.min(2, hub.level) : 1;
+          for (let i = 0; i < waveCount; i += 1) {
+            const sp: SpeciesType =
+              i === 0
+                ? 'grey'
+                : i === 1 && this.rooms.some((r) => r.type === 'reptilian')
+                  ? 'reptilian'
+                  : Math.random() < 0.5
+                    ? 'scientist'
+                    : 'operative';
+            this.spawnAgent(sp, hub.floor, hub.col + 2 + i * 0.9);
+          }
+          const fare = Math.round(waveCount * 85 * hub.level * tariffIncomeMult);
+          this.credits += fare;
+          this.dailyRoomRevenue += fare;
+          this.dailyIncome += fare;
+          hub.totalRevenue += fare;
+          this.addFloatingText(`+${fare} CR`, hub.col + hub.width / 2, hub.floor, '#2DD4BF');
+        }
+      } else if (ts.phase === 'stopped') {
+        ts.timer -= dt;
+        if (ts.timer <= 0) {
+          ts.phase = 'departing';
+          ts.timer = 0;
+        }
+      } else if (ts.phase === 'departing') {
+        ts.timer += dt;
+        ts.xOffset += (0.65 + ts.timer * 1.8) * dt;
+        if (ts.xOffset >= 2.0) {
+          ts.phase = 'away';
+          ts.timer = (13 + Math.random() * 4) * shuttleTimerMult;
+        }
+      }
+    });
+
+    // Keep legacy primary reference synced to first hub
+    this.train = this.trains[hubs[0].id];
   }
 
   private updateElevators(dt: number): void {
@@ -1800,13 +2378,28 @@ export class GameSimulation {
           continue;
         }
 
+        // Q3 utility scoring for elevator car dispatch: distance, patience/wait time, VIP priority, onboard urgency
         let bestFloor = car.targetFloor;
         if (bestFloor === null || !targetFloors.has(bestFloor)) {
-          let minDist = Infinity;
+          let bestUtility = -Infinity;
           for (const f of targetFloors) {
-            const d = Math.abs(f - car.floorPos);
-            if (d < minDist) {
-              minDist = d;
+            const dist = Math.abs(f - car.floorPos);
+            const hasOnboard = updatedPassengers.some((p) => p.targetFloor === f);
+            const waitingHere = waitingOnShaft.filter((w) => w.floor === f);
+            const maxWait = waitingHere.length ? Math.max(...waitingHere.map((w) => w.waitTime)) : 0;
+            const hasVip =
+              updatedPassengers.some((p) => p.targetFloor === f && (p.species === 'reptilian' || p.species === 'grey')) ||
+              waitingHere.some((w) => w.species === 'reptilian' || w.species === 'grey');
+            const alignedDir = car.direction === 0 || Math.sign(f - car.floorPos) === car.direction;
+
+            let utility = 100 - dist * 14;
+            if (hasOnboard) utility += 32;
+            utility += waitingHere.length * 10 + Math.min(40, maxWait * 3.5);
+            if (hasVip) utility += 16;
+            if (alignedDir) utility += 12;
+
+            if (utility > bestUtility) {
+              bestUtility = utility;
               bestFloor = f;
             }
           }
@@ -1854,6 +2447,7 @@ export class GameSimulation {
 
     for (let i = this.agents.length - 1; i >= 0; i -= 1) {
       const a = this.agents[i];
+      if (a.emergeTimer > 0) a.emergeTimer = Math.max(0, a.emergeTimer - dt);
 
       if (a.state === 'walking_to_elevator') {
         const dx = a.targetCol - a.xCol;
@@ -1900,8 +2494,19 @@ export class GameSimulation {
             const speciesMult = a.species === 'reptilian' ? 1.6 : a.species === 'grey' ? 1.35 : 1.0;
             const levelMult = 1 + (room.level - 1) * 0.45;
             const powerMult = room.powered ? 1.0 : 0.4;
+            let stockMult = 1.0;
+            if (room.inventory && room.type !== 'hydrofarm' && room.type !== 'utilities') {
+              if (room.inventory.stock > 0) {
+                room.inventory.stock -= 1;
+                stockMult = 1.25;
+                a.happiness = Math.min(100, a.happiness + 4);
+              } else {
+                stockMult = 0.6;
+                a.happiness = Math.max(25, a.happiness - 6);
+              }
+            }
             const tipMult = a.happiness >= 85 ? 1.15 : a.happiness < 60 ? 0.85 : 1.0;
-            const earn = Math.round(def.incomePerVisit * speciesMult * levelMult * powerMult * tariffIncomeMult * tipMult);
+            const earn = Math.round(def.incomePerVisit * speciesMult * levelMult * powerMult * stockMult * tariffIncomeMult * tipMult);
             if (earn > 0) {
               this.credits += earn;
               this.dailyRoomRevenue += earn;
@@ -1921,11 +2526,14 @@ export class GameSimulation {
 
           a.visitsRemaining -= 1;
           if (a.visitsRemaining > 0) {
-            const nextDest = this.pickDestinationRoom(a.species, a.floor);
-            if (nextDest) {
+            const rankedNext = this.rankDestinationRoomsQ3(a.species, a.floor, a.happiness);
+            if (rankedNext) {
+              const nextDest = rankedNext.room;
               a.targetRoomId = nextDest.id;
               a.targetFloor = nextDest.floor;
               a.currentNeed = this.getNeedLabelForRoom(nextDest.type);
+              a.aiScore = rankedNext.score;
+              a.aiGoalReason = rankedNext.reason;
               if (nextDest.floor !== a.floor) {
                 const shaft = this.chooseElevatorForTrip(a.floor, nextDest.floor);
                 if (shaft) {
