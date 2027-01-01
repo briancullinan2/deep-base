@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDownCircle,
   ArrowUpDown,
+  Atom,
   BedDouble,
+  Bug,
   Building2,
   CalendarCheck,
   ChevronDown,
@@ -12,11 +15,15 @@ import {
   Crosshair,
   Crown,
   EyeOff,
+  FastForward,
+  Flame,
   FlaskConical,
+  Flower2,
   Globe2,
   Hammer,
   Image as ImageIcon,
   Layers,
+  Lock,
   Monitor,
   MoreHorizontal,
   MousePointer2,
@@ -42,18 +49,12 @@ import {
   Zap,
   ZoomIn,
   ZoomOut,
-  FastForward,
-  Lock,
 } from 'lucide-react';
 import { GameSimulation } from './game/simulation';
-import { BaseRenderer, CameraState, HoverCell, WORLD_HEIGHT, WORLD_SURFACE_Y, WORLD_WIDTH } from './game/renderer';
+import { BaseRenderer, CameraState, HoverCell, WORLD_SURFACE_Y, getWorldDimensions } from './game/renderer';
 import {
   AlienVariant,
-  BUILDABLE_ORDER,
-  ELEVATOR_CAR_COST,
-  ELEVATOR_COST_PER_FLOOR,
-  FLOOR_H,
-  FLOOR_LABELS,
+  BaseTier,
   GamePhase,
   GameSnapshot,
   MAX_CARS_PER_SHAFT,
@@ -62,21 +63,20 @@ import {
   RoomCategory,
   RoomType,
   STAR_THRESHOLDS,
+  TIER1_BUILDABLE_ORDER,
+  TIER1_CATEGORIES,
+  TIER1_DESCENT_GOAL_CR,
+  TIER2_BUILDABLE_ORDER,
+  TIER2_CATEGORIES,
+  TIER2_EXCHANGE_DIVISOR,
   ToolType,
+  getTierConfig,
 } from './game/types';
 import { soundEngine } from './game/audio';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { OpsConsole } from './components/OpsConsole';
 
 const REFERENCE_IMAGE_URL = '/assets/aistudio/HZc1cENXMAAceey_22017f7a.jpg';
-
-const BUILD_CATEGORIES: Array<{ id: RoomCategory; label: string; accent: string }> = [
-  { id: 'crew', label: 'Crew & Living', accent: '#EAB656' },
-  { id: 'infra', label: 'Transit & Infra', accent: '#22D3EE' },
-  { id: 'science', label: 'Labs & Tech', accent: '#2DD4BF' },
-  { id: 'diplomacy', label: 'MIB & Diplomacy', accent: '#CBD5E1' },
-  { id: 'power', label: 'Power & Energy', accent: '#C084FC' },
-];
 
 function getCategoryIcon(category: RoomCategory) {
   switch (category) {
@@ -87,48 +87,74 @@ function getCategoryIcon(category: RoomCategory) {
     case 'science':
       return <FlaskConical className="w-3.5 h-3.5" />;
     case 'diplomacy':
+    case 'dominion':
       return <Crown className="w-3.5 h-3.5" />;
     case 'power':
       return <Zap className="w-3.5 h-3.5" />;
+    case 'lower':
+      return <Bug className="w-3.5 h-3.5" />;
+    case 'flora':
+      return <Flower2 className="w-3.5 h-3.5" />;
   }
 }
 
 function getRoomIcon(type: RoomType) {
   switch (type) {
     case 'hallway':
+    case 'ie_corridor':
       return <Layers className="w-4 h-4" />;
     case 'command':
+    case 'ie_throne_ops':
       return <Globe2 className="w-4 h-4" />;
     case 'quarters':
+    case 'ie_bunks':
+    case 'ie_penthouse':
       return <BedDouble className="w-4 h-4" />;
     case 'mess':
+    case 'ie_canteen':
+    case 'ie_banquet':
       return <Utensils className="w-4 h-4" />;
     case 'breakroom':
       return <Coffee className="w-4 h-4" />;
     case 'hydrofarm':
       return <Sprout className="w-4 h-4" />;
+    case 'ie_worm_nursery':
+      return <Bug className="w-4 h-4" />;
+    case 'ie_orchid_house':
+      return <Flower2 className="w-4 h-4" />;
     case 'utilities':
+    case 'ie_geothermal':
       return <Wrench className="w-4 h-4" />;
     case 'research':
+    case 'ie_armani_lab':
+    case 'ie_venom_foundry':
       return <FlaskConical className="w-4 h-4" />;
     case 'transit':
+    case 'ie_rail':
       return <TrainFront className="w-4 h-4" />;
     case 'power':
     case 'zeropoint':
       return <Zap className="w-4 h-4" />;
     case 'aether':
+    case 'ie_free_energy':
       return <Orbit className="w-4 h-4" />;
+    case 'ie_dark_energy':
+      return <Atom className="w-4 h-4" />;
+    case 'ie_chaos_reactor':
+      return <Flame className="w-4 h-4" />;
     case 'training':
       return <Crosshair className="w-4 h-4" />;
     case 'armory':
       return <ShieldCheck className="w-4 h-4" />;
     case 'memory':
+    case 'ie_neuro_salon':
       return <EyeOff className="w-4 h-4" />;
     case 'hangar':
       return <Plane className="w-4 h-4" />;
     case 'embassy':
       return <Building2 className="w-4 h-4" />;
     case 'reptilian':
+    case 'ie_high_conclave':
       return <Crown className="w-4 h-4" />;
     case 'vault':
       return <Sparkles className="w-4 h-4" />;
@@ -147,7 +173,7 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const simRef = useRef<GameSimulation | null>(null);
   const rendererRef = useRef<BaseRenderer | null>(null);
-  const camRef = useRef<CameraState>({ x: 180, y: -40, zoom: 0.92 });
+  const camRef = useRef<CameraState>({ x: 180, y: -40, zoom: 0.44 });
   const hoverRef = useRef<HoverCell | null>(null);
   const dragRef = useRef<{ active: boolean; startX: number; startY: number; camX: number; camY: number; moved: boolean }>({
     active: false,
@@ -167,6 +193,7 @@ export default function App() {
   const [muted, setMuted] = useState<boolean>(false);
   const [showRefModal, setShowRefModal] = useState<boolean>(false);
   const [showResetConfirm, setShowResetConfirm] = useState<boolean>(false);
+  const [manualDescentModalOpen, setManualDescentModalOpen] = useState<boolean>(false);
   const [layoutMode, setLayoutMode] = useState<'auto' | 'mobile' | 'desktop'>(() => {
     try {
       const saved = localStorage.getItem('deep_base_layout_mode');
@@ -219,6 +246,11 @@ export default function App() {
     isMobileUIRef.current = isMobileUI;
   }, [isMobileUI]);
 
+  useEffect(() => {
+    setOpenBuildCategory(snapshot.tier === 2 ? 'lower' : 'crew');
+    setActiveTool('select');
+  }, [snapshot.tier]);
+
   const toggleMobileMode = () => {
     const next = isMobileUI ? 'desktop' : 'mobile';
     setLayoutMode(next);
@@ -239,26 +271,41 @@ export default function App() {
     setTimeout(() => fitCamera(next === 'mobile'), 20);
   };
 
-  // Fit initial camera smoothly to center the starter base
+  const clampCamera = (cam: CameraState) => {
+    const tier = simRef.current?.tier ?? 1;
+    const { width, height } = getWorldDimensions(tier);
+    const maxW = width * cam.zoom;
+    const maxH = height * cam.zoom;
+    cam.x = Math.max(-maxW + 220, Math.min(window.innerWidth - 160, cam.x));
+    cam.y = Math.max(-maxH + 180, Math.min(280, cam.y));
+  };
+
   const fitCamera = (forceMobile?: boolean) => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const sim = simRef.current;
+    if (!canvas || !sim) return;
     const rect = canvas.getBoundingClientRect();
     const viewW = rect.width || window.innerWidth;
     const viewH = rect.height || window.innerHeight;
     const mobile = forceMobile ?? isMobileUIRef.current;
+    const { width } = getWorldDimensions(sim.tier);
     const sideOffset = mobile ? 24 : 280;
-    const targetZoom = Math.max(mobile ? 0.24 : 0.3, Math.min(0.56, (viewW - sideOffset) / (WORLD_WIDTH * 0.72)));
+    const targetZoom = Math.max(
+      sim.tier === 2 ? 0.16 : 0.24,
+      Math.min(0.54, (viewW - sideOffset) / (width * (sim.tier === 2 ? 0.68 : 0.72)))
+    );
     camRef.current = {
       zoom: targetZoom,
-      x: Math.round((viewW - WORLD_WIDTH * 0.56 * targetZoom) * 0.5 + (!mobile && paletteOpen ? 64 : 0)),
-      y: Math.round(viewH * (mobile ? 0.1 : 0.06) - (WORLD_SURFACE_Y - 140) * targetZoom),
+      x: Math.round((viewW - width * 0.52 * targetZoom) * 0.5 + (!mobile && paletteOpen ? 64 : 0)),
+      y: Math.round(viewH * (mobile ? 0.1 : 0.08) - (WORLD_SURFACE_Y - 140) * targetZoom),
     };
   };
 
   const focusFloor = (floor: number) => {
+    const sim = simRef.current!;
+    const cfg = sim.getLayoutConfig();
     const viewH = canvasRef.current?.clientHeight || window.innerHeight;
-    const targetY = WORLD_SURFACE_Y + floor * FLOOR_H + FLOOR_H * 0.5;
+    const targetY = WORLD_SURFACE_Y + floor * cfg.floorH + cfg.floorH * 0.5;
     camRef.current.y = Math.round(viewH * 0.5 - targetY * camRef.current.zoom);
     clampCamera(camRef.current);
   };
@@ -284,7 +331,6 @@ export default function App() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Main game loop (60fps canvas + 8Hz React HUD snapshot)
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -298,7 +344,6 @@ export default function App() {
       const renderer = rendererRef.current!;
       const canvas = canvasRef.current;
 
-      // Keep world gently animated behind the title screen, but NEVER spawn popup events until actively playing
       sim.tick(dt, phaseRef.current === 'PLAYING');
 
       if (canvas) {
@@ -322,8 +367,8 @@ export default function App() {
         const snap = sim.getSnapshot();
         setSnapshot(snap);
         if (snap.victoryShown && phaseRef.current === 'PLAYING' && sim.computeRating() >= 5) {
-          // Only pop victory modal once
-          if (!localStorage.getItem('deep_base_victory_acked')) {
+          const ackKey = `deep_base_victory_acked_t${sim.tier}`;
+          if (!localStorage.getItem(ackKey)) {
             setPhase('VICTORY');
           }
         }
@@ -336,7 +381,6 @@ export default function App() {
     return () => cancelAnimationFrame(rafId);
   }, []);
 
-  // Keyboard controls
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (phaseRef.current !== 'PLAYING') return;
@@ -349,8 +393,13 @@ export default function App() {
         setActiveTool('select');
         setShowRefModal(false);
         setShowResetConfirm(false);
+        setManualDescentModalOpen(false);
         setOpsOpen(false);
         setMoreMenuOpen(false);
+        if (sim.activeCollision) {
+          sim.dismissCollision();
+          setSnapshot(sim.getSnapshot());
+        }
         if (sim.activeEvent) {
           sim.dismissEvent();
           setSnapshot(sim.getSnapshot());
@@ -362,13 +411,13 @@ export default function App() {
       } else if (e.key === '3') {
         sim.speed = 4;
       } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
-        camRef.current.x += 55;
+        camRef.current.x += 65;
       } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
-        camRef.current.x -= 55;
+        camRef.current.x -= 65;
       } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
-        camRef.current.y += 55;
+        camRef.current.y += 65;
       } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
-        camRef.current.y -= 55;
+        camRef.current.y -= 65;
       } else if (e.key === '+' || e.key === '=') {
         adjustZoom(0.12);
       } else if (e.key === '-' || e.key === '_') {
@@ -379,17 +428,11 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const clampCamera = (cam: CameraState) => {
-    const maxW = WORLD_WIDTH * cam.zoom;
-    const maxH = WORLD_HEIGHT * cam.zoom;
-    cam.x = Math.max(-maxW + 220, Math.min(window.innerWidth - 160, cam.x));
-    cam.y = Math.max(-maxH + 180, Math.min(240, cam.y));
-  };
-
   const adjustZoom = (delta: number) => {
     const cam = camRef.current;
     const oldZoom = cam.zoom;
-    const newZoom = Math.max(0.22, Math.min(1.15, Number((oldZoom + delta * 0.6).toFixed(2))));
+    const minZoom = simRef.current?.tier === 2 ? 0.14 : 0.2;
+    const newZoom = Math.max(minZoom, Math.min(1.15, Number((oldZoom + delta * 0.6).toFixed(2))));
     const cx = window.innerWidth * 0.5;
     const cy = window.innerHeight * 0.5;
     cam.x = cx - ((cx - cam.x) / oldZoom) * newZoom;
@@ -400,7 +443,6 @@ export default function App() {
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (phase !== 'PLAYING') return;
-    // Middle or right mouse always pans; left mouse pans when using Select tool
     dragRef.current = {
       active: true,
       startX: e.clientX,
@@ -415,12 +457,13 @@ export default function App() {
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     const renderer = rendererRef.current!;
+    const sim = simRef.current!;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
     const { wx, wy } = renderer.screenToWorld(sx, sy, camRef.current);
-    hoverRef.current = renderer.worldToCell(wx, wy);
+    hoverRef.current = renderer.worldToCell(wx, wy, sim.tier);
 
     if (dragRef.current.active) {
       const dx = e.clientX - dragRef.current.startX;
@@ -428,7 +471,6 @@ export default function App() {
       if (Math.hypot(dx, dy) > 8) {
         dragRef.current.moved = true;
       }
-      // Allow smooth 1-finger drag panning regardless of selected tool (quick tap places/selects!)
       if (dragRef.current.moved) {
         camRef.current.x = dragRef.current.camX + dx;
         camRef.current.y = dragRef.current.camY + dy;
@@ -454,12 +496,12 @@ export default function App() {
 
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const sim = simRef.current!;
     const rect = canvas.getBoundingClientRect();
     const { wx, wy } = rendererRef.current!.screenToWorld(e.clientX - rect.left, e.clientY - rect.top, camRef.current);
-    const cell = rendererRef.current!.worldToCell(wx, wy);
+    const cell = rendererRef.current!.worldToCell(wx, wy, sim.tier);
     if (!cell) return;
 
-    const sim = simRef.current!;
     if (activeTool === 'select') {
       sim.selectAt(cell.floor, cell.col);
     } else if (activeTool === 'demolish') {
@@ -477,7 +519,8 @@ export default function App() {
     const delta = e.deltaY < 0 ? 0.06 : -0.06;
     const cam = camRef.current;
     const oldZoom = cam.zoom;
-    const newZoom = Math.max(0.22, Math.min(1.15, Number((oldZoom + delta).toFixed(2))));
+    const minZoom = simRef.current?.tier === 2 ? 0.14 : 0.2;
+    const newZoom = Math.max(minZoom, Math.min(1.15, Number((oldZoom + delta).toFixed(2))));
     const rect = e.currentTarget.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
@@ -516,7 +559,8 @@ export default function App() {
     const midX = (t0.clientX + t1.clientX) * 0.5;
     const midY = (t0.clientY + t1.clientY) * 0.5;
     const scale = dist / pinchRef.current.startDist;
-    const newZoom = Math.max(0.22, Math.min(1.25, pinchRef.current.startZoom * scale));
+    const minZoom = simRef.current?.tier === 2 ? 0.14 : 0.2;
+    const newZoom = Math.max(minZoom, Math.min(1.25, pinchRef.current.startZoom * scale));
     const cam = camRef.current;
     const worldMidX = (pinchRef.current.midX - pinchRef.current.camX) / pinchRef.current.startZoom;
     const worldMidY = (pinchRef.current.midY - pinchRef.current.camY) / pinchRef.current.startZoom;
@@ -533,6 +577,11 @@ export default function App() {
   };
 
   const sim = simRef.current!;
+  const cfg = getTierConfig(snapshot.tier);
+  const cur = snapshot.currencyLabel;
+  const activeCategories = snapshot.tier === 2 ? TIER2_CATEGORIES : TIER1_CATEGORIES;
+  const activeBuildableOrder = snapshot.tier === 2 ? TIER2_BUILDABLE_ORDER : TIER1_BUILDABLE_ORDER;
+
   const selectedRoom = snapshot.selectedRoomId ? sim.rooms.find((r) => r.id === snapshot.selectedRoomId) ?? null : null;
   const selectedShaft = snapshot.selectedShaftId ? sim.shafts.find((s) => s.id === snapshot.selectedShaftId) ?? null : null;
   const starInfo = STAR_THRESHOLDS.find((t) => t.star === snapshot.rating) ?? STAR_THRESHOLDS[0];
@@ -546,7 +595,8 @@ export default function App() {
     snapshot.needs.coverCap < snapshot.needs.coverNeed;
 
   const startNewBase = () => {
-    localStorage.removeItem('deep_base_victory_acked');
+    localStorage.removeItem('deep_base_victory_acked_t1');
+    localStorage.removeItem('deep_base_victory_acked_t2');
     sim.initStarterBase();
     fitCamera();
     setActiveTool('select');
@@ -555,6 +605,20 @@ export default function App() {
     setHasSave(true);
     setSnapshot(sim.getSnapshot());
     soundEngine.playBuild();
+  };
+
+  const resetCurrentTier = () => {
+    if (sim.tier === 2) {
+      localStorage.removeItem('deep_base_victory_acked_t2');
+      sim.initTier2Base(Math.max(100_000, Math.floor(snapshot.upperBaseCredits / TIER2_EXCHANGE_DIVISOR)));
+      fitCamera();
+      setActiveTool('select');
+      setShowResetConfirm(false);
+      setSnapshot(sim.getSnapshot());
+      soundEngine.playBuild();
+    } else {
+      startNewBase();
+    }
   };
 
   const continueSavedBase = () => {
@@ -578,6 +642,28 @@ export default function App() {
     }
   };
 
+  const handleSwitchTier = (targetTier: BaseTier) => {
+    if (sim.switchBaseTier(targetTier)) {
+      setActiveTool('select');
+      setMoreMenuOpen(false);
+      setSnapshot(sim.getSnapshot());
+      setTimeout(() => fitCamera(), 20);
+    }
+  };
+
+  const handleDescend = () => {
+    if (sim.descendToTier2()) {
+      setManualDescentModalOpen(false);
+      setActiveTool('select');
+      setSnapshot(sim.getSnapshot());
+      setTimeout(() => fitCamera(), 20);
+    }
+  };
+
+  const showDescentOffer =
+    manualDescentModalOpen ||
+    (snapshot.canDescendToTier2 && !snapshot.descendOfferDismissed && !snapshot.tier2Unlocked);
+
   const inspectedToolDef =
     hoveredTool && hoveredTool !== 'select' && hoveredTool !== 'demolish' && hoveredTool !== 'elevator'
       ? ROOM_CATALOG[hoveredTool]
@@ -585,9 +671,10 @@ export default function App() {
         ? ROOM_CATALOG[activeTool]
         : null;
 
+  const convertedCredits = Math.floor(snapshot.credits / TIER2_EXCHANGE_DIVISOR);
+
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#0B0D11] text-[#EFE7D5]">
-      {/* Live Full-Viewport Cross-Section Canvas */}
       <canvas
         ref={canvasRef}
         onPointerDown={handlePointerDown}
@@ -601,13 +688,11 @@ export default function App() {
         className={`w-full h-full block touch-none ${activeTool === 'select' ? 'cursor-grab active:cursor-grabbing' : activeTool === 'demolish' ? 'cursor-crosshair' : 'cursor-pointer'}`}
       />
 
-      {/* Active Play HUD */}
       {phase === 'PLAYING' && (
         <>
           {/* Compact Top HUD Bar */}
           <header className="fixed top-0 left-0 right-0 z-20 min-h-13 safe-pt px-2.5 sm:px-4 bg-[#101216]/95 backdrop-blur-sm border-b border-[#D4A24E]/28 flex items-center justify-between gap-2 sm:gap-4">
-            {/* Left: Build Toggle / Brand Wordmark */}
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => {
                   setPaletteOpen((p) => !p);
@@ -624,9 +709,47 @@ export default function App() {
                     <span>Build</span>
                   </>
                 ) : (
-                  'Deep Base'
+                  <span>{snapshot.tier === 2 ? 'Inner Earth' : 'Deep Base'}</span>
                 )}
               </button>
+
+              {snapshot.tier2Unlocked && (
+                <div className="flex items-center bg-[#191C22] border border-[#D4A24E]/25 rounded p-0.5 text-[10px] font-mono">
+                  <button
+                    onClick={() => handleSwitchTier(1)}
+                    className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                      snapshot.tier === 1 ? 'bg-[#D4A24E] text-[#111317] font-bold' : 'text-[#9C9486] hover:text-white'
+                    }`}
+                    title="Base 1: Surface Sector"
+                  >
+                    B1
+                  </button>
+                  <button
+                    onClick={() => handleSwitchTier(2)}
+                    className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                      snapshot.tier === 2 ? 'bg-[#2DD4BF] text-[#042F2E] font-bold' : 'text-[#9C9486] hover:text-white'
+                    }`}
+                    title="Base 2: Inner Earth Reptilian Dominion"
+                  >
+                    B2
+                  </button>
+                </div>
+              )}
+
+              {!snapshot.tier2Unlocked && snapshot.canDescendToTier2 && (
+                <button
+                  onClick={() => {
+                    sim.descendOfferDismissed = false;
+                    setManualDescentModalOpen(true);
+                    soundEngine.playClick();
+                  }}
+                  className="px-2 py-1 rounded bg-[#2DD4BF]/20 border border-[#2DD4BF] text-[11px] font-semibold text-[#5EEAD4] hover:bg-[#2DD4BF]/30 flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                >
+                  <ArrowDownCircle className="w-3.5 h-3.5" />
+                  <span>Descend (1:10)</span>
+                </button>
+              )}
+
               {!isMobileUI && (
                 <span className="hidden lg:inline text-xs text-[#9C9486] whitespace-nowrap shrink-0">
                   Day {snapshot.day} · <span className="font-mono tabular-nums text-[#E5DAC5]">{formatHour(snapshot.hour)}</span>
@@ -634,10 +757,9 @@ export default function App() {
               )}
             </div>
 
-            {/* Center: Core Simulation Metrics (unboxed, tabular numerals) */}
             <div className={`flex items-center ${isMobileUI ? 'gap-2.5 text-[11px]' : 'gap-4 sm:gap-5 text-xs'} overflow-x-auto no-scrollbar`}>
-              <div className="flex items-center gap-1 whitespace-nowrap shrink-0" title="Credits">
-                <span className="text-[#9C9486]">CR</span>
+              <div className="flex items-center gap-1 whitespace-nowrap shrink-0" title="Treasury">
+                <span className="text-[#9C9486]">{cur}</span>
                 <span className="font-mono font-semibold tabular-nums text-[#EAB656]">
                   {snapshot.credits.toLocaleString()}
                 </span>
@@ -665,7 +787,7 @@ export default function App() {
                 <>
                   <span className="hidden sm:inline text-[#D4A24E]/25" aria-hidden="true">|</span>
 
-                  <div className="hidden sm:flex items-center gap-1.5 whitespace-nowrap shrink-0" title="Active personnel and alien visitors">
+                  <div className="hidden sm:flex items-center gap-1.5 whitespace-nowrap shrink-0" title="Active personnel">
                     <span className="text-[#9C9486]">Pop</span>
                     <span className="font-mono font-semibold tabular-nums text-[#EFE7D5]">
                       {snapshot.population}
@@ -677,12 +799,11 @@ export default function App() {
                   <div className="hidden md:flex items-center gap-1 whitespace-nowrap shrink-0" title={starInfo.label}>
                     <Star className="w-3.5 h-3.5 text-[#EAB656] fill-[#EAB656]" />
                     <span className="font-mono font-semibold tabular-nums text-[#EFE7D5]">{snapshot.rating}</span>
-                    <span className="text-[#9C9486] hidden xl:inline">· {starInfo.label}</span>
                   </div>
 
                   <span className="hidden lg:inline text-[#D4A24E]/25" aria-hidden="true">|</span>
 
-                  <div className="hidden lg:flex items-center gap-1 whitespace-nowrap shrink-0" title="Alien & crew satisfaction">
+                  <div className="hidden lg:flex items-center gap-1 whitespace-nowrap shrink-0" title="Satisfaction">
                     <span className="text-[#9C9486]">Sat</span>
                     <span className={`font-mono font-semibold tabular-nums ${snapshot.satisfaction < 65 ? 'text-[#F87171]' : 'text-[#2DD4BF]'}`}>
                       {snapshot.satisfaction}%
@@ -692,7 +813,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Right: Manage, Speed, Mobile Toggle & Utility Controls */}
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 onClick={() => {
@@ -890,17 +1010,16 @@ export default function App() {
             </>
           )}
 
-          {/* Left Build Palette Rail (slide-over with close button on mobile) */}
+          {/* Left Build Palette Rail */}
           {paletteOpen && (
             <aside
               className={`fixed top-13 bottom-0 left-0 z-20 ${
                 isMobileUI ? 'w-[82vw] max-w-[290px] shadow-2xl' : 'w-60'
               } bg-[#101216]/96 backdrop-blur-md border-r border-[#D4A24E]/28 flex flex-col safe-pb safe-pl`}
             >
-              {/* Drawer header with explicit Close button */}
               <div className="px-3 py-2 border-b border-[#D4A24E]/18 flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-[#EAB656] uppercase tracking-wider">
-                  Build & Excavate
+                  {snapshot.tier === 2 ? 'Inner Earth · 2X Scale' : 'Build & Excavate'}
                 </span>
                 <button
                   onClick={() => {
@@ -913,7 +1032,7 @@ export default function App() {
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              {/* Primary Tools */}
+
               <div className="p-2.5 border-b border-[#D4A24E]/18 grid grid-cols-3 gap-1.5">
                 <button
                   onClick={() => {
@@ -940,7 +1059,7 @@ export default function App() {
                       ? 'bg-[#D4A24E]/20 border-[#D4A24E] text-[#F5CC70]'
                       : 'bg-[#171A20] border-transparent text-[#C7BFAE] hover:border-[#D4A24E]/35'
                   }`}
-                  title={`Build or extend brass shaft (${ELEVATOR_COST_PER_FLOOR} CR/floor)`}
+                  title={`Build or extend shaft (${cfg.elevatorCostPerFloor} ${cur}/floor)`}
                 >
                   <ArrowUpDown className="w-4 h-4" />
                   <span>Elevator</span>
@@ -965,10 +1084,11 @@ export default function App() {
               {/* Scrollable Accordion Room Catalog */}
               <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
                 <div className="px-2 pt-1 pb-1 text-[11px] font-medium text-[#9C9486]">
-                  Excavate & Build
+                  {snapshot.tier === 2 ? 'Inner Earth Chambers' : 'Excavate & Build'}
                 </div>
-                {BUILD_CATEGORIES.map((cat) => {
-                  const items = BUILDABLE_ORDER.filter((type) => ROOM_CATALOG[type].category === cat.id);
+                {activeCategories.map((cat) => {
+                  const items = activeBuildableOrder.filter((type) => ROOM_CATALOG[type].category === cat.id);
+                  if (items.length === 0) return null;
                   const isOpen = openBuildCategory === cat.id;
                   const containsActive = items.includes(activeTool as RoomType);
                   return (
@@ -1089,12 +1209,12 @@ export default function App() {
                 })}
               </div>
 
-              {/* Compact Tooltip Description & Art Preview at bottom of palette */}
-              <div className="p-3 border-t border-[#D4A24E]/18 bg-[#0C0E12] min-h-[96px]">
+              {/* Static Placement Art Preview & Description */}
+              <div className="p-3 border-t border-[#D4A24E]/18 bg-[#0C0E12] min-h-[104px]">
                 {inspectedToolDef ? (
                   <div className="space-y-1.5">
                     {inspectedToolDef.imagePath && (
-                      <div className="w-full h-14 rounded overflow-hidden border border-[#D4A24E]/28 bg-[#080A0D]">
+                      <div className="w-full h-16 rounded overflow-hidden border border-[#D4A24E]/28 bg-[#080A0D]">
                         <img
                           src={inspectedToolDef.imagePath}
                           alt={inspectedToolDef.name}
@@ -1114,9 +1234,9 @@ export default function App() {
                   </div>
                 ) : activeTool === 'elevator' ? (
                   <>
-                    <div className="text-xs font-semibold text-[#EFE7D5]">Brass Elevator Shaft</div>
+                    <div className="text-xs font-semibold text-[#EFE7D5]">Vertical Lift Shaft</div>
                     <p className="text-[11px] text-[#9E9687] leading-snug mt-1">
-                      Click any empty column to build or extend a vertical lift ({ELEVATOR_COST_PER_FLOOR} CR/level).
+                      Click any column to build or extend a vertical lift ({cfg.elevatorCostPerFloor.toLocaleString()} {cur}/level).
                     </p>
                   </>
                 ) : activeTool === 'demolish' ? (
@@ -1128,14 +1248,14 @@ export default function App() {
                   </>
                 ) : (
                   <p className="text-[11px] text-[#8C8476] leading-snug">
-                    Drag to pan · Scroll to zoom · Click any chamber to inspect or upgrade.
+                    Drag to pan · Scroll to zoom · Placed rooms animate live with empty interiors and actors inside.
                   </p>
                 )}
               </div>
             </aside>
           )}
 
-          {/* Compact Next-Goal & Quick Action Strip (dismissible with X!) */}
+          {/* Compact Next-Goal & Quick Action Strip */}
           {!opsOpen && !selectedRoom && !selectedShaft && nextGoal && directiveOpen && (
             <aside className="fixed top-16 right-3 sm:right-4 z-10 w-60 sm:w-64 bg-[#101216]/94 backdrop-blur-sm border border-[#D4A24E]/35 rounded-md p-3 shadow-xl space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -1171,6 +1291,12 @@ export default function App() {
                   />
                 </div>
               </div>
+              {snapshot.tier === 2 && snapshot.upperBaseRemittancePerDay > 0 && (
+                <div className="text-[10px] font-mono tabular-nums text-[#5EEAD4] flex items-center justify-between pt-1 border-t border-[#D4A24E]/15">
+                  <span>Base 1 Income (1:10)</span>
+                  <span>+{snapshot.upperBaseRemittancePerDay.toLocaleString()} IE/d</span>
+                </div>
+              )}
               {hasShortage && (
                 <button
                   onClick={() => openOps('goals')}
@@ -1213,20 +1339,24 @@ export default function App() {
             </aside>
           )}
 
-          {/* Contextual Room / Elevator Inspector (Top-Right Floating Panel) */}
+          {/* Contextual Room / Elevator Inspector */}
           {!opsOpen && (selectedRoom || selectedShaft) && (
             <aside className="fixed top-16 right-4 z-20 w-64 bg-[#101216]/95 backdrop-blur-sm border border-[#D4A24E]/35 rounded-md p-3.5 shadow-xl">
               {selectedRoom && (() => {
                 const def = ROOM_CATALOG[selectedRoom.type];
                 const upgradeCost = Math.round(def.cost * (selectedRoom.level === 1 ? 0.65 : 1.1));
                 const cap = def.capacity + (selectedRoom.level - 1) * 2;
+                const isLobby = selectedRoom.type === 'lobby' || selectedRoom.type === 'ie_lobby';
+                const isHall = selectedRoom.type === 'hallway' || selectedRoom.type === 'ie_corridor';
+                const printSpecies = snapshot.tier === 2 ? 'noble' : 'grey';
+                const printCost = snapshot.tier === 2 ? 2400 : 680;
                 return (
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="text-sm font-semibold text-[#EFE7D5]">{def.name}</div>
                         <div className="text-[11px] text-[#9C9486]">
-                          Level {FLOOR_LABELS[selectedRoom.floor]} · Tier {selectedRoom.level}
+                          Level {cfg.floorLabels[selectedRoom.floor] ?? selectedRoom.floor} · Tier {selectedRoom.level}
                         </div>
                       </div>
                       <button
@@ -1256,12 +1386,11 @@ export default function App() {
                         {def.powerDraw < 0 ? `+${-def.powerDraw} MW` : `-${Math.round(def.powerDraw * (1 + (selectedRoom.level - 1) * 0.18))} MW`}
                       </span>
                       <span className="text-[#9C9486] font-sans">Revenue</span>
-                      <span className="text-right text-[#EAB656]">{selectedRoom.totalRevenue.toLocaleString()} CR</span>
+                      <span className="text-right text-[#EAB656]">{selectedRoom.totalRevenue.toLocaleString()} {cur}</span>
                       <span className="text-[#9C9486] font-sans">Visits</span>
                       <span className="text-right text-[#EFE7D5]">{selectedRoom.totalVisits}</span>
                     </div>
 
-                    {/* Interactive Inventory Action + Step-by-Step Automation */}
                     {selectedRoom.inventory && (
                       <div className="p-2.5 rounded bg-[#161920] border border-[#D4A24E]/20 space-y-2">
                         <div className="flex items-center justify-between text-[11px]">
@@ -1306,7 +1435,6 @@ export default function App() {
                       </div>
                     )}
 
-                    {/* Interactive Animated Bio-Printer Control */}
                     {selectedRoom.bioPrinter && (
                       <div className="p-2.5 rounded bg-[#0F1E22] border border-[#2DD4BF]/30 space-y-2">
                         <div className="flex items-center justify-between text-[11px]">
@@ -1344,7 +1472,7 @@ export default function App() {
                         <button
                           disabled={selectedRoom.bioPrinter.phase !== 'idle' || !selectedRoom.powered}
                           onClick={() => {
-                            sim.startBioPrint(selectedRoom.id, 'grey', printVariant);
+                            sim.startBioPrint(selectedRoom.id, printSpecies, printVariant);
                             setSnapshot(sim.getSnapshot());
                           }}
                           className={`w-full py-1.5 px-2 rounded text-[11px] font-semibold transition-colors ${
@@ -1353,14 +1481,16 @@ export default function App() {
                               : 'bg-[#14B8A6] text-[#042F2E] hover:bg-[#2DD4BF] cursor-pointer'
                           }`}
                         >
-                          {selectedRoom.bioPrinter.phase === 'idle' ? 'Print Alien (680 CR)' : 'Tank Cycling...'}
+                          {selectedRoom.bioPrinter.phase === 'idle'
+                            ? `Print Resident (${printCost.toLocaleString()} ${cur})`
+                            : 'Tank Cycling...'}
                         </button>
                         <label className="flex items-start gap-2 text-[10px] text-[#CCFBF1]/80 cursor-pointer leading-snug">
                           <input
                             type="checkbox"
                             checked={selectedRoom.bioPrinter.autoPrint}
                             onChange={() => {
-                              sim.toggleBioPrinterAuto(selectedRoom.id);
+                              sim.toggleBioPrinterAuto(selectedRoom.id, printSpecies, printVariant);
                               setSnapshot(sim.getSnapshot());
                             }}
                             className="mt-0.5 accent-[#2DD4BF] cursor-pointer"
@@ -1370,9 +1500,9 @@ export default function App() {
                       </div>
                     )}
 
-                    {selectedRoom.type !== 'lobby' && (
+                    {!isLobby && (
                       <div className="flex items-center gap-2">
-                        {selectedRoom.type !== 'hallway' && selectedRoom.level < 3 && (
+                        {!isHall && selectedRoom.level < 3 && (
                           <button
                             onClick={() => {
                               sim.upgradeRoom(selectedRoom.id);
@@ -1403,9 +1533,9 @@ export default function App() {
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-sm font-semibold text-[#EFE7D5]">Brass Elevator Shaft</div>
+                      <div className="text-sm font-semibold text-[#EFE7D5]">Vertical Elevator Shaft</div>
                       <div className="text-[11px] text-[#9C9486]">
-                        {FLOOR_LABELS[selectedShaft.topFloor]} to {FLOOR_LABELS[selectedShaft.bottomFloor]}
+                        {cfg.floorLabels[selectedShaft.topFloor] ?? selectedShaft.topFloor} to {cfg.floorLabels[selectedShaft.bottomFloor] ?? selectedShaft.bottomFloor}
                       </div>
                     </div>
                     <button
@@ -1436,7 +1566,7 @@ export default function App() {
                       }}
                       className="w-full py-1.5 px-3 rounded text-xs font-medium bg-[#D4A24E] text-[#111317] hover:bg-[#EAB656] transition-colors cursor-pointer"
                     >
-                      Add Car ({ELEVATOR_CAR_COST.toLocaleString()} CR)
+                      Add Car ({cfg.elevatorCarCost.toLocaleString()} {cur})
                     </button>
                   )}
                 </div>
@@ -1444,7 +1574,6 @@ export default function App() {
             </aside>
           )}
 
-          {/* Active Placement Banner when building on mobile */}
           {activeTool !== 'select' && (
             <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-3.5 py-2 rounded-md bg-[#111419]/96 border border-[#EAB656]/55 shadow-xl text-xs whitespace-nowrap">
               <span className="text-[#EAB656] font-medium">
@@ -1466,7 +1595,6 @@ export default function App() {
             </div>
           )}
 
-          {/* Mobile / Collapsed Build Drawer Toggle */}
           {!paletteOpen && (
             <button
               onClick={() => {
@@ -1480,7 +1608,6 @@ export default function App() {
             </button>
           )}
 
-          {/* Zoom Controls (Bottom-Right Corner) */}
           <div className="fixed bottom-4 right-3 sm:right-4 z-10 flex items-center gap-1 bg-[#101216]/92 border border-[#D4A24E]/28 rounded-md p-1 safe-pb">
             <button
               onClick={() => adjustZoom(-0.12)}
@@ -1507,7 +1634,6 @@ export default function App() {
             </button>
           </div>
 
-          {/* Quiet Inline Event Notifications (tap to dismiss) */}
           {snapshot.notifications.length > 0 && (
             <div className={`fixed ${isMobileUI ? 'top-16' : 'bottom-4'} left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1.5 max-w-[90vw]`}>
               {snapshot.notifications.slice(0, 2).map((n) => (
@@ -1532,7 +1658,6 @@ export default function App() {
             </div>
           )}
 
-          {/* Facility Management Slide-Over Console */}
           <OpsConsole
             open={opsOpen}
             tab={opsTab}
@@ -1547,7 +1672,210 @@ export default function App() {
             }}
           />
 
-          {/* Random Event Dispatch Modal (dismissible via X, backdrop tap, or Handle Later) */}
+          {/* Booking Collision Popup Modal (with Automatically pick the highest bidder checkbox!) */}
+          {snapshot.activeCollision && (() => {
+            const col = snapshot.activeCollision;
+            const sorted = [...col.candidates].sort((a, b) => b.payoutCredits - a.payoutCredits);
+            const highestId = sorted[0]?.id;
+            const roomDef = ROOM_CATALOG[col.roomType];
+            return (
+              <div
+                className="fixed inset-0 z-40 bg-[#07090D]/72 backdrop-blur-[2px] flex items-center justify-center p-4"
+                onClick={() => {
+                  sim.dismissCollision();
+                  setSnapshot(sim.getSnapshot());
+                }}
+              >
+                <div
+                  className="max-w-md w-full bg-[#111419] border border-[#EAB656]/60 rounded-lg p-5 shadow-2xl space-y-4"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="text-[11px] uppercase tracking-wider text-[#F59E0B] font-semibold">
+                        Booking Collision · {roomDef.shortName}
+                      </div>
+                      <h2
+                        className="text-lg font-bold text-[#EFE7D5]"
+                        style={{ fontFamily: 'var(--font-display)' }}
+                      >
+                        Competing Reservations
+                      </h2>
+                    </div>
+                    <button
+                      onClick={() => {
+                        sim.dismissCollision();
+                        setSnapshot(sim.getSnapshot());
+                      }}
+                      className="p-1.5 -mr-1.5 -mt-1 rounded text-[#9C9486] hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+                      aria-label="Close collision popup"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <p className="text-xs text-[#CFC4B0] leading-relaxed">
+                    Multiple groups are bidding for <span className="text-[#EAB656] font-medium">{roomDef.name}</span>. Choose which delegation gets the chamber:
+                  </p>
+
+                  <div className="space-y-2">
+                    {sorted.map((bid) => {
+                      const isBest = bid.id === highestId;
+                      return (
+                        <div
+                          key={bid.id}
+                          className={`p-3 rounded border flex items-center justify-between gap-3 ${
+                            isBest ? 'bg-[#191D26] border-[#EAB656]/60' : 'bg-[#14171D] border-[#D4A24E]/22'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 text-xs font-semibold text-[#EFE7D5]">
+                              <span className="truncate">{bid.guestName}</span>
+                              {isBest && (
+                                <span className="text-[10px] font-mono text-[#EAB656] shrink-0">TOP BID</span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-[#9C9486] mt-0.5">
+                              {bid.guestsCount} guests · {bid.stayLabel}
+                            </div>
+                            <div className="text-[11px] font-mono tabular-nums text-[#2DD4BF] mt-0.5">
+                              +{bid.payoutCredits.toLocaleString()} {cur} · +{bid.payoutRp} RP
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => {
+                              sim.resolveCollision(bid.id);
+                              setSnapshot(sim.getSnapshot());
+                            }}
+                            className={`px-3 py-1.5 rounded text-xs font-semibold cursor-pointer shrink-0 ${
+                              isBest
+                                ? 'bg-[#D4A24E] text-[#111317] hover:bg-[#EAB656]'
+                                : 'bg-[#1F242E] border border-[#D4A24E]/35 text-[#EFE7D5] hover:border-[#EAB656]'
+                            }`}
+                          >
+                            Accept
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Direct Auto-Pick Highest Bidder Checkbox requested by user */}
+                  <label className="flex items-center gap-2.5 p-2.5 rounded bg-[#161A22] border border-[#D4A24E]/28 cursor-pointer text-xs text-[#E5DAC5]">
+                    <input
+                      type="checkbox"
+                      checked={snapshot.policies.autoPickHighestBidder}
+                      onChange={(e) => {
+                        sim.setPolicy('autoPickHighestBidder', e.target.checked);
+                        setSnapshot(sim.getSnapshot());
+                      }}
+                      className="accent-[#EAB656] cursor-pointer"
+                    />
+                    <span>Automatically pick the highest bidder</span>
+                  </label>
+
+                  {highestId && (
+                    <button
+                      onClick={() => {
+                        sim.resolveCollision(highestId);
+                        setSnapshot(sim.getSnapshot());
+                      }}
+                      className="w-full py-2 rounded text-xs font-semibold bg-[#2DD4BF] text-[#042F2E] hover:bg-[#5EEAD4] cursor-pointer"
+                    >
+                      Pick Highest Bidder Now
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* $1,000,000 CR Descent to Inner Earth Offer Modal */}
+          {showDescentOffer && (
+            <div
+              className="fixed inset-0 z-40 bg-[#07090D]/76 backdrop-blur-sm flex items-center justify-center p-4"
+              onClick={() => {
+                sim.descendOfferDismissed = true;
+                setManualDescentModalOpen(false);
+                setSnapshot(sim.getSnapshot());
+              }}
+            >
+              <div
+                className="max-w-lg w-full bg-[#111419] border border-[#2DD4BF]/60 rounded-lg p-6 shadow-2xl space-y-4"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wider text-[#2DD4BF] font-semibold">
+                      1,000,000 {cur} Milestone Reached
+                    </div>
+                    <h2
+                      className="text-xl sm:text-2xl font-bold text-[#EAB656] mt-0.5"
+                      style={{ fontFamily: 'var(--font-display)' }}
+                    >
+                      Descend to Inner Earth (Tier 2)
+                    </h2>
+                  </div>
+                  <button
+                    onClick={() => {
+                      sim.descendOfferDismissed = true;
+                      setManualDescentModalOpen(false);
+                      setSnapshot(sim.getSnapshot());
+                    }}
+                    className="p-1.5 -mr-1.5 -mt-1 rounded text-[#9C9486] hover:text-white hover:bg-white/10 cursor-pointer"
+                    aria-label="Close descent offer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <p className="text-xs text-[#CFC4B0] leading-relaxed">
+                  You have surpassed {TIER1_DESCENT_GOAL_CR.toLocaleString()} CR in Base 1. Launch the deeper Reptilian Inner Earth Metropolis—a wider 44×16 grid with 2X larger chambers, Snowpiercer lower castes, Armani-sleek labs, poison orchids, worm nurseries, and Dark & Paradox Rift reactors.
+                </p>
+
+                <div className="p-3.5 rounded bg-[#0C0F14] border border-[#D4A24E]/28 space-y-1.5 text-xs font-mono tabular-nums">
+                  <div className="flex items-center justify-between">
+                    <span className="font-sans text-[#9C9486]">1:10 Treasury Exchange</span>
+                    <span className="text-[#2DD4BF] font-semibold">
+                      {snapshot.credits.toLocaleString()} CR → {convertedCredits.toLocaleString()} IE
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-sans text-[#9C9486]">Simulated Base 1 Passive Income</span>
+                    <span className="text-[#EAB656]">
+                      +{Math.round(snapshot.upperBaseSimulatedDailyNet / TIER2_EXCHANGE_DIVISOR).toLocaleString()} IE/day
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-sans text-[#9C9486]">Save Files</span>
+                    <span className="text-[#EFE7D5]">Base 1 & Base 2 Saved Separately</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
+                  <button
+                    onClick={handleDescend}
+                    className="w-full sm:flex-1 py-2.5 px-4 rounded text-xs font-semibold bg-[#2DD4BF] text-[#042F2E] hover:bg-[#5EEAD4] cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <ArrowDownCircle className="w-4 h-4" />
+                    <span>Descend to Inner Earth ({convertedCredits.toLocaleString()} IE)</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      sim.descendOfferDismissed = true;
+                      setManualDescentModalOpen(false);
+                      setSnapshot(sim.getSnapshot());
+                    }}
+                    className="w-full sm:w-auto py-2.5 px-4 rounded text-xs border border-[#D4A24E]/35 text-[#CFC4B0] hover:text-white cursor-pointer"
+                  >
+                    Stay in Base 1
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Random Event Dispatch Modal */}
           {snapshot.activeEvent && (
             <div
               className="fixed inset-0 z-40 bg-[#07090D]/68 backdrop-blur-[2px] flex items-center justify-center p-4"
@@ -1614,6 +1942,19 @@ export default function App() {
                     );
                   })}
                 </div>
+                <label className="flex items-center gap-2 p-2.5 rounded bg-[#0C0F14] border border-[#EAB656]/28 cursor-pointer text-[11px] text-[#D8CEBC]">
+                  <input
+                    type="checkbox"
+                    checked={snapshot.policies.autoResolveDispatches}
+                    onChange={(e) => {
+                      sim.setPolicy('autoResolveDispatches', e.target.checked);
+                      setSnapshot(sim.getSnapshot());
+                    }}
+                    className="accent-[#EAB656] cursor-pointer"
+                  />
+                  <span>Automatically select best response for incoming dispatches</span>
+                </label>
+
                 <button
                   onClick={() => {
                     sim.dismissEvent();
@@ -1629,7 +1970,7 @@ export default function App() {
         </>
       )}
 
-      {/* Title Menu Overlay (live subterranean base plays behind!) */}
+      {/* Title Menu Overlay */}
       {phase === 'TITLE_MENU' && (
         <div className="fixed inset-0 z-30 bg-[#07090D]/55 backdrop-blur-[2px] flex items-center justify-center p-6">
           <div className="max-w-lg w-full bg-[#111318]/94 border border-[#D4A24E]/45 rounded-lg p-8 text-center shadow-2xl">
@@ -1640,7 +1981,7 @@ export default function App() {
               Deep Base
             </h1>
             <p className="mt-3 text-sm text-[#CFC4B0] leading-relaxed max-w-md mx-auto">
-              Construct a subterranean cross-section facility from the mountain radar outpost down to the gilded Reptilian Chambers. Manage brass elevators, maglev transit, research tanks, and fusion cores.
+              Construct a subterranean cross-section base from the mountain radar outpost down to the Reptilian Inner Earth Metropolis. Manage live animated chambers, booking bids, bio-printers, and exotic reactors.
             </p>
 
             <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -1697,15 +2038,15 @@ export default function App() {
               className="text-2xl font-bold text-[#EAB656]"
               style={{ fontFamily: 'var(--font-display)' }}
             >
-              Subterranean Citadel Achieved
+              {snapshot.tier === 2 ? 'Inner Earth Sovereign' : 'Subterranean Citadel Achieved'}
             </h2>
             <p className="mt-2 text-sm text-[#CFC4B0]">
-              Your deep underground base has reached 5-Star status with {snapshot.research.toFixed(0)} RP and {snapshot.totalVisits} completed visits.
+              Your base reached 5-Star status with {snapshot.research.toFixed(0)} RP and {snapshot.totalVisits} completed visits.
             </p>
             <div className="mt-6 flex items-center justify-center gap-3">
               <button
                 onClick={() => {
-                  localStorage.setItem('deep_base_victory_acked', '1');
+                  localStorage.setItem(`deep_base_victory_acked_t${snapshot.tier}`, '1');
                   setPhase('PLAYING');
                 }}
                 className="px-5 py-2 rounded text-sm font-semibold bg-[#D4A24E] text-[#111317] hover:bg-[#EAB656] cursor-pointer"
@@ -1713,10 +2054,10 @@ export default function App() {
                 Keep Building
               </button>
               <button
-                onClick={startNewBase}
+                onClick={resetCurrentTier}
                 className="px-5 py-2 rounded text-sm font-medium border border-[#D4A24E]/40 text-[#EFE7D5] hover:bg-[#D4A24E]/10 cursor-pointer"
               >
-                Play Again
+                Reset Sector
               </button>
             </div>
           </div>
@@ -1727,9 +2068,13 @@ export default function App() {
       {showResetConfirm && (
         <div className="fixed inset-0 z-40 bg-[#07090D]/70 backdrop-blur-sm flex items-center justify-center p-6">
           <div className="max-w-sm w-full bg-[#111318] border border-[#D4A24E]/35 rounded-lg p-6 text-center shadow-2xl">
-            <h3 className="text-base font-semibold text-[#EFE7D5]">Reset Base?</h3>
+            <h3 className="text-base font-semibold text-[#EFE7D5]">
+              {snapshot.tier === 2 ? 'Reset Inner Earth Sector?' : 'Reset Base 1?'}
+            </h3>
             <p className="mt-2 text-xs text-[#A8A092]">
-              This will replace your current subterranean facility with a fresh starter base.
+              {snapshot.tier === 2
+                ? 'This will reset your Inner Earth Base 2 layout while keeping your Base 1 save intact.'
+                : 'This will replace Base 1 with a fresh starter outpost.'}
             </p>
             <div className="mt-5 flex items-center justify-center gap-3">
               <button
@@ -1739,7 +2084,7 @@ export default function App() {
                 Cancel
               </button>
               <button
-                onClick={startNewBase}
+                onClick={resetCurrentTier}
                 className="px-4 py-1.5 rounded text-xs font-semibold bg-[#B91C1C] text-white hover:bg-[#DC2626] cursor-pointer"
               >
                 Reset
@@ -1749,7 +2094,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Original Blueprint Reference Modal (embeds attached image cleanly) */}
+      {/* Original Blueprint Reference Modal */}
       {showRefModal && (
         <div
           className="fixed inset-0 z-50 bg-[#07090D]/82 backdrop-blur-sm flex items-center justify-center p-4"

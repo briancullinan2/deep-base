@@ -6,33 +6,39 @@ import {
   BaseNeeds,
   BasePolicies,
   BaseSupplies,
+  BaseTier,
   BioPrinterState,
+  BookingCollision,
   BookingRequest,
   ELEVATOR_CAR_COST,
-  ELEVATOR_COST_PER_FLOOR,
   ElevatorCar,
   ElevatorShaft,
   EventChoice,
-  FLOOR_LABELS,
   FloatingText,
-  GRID_COLS,
   GameSnapshot,
   GoalItem,
   MAX_CARS_PER_SHAFT,
-  MAX_FLOOR,
+  MetaSaveState,
   NotificationItem,
   PlacedRoom,
   ROOM_CATALOG,
   RoomInventory,
   RoomType,
   SaveData,
-  STAR_THRESHOLDS,
+  SceneryActor,
   SpeciesType,
+  STAR_THRESHOLDS,
+  TIER_CONFIGS,
+  TIER1_DESCENT_GOAL_CR,
+  TIER2_EXCHANGE_DIVISOR,
+  TierLayoutConfig,
   TrainState,
 } from './types';
 import { soundEngine } from './audio';
 
-const SAVE_KEY = 'deep_base_save_v3';
+const SAVE_KEY_TIER1 = 'deep_base_save_tier1_v1';
+const SAVE_KEY_TIER2 = 'deep_base_save_tier2_v1';
+const META_KEY = 'deep_base_meta_v1';
 
 const BIO_VARIANTS: AlienVariant[] = ['jelly', 'serpent', 'starburst', 'embryo', 'insectoid'];
 
@@ -52,13 +58,17 @@ const FIRST_NAMES: Record<SpeciesType, string[]> = {
   scientist: ['Dr. Chen', 'Dr. Aris', 'Dr. Patel', 'Dr. Lind', 'Dr. Novak', 'Dr. Okafor', 'Dr. Klein', 'Dr. Cho'],
   grey: ['Zet-4', 'Oris', 'Kael-9', 'Vex', 'Lumis', 'Taren', 'Solin', 'Nyx-2'],
   reptilian: ['Lord Vrak', 'Consul Ssar', 'Magister Keth', 'Archon Drak', 'Envoy Thul', 'Dignitary Zar'],
+  worker: ['Castesman Kor', 'Stoker Vash', 'Grub-Keeper Tulk', 'Rivet Draxx', 'Furnace Olek', 'Pipe-Hand Brek'],
+  noble: ['Sovereign Kaelith', 'Lady Ssarah', 'Duke Vaelor', 'Matriarch Zora', 'Marquis Threx', 'Arch-Viceroy Nal'],
 };
 
 const ROLE_TITLES: Record<SpeciesType, string[]> = {
   operative: ['Field Handler', 'Tactical Trainer', 'Neuralyzer Tech', 'Armory Officer', 'Cover Archivist'],
-  scientist: ['Xenobiologist', 'Bio-Printer Lead', 'Saucer Engineer', 'Cryo Specialist'],
+  scientist: ['Xenobiologist', 'Bio-Printer Lead', 'Saucer Engineer', 'Atelier Director'],
   grey: ['Signal Envoy', 'Tech Auditor', 'Star Diplomat', 'Stasis Observer'],
   reptilian: ['Council Delegate', 'High Archon', 'Treaty Envoy', 'Elder Magistrate'],
+  worker: ['Tail-Car Crew', 'Nursery Harvester', 'Vent Stoker', 'Spine Rail Tech'],
+  noble: ['Orchid Connoisseur', 'Silk Patron', 'Bloodline Archon', 'Paradox Financier'],
 };
 
 const SPECIES_ACCENT: Record<SpeciesType, string> = {
@@ -66,9 +76,11 @@ const SPECIES_ACCENT: Record<SpeciesType, string> = {
   scientist: '#E2E8F0',
   grey: '#94A3B8',
   reptilian: '#86A85A',
+  worker: '#9CA3AF',
+  noble: '#FBBF24',
 };
 
-const EVENT_POOL: Array<Omit<ActiveEvent, 'id'>> = [
+const TIER1_EVENT_POOL: Array<Omit<ActiveEvent, 'id'>> = [
   {
     title: 'Reptilian Summit Banquet',
     category: 'diplomacy',
@@ -96,7 +108,7 @@ const EVENT_POOL: Array<Omit<ActiveEvent, 'id'>> = [
   {
     title: 'Plasma Coolant Surge',
     category: 'power',
-    description: 'The main fusion reactor is running 18% above rated thermal output. You can sell excess power to a surface relay or vent safely.',
+    description: 'The main fusion reactor is running 18% above rated thermal output. Sell excess power to a surface relay or vent safely.',
     choices: [
       {
         id: 'sell_grid',
@@ -112,95 +124,6 @@ const EVENT_POOL: Array<Omit<ActiveEvent, 'id'>> = [
         effectText: '+180 CR · +6% Satisfaction',
         creditsDelta: 180,
         satisfactionDelta: 6,
-      },
-    ],
-  },
-  {
-    title: 'Bio-Printer Specimen Anomaly',
-    category: 'bio',
-    description: 'Containment Tank 4 produced an unusually coherent bio-embryo ahead of schedule. Labs request direction.',
-    choices: [
-      {
-        id: 'print_crew',
-        label: 'Complete Incubation',
-        effectText: '-260 CR · +2 Alien Scientists · +6 RP',
-        creditsDelta: -260,
-        rpDelta: 6,
-        spawnSpecies: 'grey',
-        spawnCount: 2,
-      },
-      {
-        id: 'harvest',
-        label: 'Catalog & Archive Sample',
-        effectText: '+540 CR · +4 RP',
-        creditsDelta: 540,
-        rpDelta: 4,
-      },
-    ],
-  },
-  {
-    title: 'Grey Ambassador Inspection',
-    category: 'diplomacy',
-    description: 'An orbital Grey delegation wants to tour your Bio Lab and inspect atmosphere quality before renewing their tech lease.',
-    choices: [
-      {
-        id: 'full_tour',
-        label: 'Grant Full Clearance',
-        effectText: '+680 CR · +7 RP · +8% Satisfaction',
-        creditsDelta: 680,
-        rpDelta: 7,
-        satisfactionDelta: 8,
-      },
-      {
-        id: 'limited_tour',
-        label: 'Restrict to Lobby Floor',
-        effectText: '+240 CR · +2 RP',
-        creditsDelta: 240,
-        rpDelta: 2,
-      },
-    ],
-  },
-  {
-    title: 'Surface Radar Ping',
-    category: 'security',
-    description: 'An unauthorized reconnaissance plane swept past the mountain ridge. Command recommends scrambling the beacon.',
-    choices: [
-      {
-        id: 'scramble',
-        label: 'Deploy Active Jamming',
-        effectText: '-320 CR · +8% Satisfaction · Cover Safe',
-        creditsDelta: -320,
-        satisfactionDelta: 8,
-        coverBoost: 10,
-      },
-      {
-        id: 'blackout',
-        label: 'Temporary Silence Drill',
-        effectText: '+120 CR · -6% Satisfaction',
-        creditsDelta: 120,
-        satisfactionDelta: -6,
-      },
-    ],
-  },
-  {
-    title: 'Maglev Charter Request',
-    category: 'diplomacy',
-    description: 'A deep-tunnel research consortium requests an unscheduled express arrival carrying high-spending specialists.',
-    choices: [
-      {
-        id: 'approve_charter',
-        label: 'Approve Express Slot',
-        effectText: '+750 CR · +3 Visitors',
-        creditsDelta: 750,
-        spawnSpecies: 'scientist',
-        spawnCount: 3,
-      },
-      {
-        id: 'charge_surcharge',
-        label: 'Charge Rush Surcharge',
-        effectText: '+1,050 CR · -4% Satisfaction',
-        creditsDelta: 1050,
-        satisfactionDelta: -4,
       },
     ],
   },
@@ -229,7 +152,7 @@ const EVENT_POOL: Array<Omit<ActiveEvent, 'id'>> = [
   {
     title: 'Mini-Blaster Calibration Test',
     category: 'bio',
-    description: 'The Advanced Equipment Lab finished tuning a palm-sized plasma sidearm with extreme recoil. Scientists request live range clearance.',
+    description: 'The Advanced Equipment Lab finished tuning a palm-sized plasma sidearm. Scientists request live range clearance.',
     choices: [
       {
         id: 'range_test',
@@ -248,32 +171,102 @@ const EVENT_POOL: Array<Omit<ActiveEvent, 'id'>> = [
       },
     ],
   },
+];
+
+const TIER2_EVENT_POOL: Array<Omit<ActiveEvent, 'id'>> = [
   {
-    title: 'Black-Suit Recruitment Drive',
-    category: 'diplomacy',
-    description: 'Three elite surface agents passed the blank-page exam and requested immediate induction at the Training Lab.',
+    title: 'Poison Orchid Bloom Surge',
+    category: 'bio',
+    description: 'Your nocturnal black orchids released iridescent neuro-spores. Noble buyers offer steep sums for the first harvest.',
     choices: [
       {
-        id: 'induct_agents',
-        label: 'Suit Up Recruits',
-        effectText: '-300 CR · +3 MIB Agents · +5 RP',
-        creditsDelta: -300,
-        rpDelta: 5,
-        spawnSpecies: 'operative',
-        spawnCount: 3,
+        id: 'auction_spores',
+        label: 'Auction to High Houses',
+        effectText: '+4,800 IE · +12 RP · +6% Satisfaction',
+        creditsDelta: 4800,
+        rpDelta: 12,
+        satisfactionDelta: 6,
       },
       {
-        id: 'defer_class',
-        label: 'Defer to Next Quarter',
-        effectText: '+350 CR · +4 Cover',
-        creditsDelta: 350,
-        coverBoost: 4,
+        id: 'atelier_distill',
+        label: 'Route to Atelier Lab',
+        effectText: '+1,900 IE · +22 RP',
+        creditsDelta: 1900,
+        rpDelta: 22,
+      },
+    ],
+  },
+  {
+    title: 'Tail-Car Worm Ration Riot',
+    category: 'security',
+    description: 'Lower-caste crew in the Spine Train demand richer buffet servings instead of raw larva paste.',
+    choices: [
+      {
+        id: 'upgrade_buffet',
+        label: 'Open Gilded Buffet Surplus',
+        effectText: '-1,400 IE · +14% Satisfaction · +18 Cover',
+        creditsDelta: -1400,
+        satisfactionDelta: 14,
+        coverBoost: 18,
+      },
+      {
+        id: 'enforce_quota',
+        label: 'Double Nursery Quotas',
+        effectText: '+2,200 IE · -8% Satisfaction',
+        creditsDelta: 2200,
+        satisfactionDelta: -8,
+      },
+    ],
+  },
+  {
+    title: 'Paradox Rift Chrono-Harmonic',
+    category: 'power',
+    description: 'Exotic vacuum fluctuations inside the lower strata are bending time-cones and spitting out crystallized Dark Energy.',
+    choices: [
+      {
+        id: 'harvest_rift',
+        label: 'Channel into Obsidian Capacitors',
+        effectText: '+6,500 IE · +18 RP · -4% Satisfaction',
+        creditsDelta: 6500,
+        rpDelta: 18,
+        satisfactionDelta: -4,
+      },
+      {
+        id: 'stabilize_veil',
+        label: 'Stabilize & Shield Promenade',
+        effectText: '+2,100 IE · +10% Satisfaction',
+        creditsDelta: 2100,
+        satisfactionDelta: 10,
+      },
+    ],
+  },
+  {
+    title: 'Armani Haute-Tech Expo',
+    category: 'diplomacy',
+    description: 'Sovereign Reptilian patrons wish to inspect your Atelier Chronos Lab and Mind-Veil Salon.',
+    choices: [
+      {
+        id: 'gala_tour',
+        label: 'Host Scale Banquet Gala',
+        effectText: '-1,800 IE · +2 Nobles · +16 RP · +10% Sat',
+        creditsDelta: -1800,
+        rpDelta: 16,
+        satisfactionDelta: 10,
+        spawnSpecies: 'noble',
+        spawnCount: 2,
+      },
+      {
+        id: 'private_brief',
+        label: 'Private Patron Viewing',
+        effectText: '+3,400 IE · +8 RP',
+        creditsDelta: 3400,
+        rpDelta: 8,
       },
     ],
   },
 ];
 
-const BOOKING_TEMPLATES: Array<{
+const TIER1_BOOKING_TEMPLATES: Array<{
   guestName: string;
   species: SpeciesType;
   targetType: RoomType;
@@ -282,21 +275,45 @@ const BOOKING_TEMPLATES: Array<{
   payoutCredits: number;
   payoutRp: number;
 }> = [
-  { guestName: 'Black-Suit Recruit Class', species: 'operative', targetType: 'training', guestsCount: 3, stayLabel: 'Tactical Drill', payoutCredits: 1080, payoutRp: 4 },
-  { guestName: 'Midnight Snack Delegation', species: 'grey', targetType: 'breakroom', guestsCount: 2, stayLabel: 'Lounge Visit', payoutCredits: 920, payoutRp: 3 },
-  { guestName: 'Botanical Harvest Inspection', species: 'scientist', targetType: 'hydrofarm', guestsCount: 2, stayLabel: 'Farm Tour', payoutCredits: 1040, payoutRp: 5 },
-  { guestName: 'Armory Field Inspection', species: 'operative', targetType: 'armory', guestsCount: 2, stayLabel: 'Tech Audit', payoutCredits: 1380, payoutRp: 6 },
-  { guestName: 'Neuralyzer Cover Debrief', species: 'grey', targetType: 'memory', guestsCount: 2, stayLabel: 'Memory Wipe', payoutCredits: 1290, payoutRp: 5 },
-  { guestName: 'Orbital Interceptor Crew', species: 'operative', targetType: 'hangar', guestsCount: 3, stayLabel: 'Refit Bay', payoutCredits: 2200, payoutRp: 9 },
-  { guestName: 'Aether Resonance Audit', species: 'reptilian', targetType: 'aether', guestsCount: 3, stayLabel: 'Free Energy', payoutCredits: 3200, payoutRp: 14 },
-  { guestName: 'Nordic Telemetry Team', species: 'operative', targetType: 'command', guestsCount: 3, stayLabel: '1-Day Ops', payoutCredits: 950, payoutRp: 2 },
-  { guestName: 'Vega Bio-Research Cohort', species: 'scientist', targetType: 'research', guestsCount: 2, stayLabel: '2-Day Lab', payoutCredits: 1180, payoutRp: 6 },
-  { guestName: 'Zeta Envoy Delegation', species: 'grey', targetType: 'research', guestsCount: 2, stayLabel: '1-Day Audit', payoutCredits: 1320, payoutRp: 7 },
-  { guestName: 'Surface Contractor Crew', species: 'operative', targetType: 'quarters', guestsCount: 4, stayLabel: 'Overnight', payoutCredits: 780, payoutRp: 1 },
-  { guestName: 'Sub-Crust Culinary Tour', species: 'scientist', targetType: 'mess', guestsCount: 3, stayLabel: 'Dinner Block', payoutCredits: 860, payoutRp: 2 },
-  { guestName: 'Grey Treaty Mission', species: 'grey', targetType: 'embassy', guestsCount: 3, stayLabel: 'Summit', payoutCredits: 1750, payoutRp: 9 },
-  { guestName: 'High Archon Conclave', species: 'reptilian', targetType: 'reptilian', guestsCount: 3, stayLabel: 'VIP Council', payoutCredits: 2450, payoutRp: 10 },
-  { guestName: 'Cryo Preservation Grant', species: 'grey', targetType: 'vault', guestsCount: 2, stayLabel: 'Stasis Block', payoutCredits: 2150, payoutRp: 12 },
+  { guestName: 'Black-Suit Recruit Class', species: 'operative', targetType: 'training', guestsCount: 3, stayLabel: 'Tactical Drill', payoutCredits: 1250, payoutRp: 4 },
+  { guestName: 'Midnight Snack Delegation', species: 'grey', targetType: 'breakroom', guestsCount: 2, stayLabel: 'Lounge Visit', payoutCredits: 980, payoutRp: 3 },
+  { guestName: 'Botanical Harvest Inspection', species: 'scientist', targetType: 'hydrofarm', guestsCount: 2, stayLabel: 'Farm Tour', payoutCredits: 1120, payoutRp: 5 },
+  { guestName: 'Armory Field Inspection', species: 'operative', targetType: 'armory', guestsCount: 2, stayLabel: 'Tech Audit', payoutCredits: 1580, payoutRp: 6 },
+  { guestName: 'Neuralyzer Cover Debrief', species: 'grey', targetType: 'memory', guestsCount: 2, stayLabel: 'Memory Wipe', payoutCredits: 1490, payoutRp: 5 },
+  { guestName: 'Orbital Interceptor Crew', species: 'operative', targetType: 'hangar', guestsCount: 3, stayLabel: 'Refit Bay', payoutCredits: 2600, payoutRp: 9 },
+  { guestName: 'Aether Resonance Audit', species: 'reptilian', targetType: 'aether', guestsCount: 3, stayLabel: 'Free Energy', payoutCredits: 4200, payoutRp: 14 },
+  { guestName: 'Nordic Telemetry Team', species: 'operative', targetType: 'command', guestsCount: 3, stayLabel: '1-Day Ops', payoutCredits: 1050, payoutRp: 2 },
+  { guestName: 'Vega Bio-Research Cohort', species: 'scientist', targetType: 'research', guestsCount: 2, stayLabel: '2-Day Lab', payoutCredits: 1320, payoutRp: 6 },
+  { guestName: 'Zeta Envoy Delegation', species: 'grey', targetType: 'research', guestsCount: 2, stayLabel: '1-Day Audit', payoutCredits: 1480, payoutRp: 7 },
+  { guestName: 'Surface Contractor Crew', species: 'operative', targetType: 'quarters', guestsCount: 4, stayLabel: 'Overnight', payoutCredits: 840, payoutRp: 1 },
+  { guestName: 'Sub-Crust Culinary Tour', species: 'scientist', targetType: 'mess', guestsCount: 3, stayLabel: 'Buffet Block', payoutCredits: 940, payoutRp: 2 },
+  { guestName: 'Grey Treaty Mission', species: 'grey', targetType: 'embassy', guestsCount: 3, stayLabel: 'Summit', payoutCredits: 1950, payoutRp: 9 },
+  { guestName: 'High Archon Conclave', species: 'reptilian', targetType: 'reptilian', guestsCount: 3, stayLabel: 'VIP Council', payoutCredits: 2850, payoutRp: 10 },
+  { guestName: 'Cryo Preservation Grant', species: 'grey', targetType: 'vault', guestsCount: 2, stayLabel: 'Stasis Block', payoutCredits: 2450, payoutRp: 12 },
+];
+
+const TIER2_BOOKING_TEMPLATES: Array<{
+  guestName: string;
+  species: SpeciesType;
+  targetType: RoomType;
+  guestsCount: number;
+  stayLabel: string;
+  payoutCredits: number;
+  payoutRp: number;
+}> = [
+  { guestName: 'Tail-Car Shift Rotation', species: 'worker', targetType: 'ie_bunks', guestsCount: 4, stayLabel: 'Berth Block', payoutCredits: 3200, payoutRp: 2 },
+  { guestName: 'Spine Crew Buffet Charter', species: 'worker', targetType: 'ie_canteen', guestsCount: 4, stayLabel: 'Protein Line', payoutCredits: 3600, payoutRp: 2 },
+  { guestName: 'Chitin Harvest Guild', species: 'worker', targetType: 'ie_worm_nursery', guestsCount: 3, stayLabel: 'Nursery Shift', payoutCredits: 4200, payoutRp: 5 },
+  { guestName: 'Nightshade Orchid Syndicate', species: 'noble', targetType: 'ie_orchid_house', guestsCount: 3, stayLabel: 'Venom Tasting', payoutCredits: 6400, payoutRp: 10 },
+  { guestName: 'Atelier Haute-Science Board', species: 'scientist', targetType: 'ie_armani_lab', guestsCount: 3, stayLabel: 'Couture Tech', payoutCredits: 7800, payoutRp: 14 },
+  { guestName: 'Obsidian Silk Retinue', species: 'noble', targetType: 'ie_penthouse', guestsCount: 3, stayLabel: 'Royal Suite', payoutCredits: 7100, payoutRp: 5 },
+  { guestName: 'Mind-Veil Memory Gala', species: 'noble', targetType: 'ie_neuro_salon', guestsCount: 2, stayLabel: 'Salon Session', payoutCredits: 6900, payoutRp: 9 },
+  { guestName: 'Gilded Scale Banquet Court', species: 'noble', targetType: 'ie_banquet', guestsCount: 4, stayLabel: 'Grand Buffet', payoutCredits: 9400, payoutRp: 8 },
+  { guestName: 'Haute Toxin Perfume House', species: 'scientist', targetType: 'ie_venom_foundry', guestsCount: 3, stayLabel: 'Elixir Run', payoutCredits: 10600, payoutRp: 16 },
+  { guestName: 'Mantle Fleet Warlords', species: 'reptilian', targetType: 'ie_throne_ops', guestsCount: 4, stayLabel: 'War Council', payoutCredits: 8800, payoutRp: 8 },
+  { guestName: 'Sovereign Bloodline Conclave', species: 'noble', targetType: 'ie_high_conclave', guestsCount: 4, stayLabel: 'Inner Summit', payoutCredits: 14200, payoutRp: 18 },
+  { guestName: 'Dark Energy Vacuum Lease', species: 'scientist', targetType: 'ie_dark_energy', guestsCount: 3, stayLabel: 'Abyssal Run', payoutCredits: 11800, payoutRp: 15 },
+  { guestName: 'Paradox Singularity Charter', species: 'noble', targetType: 'ie_chaos_reactor', guestsCount: 3, stayLabel: 'Chaos Surge', payoutCredits: 18500, payoutRp: 24 },
 ];
 
 let uidCounter = 1;
@@ -306,6 +323,13 @@ function nextId(prefix: string): string {
 }
 
 export class GameSimulation {
+  public tier: BaseTier = 1;
+  public tier2Unlocked = false;
+  public descendOfferDismissed = false;
+  public tier1CreditsSnapshot = 0;
+  public tier1SimulatedDailyNet = 0;
+  public tier2TotalRemittedFromT1 = 0;
+
   public credits = 18500;
   public research = 8;
   public day = 1;
@@ -321,6 +345,7 @@ export class GameSimulation {
   public rooms: PlacedRoom[] = [];
   public shafts: ElevatorShaft[] = [];
   public agents: Agent[] = [];
+  public sceneryActors: SceneryActor[] = [];
   public floatingTexts: FloatingText[] = [];
   public notifications: NotificationItem[] = [];
   public satisfactionHistory: number[] = [86, 88, 90];
@@ -338,6 +363,8 @@ export class GameSimulation {
     shiftMode: 'continuous',
     shuttleMode: 'standard',
     autoAcceptBookings: false,
+    autoPickHighestBidder: false,
+    autoResolveDispatches: false,
     autoHarvestFarms: true,
   };
 
@@ -350,6 +377,7 @@ export class GameSimulation {
   };
 
   public bookings: BookingRequest[] = [];
+  public activeCollision: BookingCollision | null = null;
   public activeEvent: ActiveEvent | null = null;
   public ledger: AccountingDay[] = [];
 
@@ -364,6 +392,25 @@ export class GameSimulation {
     timer: 5.5,
   };
   public trains: Record<string, TrainState> = {};
+
+  public simTime = 0;
+  private spawnTimer = 1.2;
+  private eventTimer = 22;
+  private bookingTimer = 8;
+  private energyTickAccum = 0;
+  private remittanceToastAccum = 0;
+  private lastDayProcessed = 1;
+  private lastStarRating = 1;
+  private autoSaveTimer = 15;
+
+  constructor() {
+    this.loadMeta();
+    this.initStarterBase();
+  }
+
+  public getLayoutConfig(): TierLayoutConfig {
+    return TIER_CONFIGS[this.tier];
+  }
 
   public getTrainState(roomId: string): TrainState | null {
     return this.trains[roomId] ?? (this.train.hubRoomId === roomId ? this.train : null);
@@ -382,20 +429,46 @@ export class GameSimulation {
     return this.trains[roomId];
   }
 
-  public simTime = 0;
-  private spawnTimer = 1.2;
-  private eventTimer = 22;
-  private bookingTimer = 8;
-  private energyTickAccum = 0;
-  private lastDayProcessed = 1;
-  private lastStarRating = 1;
-  private autoSaveTimer = 15;
+  private isTransitRoom(type: RoomType): boolean {
+    return type === 'transit' || type === 'ie_rail' || type === 'hangar';
+  }
 
-  constructor() {
-    this.initStarterBase();
+  private isBioPrinterRoom(type: RoomType): boolean {
+    return type === 'research' || type === 'vault' || type === 'ie_armani_lab' || type === 'ie_venom_foundry';
+  }
+
+  private loadMeta(): void {
+    try {
+      const raw = localStorage.getItem(META_KEY);
+      if (!raw) return;
+      const meta = JSON.parse(raw) as MetaSaveState;
+      this.tier2Unlocked = Boolean(meta.tier2Unlocked);
+      this.tier1CreditsSnapshot = meta.tier1Credits ?? 0;
+      this.tier1SimulatedDailyNet = meta.tier1SimulatedDailyNet ?? 0;
+      this.tier2TotalRemittedFromT1 = meta.tier2TotalRemittedFromT1 ?? 0;
+    } catch {
+      // ignore
+    }
+  }
+
+  private saveMeta(): void {
+    try {
+      const meta: MetaSaveState = {
+        activeTier: this.tier,
+        tier2Unlocked: this.tier2Unlocked,
+        tier1Credits: this.tier === 1 ? Math.round(this.credits) : this.tier1CreditsSnapshot,
+        tier1SimulatedDailyNet: this.tier === 1 ? this.estimateSimulatedDailyNet() : this.tier1SimulatedDailyNet,
+        tier2TotalRemittedFromT1: Math.round(this.tier2TotalRemittedFromT1),
+      };
+      localStorage.setItem(META_KEY, JSON.stringify(meta));
+    } catch {
+      // ignore
+    }
   }
 
   public initStarterBase(): void {
+    this.tier = 1;
+    this.descendOfferDismissed = false;
     this.credits = 16500;
     this.research = 8;
     this.day = 1;
@@ -414,6 +487,7 @@ export class GameSimulation {
     this.floatingTexts = [];
     this.notifications = [];
     this.agents = [];
+    this.sceneryActors = [];
     this.satisfactionHistory = [88, 90, 91];
     this.claimedGoalIds = [];
     this.acceptedBookingCount = 0;
@@ -422,6 +496,7 @@ export class GameSimulation {
     this.grantCooldown = 0;
     this.temporaryCoverBonus = 0;
     this.activeEvent = null;
+    this.activeCollision = null;
     this.eventTimer = 20;
     this.bookingTimer = 10;
     this.energyTickAccum = 0;
@@ -432,6 +507,8 @@ export class GameSimulation {
       shiftMode: 'continuous',
       shuttleMode: 'standard',
       autoAcceptBookings: false,
+      autoPickHighestBidder: false,
+      autoResolveDispatches: false,
       autoHarvestFarms: true,
     };
 
@@ -443,7 +520,6 @@ export class GameSimulation {
       pairProgress: 0,
     };
 
-    // Starter accounting baseline so ledger chart has instant context
     this.ledger = [
       {
         day: 0,
@@ -456,7 +532,6 @@ export class GameSimulation {
       },
     ];
 
-    // Primary left-hand brass elevator shaft matching the cross-section illustration
     this.shafts = [
       {
         id: nextId('shaft'),
@@ -467,7 +542,6 @@ export class GameSimulation {
       },
     ];
 
-    // Recognizable layout matching the poster levels 01–05 + Utilities, Training Lab, Break Room & Hydro-Farm!
     this.rooms = [
       this.createRoom('lobby', 0, 4, 1),
       this.createRoom('command', 1, 4, 1),
@@ -483,36 +557,13 @@ export class GameSimulation {
       this.createRoom('power', 5, 4, 1),
     ];
 
-    this.trains = {};
-    this.rooms
-      .filter((r) => r.type === 'transit')
-      .forEach((hub, idx) => {
-        this.trains[hub.id] = {
-          active: true,
-          hubRoomId: hub.id,
-          xOffset: -1.8,
-          phase: 'away',
-          timer: 4.5 + idx * 4,
-        };
-      });
-    const firstHub = this.rooms.find((r) => r.type === 'transit');
-    this.train = firstHub
-      ? this.trains[firstHub.id]
-      : {
-          active: false,
-          hubRoomId: null,
-          xOffset: -1.8,
-          phase: 'away',
-          timer: 4.5,
-        };
+    this.syncTrainStates(4.5);
 
-    // Populate initial incoming bookings immediately
     this.bookings = [];
-    this.generateBooking(BOOKING_TEMPLATES[0]);
-    this.generateBooking(BOOKING_TEMPLATES[1]);
-    this.generateBooking(BOOKING_TEMPLATES[2]);
+    this.generateBooking(TIER1_BOOKING_TEMPLATES[0]);
+    this.generateBooking(TIER1_BOOKING_TEMPLATES[1]);
+    this.generateBooking(TIER1_BOOKING_TEMPLATES[2]);
 
-    // Seed an active lively initial population showcasing 3D aliens & MIB agents
     this.spawnAgent('operative', 0, 7, 'command');
     this.spawnAgent('operative', 1, 14, 'training');
     this.spawnAgent('scientist', 3, 12, 'hydrofarm');
@@ -524,7 +575,168 @@ export class GameSimulation {
     this.spawnAgent('reptilian', 4, 8, 'command', 'serpent');
 
     this.recomputePower();
-    this.pushNotification('Deep Base online. Click any room for Inventory & Automation toggles!', 'info');
+    this.pushNotification('Base 1 online. Reach 1,000,000 CR to unlock the Inner Earth Descent!', 'info');
+  }
+
+  public initTier2Base(startingCredits = 100_000): void {
+    this.tier = 2;
+    this.tier2Unlocked = true;
+    this.descendOfferDismissed = true;
+    this.credits = startingCredits;
+    this.research = 10;
+    this.day = 1;
+    this.hour = 8.0;
+    this.speed = 1;
+    this.totalVisits = 0;
+    this.dailyIncome = 0;
+    this.dailyRoomRevenue = 0;
+    this.dailyBookingRevenue = 0;
+    this.dailyEnergyIncome = 0;
+    this.victoryShown = false;
+    this.lastDayProcessed = 1;
+    this.lastStarRating = 1;
+    this.selectedRoomId = null;
+    this.selectedShaftId = null;
+    this.floatingTexts = [];
+    this.notifications = [];
+    this.agents = [];
+    this.satisfactionHistory = [90, 91, 92];
+    this.claimedGoalIds = [];
+    this.acceptedBookingCount = 0;
+    this.printedCount = 0;
+    this.bioPrintCooldown = 0;
+    this.grantCooldown = 0;
+    this.temporaryCoverBonus = 0;
+    this.activeEvent = null;
+    this.activeCollision = null;
+    this.eventTimer = 22;
+    this.bookingTimer = 9;
+    this.energyTickAccum = 0;
+    this.remittanceToastAccum = 0;
+
+    this.policies = {
+      reactorMode: 'balanced',
+      tariffMode: 'standard',
+      shiftMode: 'continuous',
+      shuttleMode: 'standard',
+      autoAcceptBookings: false,
+      autoPickHighestBidder: this.policies.autoPickHighestBidder,
+      autoResolveDispatches: this.policies.autoResolveDispatches,
+      autoHarvestFarms: true,
+    };
+
+    this.supplies = {
+      food: 24,
+      snacks: 18,
+      parts: 16,
+      pairedCouples: 2,
+      pairProgress: 0,
+    };
+
+    this.ledger = [
+      {
+        day: 0,
+        roomRevenue: 2400,
+        bookingRevenue: 3100,
+        energySurplus: 650,
+        grantIncome: 1400,
+        upkeepExpense: 2950,
+        net: 4600,
+      },
+    ];
+
+    // Wider 44-col, 16-floor Inner Earth layout with 2X room footprints!
+    this.shafts = [
+      {
+        id: nextId('shaft'),
+        col: 5,
+        topFloor: 0,
+        bottomFloor: 6,
+        cars: [this.createCar(1), this.createCar(4)],
+      },
+    ];
+
+    this.rooms = [
+      this.createRoom('ie_lobby', 0, 6, 1),
+      this.createRoom('ie_throne_ops', 1, 6, 1),
+      this.createRoom('ie_armani_lab', 1, 22, 1),
+      this.createRoom('ie_bunks', 2, 6, 1),
+      this.createRoom('ie_canteen', 2, 14, 1),
+      this.createRoom('ie_worm_nursery', 2, 24, 1),
+      this.createRoom('ie_orchid_house', 3, 6, 1),
+      this.createRoom('ie_penthouse', 3, 18, 1),
+      this.createRoom('ie_geothermal', 3, 28, 1),
+      this.createRoom('ie_rail', 4, 6, 1),
+      this.createRoom('ie_free_energy', 5, 6, 1),
+    ];
+
+    this.syncTrainStates(3.5);
+    this.initSceneryActors();
+
+    this.bookings = [];
+    this.generateBooking(TIER2_BOOKING_TEMPLATES[0]);
+    this.generateBooking(TIER2_BOOKING_TEMPLATES[3]);
+    this.generateBooking(TIER2_BOOKING_TEMPLATES[4]);
+
+    this.spawnAgent('reptilian', 0, 10, 'ie_throne_ops');
+    this.spawnAgent('noble', 1, 25, 'ie_armani_lab');
+    this.spawnAgent('worker', 2, 10, 'ie_bunks');
+    this.spawnAgent('worker', 2, 18, 'ie_canteen');
+    this.spawnAgent('worker', 2, 28, 'ie_worm_nursery');
+    this.spawnAgent('noble', 3, 11, 'ie_orchid_house');
+    this.spawnAgent('scientist', 1, 27, 'ie_armani_lab');
+    this.spawnAgent('reptilian', 5, 11, 'ie_free_energy');
+
+    this.recomputePower();
+    this.saveToLocal();
+    this.saveMeta();
+    this.pushNotification(
+      `Welcome to Inner Earth! Converted treasury: ${startingCredits.toLocaleString()} IE (1:10 rate).`,
+      'success'
+    );
+  }
+
+  private initSceneryActors(): void {
+    this.sceneryActors = [];
+    if (this.tier !== 2) return;
+    const cols = this.getLayoutConfig().gridCols;
+    for (let i = 0; i < 7; i += 1) {
+      const startCol = 2 + Math.random() * (cols - 4);
+      this.sceneryActors.push({
+        id: nextId('sc'),
+        xCol: startCol,
+        targetCol: 2 + Math.random() * (cols - 4),
+        speed: 0.75 + Math.random() * 0.55,
+        facing: Math.random() < 0.5 ? 1 : -1,
+        walkPhase: Math.random() * Math.PI * 2,
+        species: i % 3 === 0 ? 'noble' : 'reptilian',
+        pauseTimer: 0,
+      });
+    }
+  }
+
+  private syncTrainStates(baseDelay = 4.5): void {
+    this.trains = {};
+    const hubs = this.rooms.filter((r) => this.isTransitRoom(r.type));
+    hubs.forEach((hub, idx) => {
+      this.trains[hub.id] = {
+        active: true,
+        hubRoomId: hub.id,
+        xOffset: -1.8,
+        phase: 'away',
+        timer: baseDelay + idx * 4,
+      };
+    });
+    const firstHub = hubs[0];
+    this.train = firstHub
+      ? this.trains[firstHub.id]
+      : {
+          active: false,
+          hubRoomId: null,
+          xOffset: -1.8,
+          phase: 'away',
+          timer: baseDelay,
+        };
   }
 
   private createCar(initialFloor: number): ElevatorCar {
@@ -537,7 +749,7 @@ export class GameSimulation {
       stateTimer: 0,
       targetFloor: null,
       passengerIds: [],
-      capacity: 6,
+      capacity: this.tier === 2 ? 8 : 6,
       doorOpen: 0,
     };
   }
@@ -547,7 +759,7 @@ export class GameSimulation {
       case 'mess':
         return {
           supplyType: 'food',
-          label: 'Food Supply',
+          label: 'Buffet Food',
           stock: 8,
           maxStock: 12,
           autoAction: false,
@@ -574,7 +786,7 @@ export class GameSimulation {
           maxStock: 10,
           autoAction: true,
           manualLabel: 'Harvest Food & Snacks',
-          autoLabel: 'Auto-harvest & route to Mess/Lounge',
+          autoLabel: 'Auto-harvest & route to Buffet/Lounge',
           restockCost: 0,
         };
       case 'armory':
@@ -618,8 +830,76 @@ export class GameSimulation {
           maxStock: 10,
           autoAction: false,
           manualLabel: 'Restock Linen & Snacks',
-          autoLabel: 'Auto-stock guest suites for pairing',
+          autoLabel: 'Auto-stock guest bunks for pairing',
           restockCost: 60,
+        };
+      // Tier 2 Inventories
+      case 'ie_canteen':
+        return {
+          supplyType: 'food',
+          label: 'Protein Paste Vat',
+          stock: 10,
+          maxStock: 16,
+          autoAction: false,
+          manualLabel: 'Refill Buffet Line',
+          autoLabel: 'Auto-refill canteen line from nurseries',
+          restockCost: 220,
+        };
+      case 'ie_banquet':
+        return {
+          supplyType: 'snacks',
+          label: 'Orchid Nectar Spread',
+          stock: 8,
+          maxStock: 14,
+          autoAction: false,
+          manualLabel: 'Restock Gilded Banquet',
+          autoLabel: 'Auto-stock royal banquet buffet',
+          restockCost: 340,
+        };
+      case 'ie_worm_nursery':
+        return {
+          supplyType: 'food',
+          label: 'Grub Biomass',
+          stock: 7,
+          maxStock: 14,
+          autoAction: true,
+          manualLabel: 'Harvest Larvae & Protein',
+          autoLabel: 'Auto-harvest larvae to canteens',
+          restockCost: 0,
+        };
+      case 'ie_orchid_house':
+        return {
+          supplyType: 'snacks',
+          label: 'Toxic Nectar Blooms',
+          stock: 6,
+          maxStock: 12,
+          autoAction: true,
+          manualLabel: 'Harvest Poison Orchids',
+          autoLabel: 'Auto-harvest rare orchid extracts',
+          restockCost: 0,
+        };
+      case 'ie_geothermal':
+        return {
+          supplyType: 'parts',
+          label: 'Obsidian Alloys',
+          stock: 8,
+          maxStock: 14,
+          autoAction: true,
+          manualLabel: 'Forge Sub-Crust Parts',
+          autoLabel: 'Auto-forge geothermal components',
+          restockCost: 0,
+        };
+      case 'ie_bunks':
+      case 'ie_penthouse':
+        return {
+          supplyType: 'snacks',
+          label: 'Chamber Supplies',
+          stock: 8,
+          maxStock: 12,
+          autoAction: false,
+          manualLabel: 'Restock Berths',
+          autoLabel: 'Auto-stock berths for caste pairing',
+          restockCost: 190,
         };
       default:
         return undefined;
@@ -627,12 +907,12 @@ export class GameSimulation {
   }
 
   private createDefaultBioPrinter(type: RoomType): BioPrinterState | undefined {
-    if (type !== 'research' && type !== 'vault') return undefined;
+    if (!this.isBioPrinterRoom(type)) return undefined;
     const variant = BIO_VARIANTS[Math.floor(Math.random() * BIO_VARIANTS.length)];
     return {
       phase: 'idle',
       progress: 0,
-      targetSpecies: 'grey',
+      targetSpecies: this.tier === 2 ? 'reptilian' : 'grey',
       targetVariant: variant,
       autoPrint: false,
     };
@@ -683,12 +963,32 @@ export class GameSimulation {
     });
   }
 
+  public estimateSimulatedDailyNet(): number {
+    const upkeep = this.getDailyUpkeep();
+    const { produced, used } = this.getPowerStats();
+    const surplus = Math.max(0, produced - used);
+    const energyPerDay = surplus * 14;
+    const cmdGrant = this.rooms.filter((r) => (r.type === 'command' || r.type === 'ie_throne_ops') && r.powered).length * 420;
+    const estVisitsPerDay = this.rooms.reduce((sum, r) => {
+      const def = ROOM_CATALOG[r.type];
+      if (!r.powered || def.incomePerVisit <= 0) return sum;
+      return sum + def.incomePerVisit * r.level * 1.35;
+    }, 0);
+    const avgLedger =
+      this.ledger.length > 1
+        ? this.ledger.slice(-4).reduce((s, l) => s + Math.max(0, l.net), 0) / Math.min(4, this.ledger.length)
+        : 0;
+    const computed = Math.round(estVisitsPerDay + energyPerDay + cmdGrant - upkeep);
+    return Math.max(4000, Math.round(Math.max(computed, avgLedger)));
+  }
+
   public hasSave(): boolean {
     try {
       return Boolean(
-        localStorage.getItem(SAVE_KEY) ||
-        localStorage.getItem('deep_base_save_v2') ||
-        localStorage.getItem('deep_base_save_v1')
+        localStorage.getItem(SAVE_KEY_TIER2) ||
+        localStorage.getItem(SAVE_KEY_TIER1) ||
+        localStorage.getItem('deep_base_save_v3') ||
+        localStorage.getItem('deep_base_save_v2')
       );
     } catch {
       return false;
@@ -697,8 +997,10 @@ export class GameSimulation {
 
   public saveToLocal(): boolean {
     try {
+      const key = this.tier === 2 ? SAVE_KEY_TIER2 : SAVE_KEY_TIER1;
       const payload: SaveData = {
-        version: 3,
+        version: 4,
+        tier: this.tier,
         credits: Math.round(this.credits),
         research: Number(this.research.toFixed(1)),
         day: this.day,
@@ -719,22 +1021,44 @@ export class GameSimulation {
         supplies: { ...this.supplies },
         ledger: this.ledger.slice(-14),
       };
-      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+      localStorage.setItem(key, JSON.stringify(payload));
+      if (this.tier === 1) {
+        this.tier1CreditsSnapshot = Math.round(this.credits);
+        this.tier1SimulatedDailyNet = this.estimateSimulatedDailyNet();
+      }
+      this.saveMeta();
       return true;
     } catch {
       return false;
     }
   }
 
-  public loadFromLocal(): boolean {
+  public loadFromLocal(forceTier?: BaseTier): boolean {
     try {
+      this.loadMeta();
+      let targetTier: BaseTier = forceTier ?? 1;
+      if (!forceTier) {
+        const metaRaw = localStorage.getItem(META_KEY);
+        if (metaRaw) {
+          const meta = JSON.parse(metaRaw) as MetaSaveState;
+          if (meta.activeTier === 2 && localStorage.getItem(SAVE_KEY_TIER2)) {
+            targetTier = 2;
+          }
+        }
+      }
+
       const raw =
-        localStorage.getItem(SAVE_KEY) ||
-        localStorage.getItem('deep_base_save_v2') ||
-        localStorage.getItem('deep_base_save_v1');
+        targetTier === 2
+          ? localStorage.getItem(SAVE_KEY_TIER2)
+          : localStorage.getItem(SAVE_KEY_TIER1) ||
+            localStorage.getItem('deep_base_save_v3') ||
+            localStorage.getItem('deep_base_save_v2');
+
       if (!raw) return false;
       const data = JSON.parse(raw) as SaveData;
       if (!data || !Array.isArray(data.rooms) || !Array.isArray(data.shafts)) return false;
+
+      this.tier = data.tier ?? targetTier;
       this.credits = data.credits;
       this.research = data.research;
       this.day = data.day;
@@ -760,6 +1084,8 @@ export class GameSimulation {
         shiftMode: data.policies?.shiftMode ?? 'continuous',
         shuttleMode: data.policies?.shuttleMode ?? 'standard',
         autoAcceptBookings: data.policies?.autoAcceptBookings ?? false,
+        autoPickHighestBidder: data.policies?.autoPickHighestBidder ?? false,
+        autoResolveDispatches: data.policies?.autoResolveDispatches ?? false,
         autoHarvestFarms: data.policies?.autoHarvestFarms ?? true,
       };
       this.supplies = data.supplies ?? {
@@ -773,37 +1099,75 @@ export class GameSimulation {
       this.agents = [];
       this.floatingTexts = [];
       this.activeEvent = null;
+      this.activeCollision = null;
       this.lastDayProcessed = this.day;
       this.selectedRoomId = null;
       this.selectedShaftId = null;
-      this.trains = {};
-      this.rooms
-        .filter((r) => r.type === 'transit')
-        .forEach((hub, idx) => {
-          this.ensureTrainState(hub.id, 3.5 + idx * 3.5);
-        });
-      const firstHub = this.rooms.find((r) => r.type === 'transit');
-      this.train = firstHub
-        ? this.trains[firstHub.id]
-        : {
-            active: false,
-            hubRoomId: null,
-            xOffset: -1.8,
-            phase: 'away',
-            timer: 4.5,
-          };
+      this.syncTrainStates(3.5);
+      this.initSceneryActors();
       this.recomputePower();
+      // Auto-start any bio-printers that have Auto-Print enabled and are currently idle on login
+      for (const r of this.rooms) {
+        if (r.powered && r.bioPrinter?.autoPrint && r.bioPrinter.phase === 'idle') {
+          const nextVar = BIO_VARIANTS[(BIO_VARIANTS.indexOf(r.bioPrinter.targetVariant) + 1) % BIO_VARIANTS.length];
+          this.startBioPrint(r.id, r.bioPrinter.targetSpecies, nextVar, true);
+        }
+      }
       this.bookings = [];
       this.generateBooking();
       this.generateBooking();
-      this.spawnAgent('operative', 0, 6, 'command');
-      this.spawnAgent('scientist', 2, 5, 'research');
-      this.spawnAgent('grey', 4, 6, 'research', 'jelly');
-      this.pushNotification('Saved base loaded.', 'success');
+      if (this.tier === 2) {
+        this.spawnAgent('reptilian', 0, 8, 'ie_throne_ops');
+        this.spawnAgent('worker', 2, 10, 'ie_canteen');
+        this.spawnAgent('noble', 3, 10, 'ie_orchid_house');
+      } else {
+        this.spawnAgent('operative', 0, 6, 'command');
+        this.spawnAgent('scientist', 2, 5, 'research');
+        this.spawnAgent('grey', 4, 6, 'research', 'jelly');
+      }
+      this.saveMeta();
+      this.pushNotification(
+        this.tier === 2 ? 'Inner Earth Dominion loaded.' : 'Base 1 loaded.',
+        'success'
+      );
       return true;
     } catch {
       return false;
     }
+  }
+
+  public descendToTier2(): boolean {
+    if (this.tier !== 1 || this.credits < TIER1_DESCENT_GOAL_CR) {
+      soundEngine.playError();
+      this.pushNotification(`Need ${TIER1_DESCENT_GOAL_CR.toLocaleString()} CR in Base 1 to descend.`, 'warning');
+      return false;
+    }
+    const converted = Math.floor(this.credits / TIER2_EXCHANGE_DIVISOR);
+    this.tier1CreditsSnapshot = Math.round(this.credits);
+    this.tier1SimulatedDailyNet = this.estimateSimulatedDailyNet();
+    this.saveToLocal();
+
+    this.tier2Unlocked = true;
+    this.initTier2Base(converted);
+    soundEngine.playUpgradeStar();
+    return true;
+  }
+
+  public switchBaseTier(targetTier: BaseTier): boolean {
+    if (targetTier === this.tier) return false;
+    if (targetTier === 2 && !this.tier2Unlocked) return false;
+    this.saveToLocal();
+    if (targetTier === 2) {
+      if (!this.loadFromLocal(2)) {
+        this.initTier2Base(Math.floor(this.tier1CreditsSnapshot / TIER2_EXCHANGE_DIVISOR));
+      }
+    } else {
+      if (!this.loadFromLocal(1)) {
+        this.initStarterBase();
+      }
+    }
+    soundEngine.playClick();
+    return true;
   }
 
   public getPolicyMultipliers() {
@@ -843,7 +1207,7 @@ export class GameSimulation {
       }
     }
     for (const s of this.shafts) {
-      used += s.cars.length * 2;
+      used += s.cars.length * (this.tier === 2 ? 5 : 2);
     }
     return { produced, used };
   }
@@ -865,16 +1229,16 @@ export class GameSimulation {
     }
 
     const pop = this.agents.length;
-    const activeRooms = this.rooms.filter((r) => r.type !== 'hallway' && r.type !== 'lobby').length;
+    const activeRooms = this.rooms.filter((r) => r.type !== 'hallway' && r.type !== 'lobby' && r.type !== 'ie_corridor' && r.type !== 'ie_lobby').length;
     return {
       lodgingCap,
       lodgingNeed: Math.max(4, pop),
       rationCap,
       rationNeed: Math.max(4, Math.ceil(pop * 0.9)),
       utilityCap,
-      utilityNeed: Math.max(8, activeRooms * 3 + Math.floor(pop * 0.6)),
+      utilityNeed: Math.max(8, activeRooms * (this.tier === 2 ? 6 : 3) + Math.floor(pop * 0.6)),
       coverCap,
-      coverNeed: Math.max(10, activeRooms * 3 + this.rooms.filter((r) => r.type === 'reptilian' || r.type === 'embassy').length * 6),
+      coverNeed: Math.max(10, activeRooms * (this.tier === 2 ? 6 : 3) + this.rooms.filter((r) => r.type === 'reptilian' || r.type === 'embassy' || r.type === 'ie_high_conclave').length * 8),
     };
   }
 
@@ -886,12 +1250,21 @@ export class GameSimulation {
       const mult = def.category === 'power' ? reactorUpkeepMult : 1;
       total += def.upkeepPerDay * r.level * mult;
     }
-    if (this.policies.shuttleMode === 'express') total += 160;
+    if (this.policies.shuttleMode === 'express') total += this.tier === 2 ? 420 : 160;
     return Math.round(total * shiftUpkeepMult);
   }
 
   public setPolicy<K extends keyof BasePolicies>(key: K, value: BasePolicies[K]): void {
     this.policies[key] = value;
+    if (key === 'autoPickHighestBidder' && value === true && this.activeCollision) {
+      const sorted = [...this.activeCollision.candidates].sort((a, b) => b.payoutCredits - a.payoutCredits);
+      if (sorted[0]) {
+        this.resolveCollision(sorted[0].id);
+      }
+    }
+    if (key === 'autoResolveDispatches' && value === true && this.activeEvent) {
+      this.autoResolveActiveEvent();
+    }
     this.recomputePower();
     soundEngine.playClick();
     this.saveToLocal();
@@ -901,26 +1274,19 @@ export class GameSimulation {
     const { produced } = this.getPowerStats();
     let remaining = produced;
     const priority: RoomType[] = [
-      'lobby',
-      'aether',
-      'zeropoint',
-      'power',
-      'utilities',
-      'hydrofarm',
-      'transit',
-      'command',
-      'training',
-      'armory',
-      'memory',
-      'research',
-      'vault',
-      'quarters',
-      'mess',
-      'breakroom',
-      'hangar',
-      'embassy',
-      'reptilian',
-      'hallway',
+      'lobby', 'ie_lobby',
+      'ie_chaos_reactor', 'ie_dark_energy', 'ie_free_energy',
+      'aether', 'zeropoint', 'power',
+      'utilities', 'ie_geothermal',
+      'hydrofarm', 'ie_worm_nursery', 'ie_orchid_house',
+      'transit', 'ie_rail',
+      'command', 'ie_throne_ops',
+      'training', 'armory', 'memory', 'ie_neuro_salon',
+      'research', 'vault', 'ie_armani_lab', 'ie_venom_foundry',
+      'quarters', 'ie_bunks', 'ie_penthouse',
+      'mess', 'breakroom', 'ie_canteen', 'ie_banquet',
+      'hangar', 'embassy', 'reptilian', 'ie_high_conclave',
+      'hallway', 'ie_corridor',
     ];
     const sorted = [...this.rooms].sort((a, b) => priority.indexOf(a.type) - priority.indexOf(b.type));
     for (const r of sorted) {
@@ -940,14 +1306,11 @@ export class GameSimulation {
   }
 
   public getGoals(): GoalItem[] {
-    const powerRoomCount = this.rooms.filter((r) => r.type === 'power' || r.type === 'zeropoint' || r.type === 'aether').length;
-    const upgradedPower = this.rooms.some((r) => (r.type === 'power' || r.type === 'zeropoint' || r.type === 'aether') && r.level >= 2);
-    const hasCouncil = this.rooms.some((r) => r.type === 'reptilian');
+    const rating = this.computeRating();
     const avgSat =
       this.agents.length > 0
         ? Math.round(this.agents.reduce((s, a) => s + a.happiness, 0) / this.agents.length)
         : 88;
-    const rating = this.computeRating();
 
     const make = (
       id: string,
@@ -973,16 +1336,104 @@ export class GameSimulation {
       };
     };
 
+    if (this.tier === 2) {
+      const hasBanquet = this.rooms.some((r) => r.type === 'ie_banquet');
+      const hasDarkEnergy = this.rooms.some((r) => r.type === 'ie_dark_energy');
+      const hasToxin = this.rooms.some((r) => r.type === 'ie_venom_foundry');
+      const hasConclave = this.rooms.some((r) => r.type === 'ie_high_conclave');
+      const hasChaos = this.rooms.some((r) => r.type === 'ie_chaos_reactor');
+      return [
+        make(
+          'ie_orchid_harvest',
+          'Cultivate Poison Orchids & Worm Feed',
+          'Grow poisonous orchids & industrial grub larvae to feed both Tail-Car workers and Noble elites.',
+          this.supplies.food >= 20 && this.supplies.snacks >= 16 ? 1 : 0,
+          1,
+          3500,
+          6
+        ),
+        make(
+          'ie_first_banquet',
+          'Open Gilded Scale Banquet',
+          'Reach 12 RP and construct the gilded banquet buffet hall for Inner Earth Reptilian aristocrats.',
+          hasBanquet ? 1 : 0,
+          1,
+          5500,
+          8
+        ),
+        make(
+          'ie_dark_energy',
+          'Tap Dark Energy Abyssal Well',
+          'Unlock at 22 RP to harvest +920 MW from negative-pressure vacuum wells.',
+          hasDarkEnergy ? 1 : 0,
+          1,
+          9000,
+          12
+        ),
+        make(
+          'ie_toxin_atelier',
+          'Build Haute Toxin Synthesizer',
+          'Unlock at 32 RP to refine poisonous orchid nectar inside sleek Armani glassware.',
+          hasToxin ? 1 : 0,
+          1,
+          10500,
+          14
+        ),
+        make(
+          'ie_conclave',
+          'Convene Sovereign Archon Hall',
+          'Reach 45 RP and excavate the colossal 16-wide Sovereign Archon Hall.',
+          hasConclave ? 1 : 0,
+          1,
+          16000,
+          18
+        ),
+        make(
+          'ie_chaos_power',
+          'Ignite Paradox Rift Singularity',
+          'Reach 55 RP and construct the ultimate chaotic power core below Level S8 (+2,200 MW).',
+          hasChaos ? 1 : 0,
+          1,
+          28000,
+          30
+        ),
+        make(
+          'ie_sat_goal',
+          'Maintain 88% Dominion Satisfaction',
+          'Balance lower-caste rations, sleek science salons, and deep elevator capacity.',
+          avgSat,
+          88,
+          7500,
+          10,
+          '%'
+        ),
+        make(
+          'ie_five_star',
+          'Achieve 5-Star Inner Earth Citadel',
+          'Reach maximum prestige across the 16-floor Inner Earth metropolis.',
+          rating,
+          5,
+          35000,
+          25,
+          '★'
+        ),
+      ];
+    }
+
+    const powerRoomCount = this.rooms.filter((r) => r.type === 'power' || r.type === 'zeropoint' || r.type === 'aether').length;
+    const upgradedPower = this.rooms.some((r) => (r.type === 'power' || r.type === 'zeropoint' || r.type === 'aether') && r.level >= 2);
+    const hasCouncil = this.rooms.some((r) => r.type === 'reptilian');
     const hasArmory = this.rooms.some((r) => r.type === 'armory');
     const hasMemory = this.rooms.some((r) => r.type === 'memory');
     const hasHydrofarm = this.rooms.some((r) => r.type === 'hydrofarm');
     const hasAether = this.rooms.some((r) => r.type === 'aether');
     const breakroomStocked = this.rooms.some((r) => r.type === 'breakroom' && (r.inventory?.stock ?? 0) >= 8);
+
     return [
       make(
         'build_hydrofarm',
         'Run Underground Hydro-Farm',
-        'Tap your Hydro-Farm to harvest fresh Food & Snacks, or enable auto-harvest so Mess & Break Room stay stocked.',
+        'Tap your Hydro-Farm to harvest fresh Food & Snacks, or enable auto-harvest so Cafeteria & Lounge stay stocked.',
         hasHydrofarm ? 1 : 0,
         1,
         900,
@@ -991,7 +1442,7 @@ export class GameSimulation {
       make(
         'stock_breakroom',
         'Restock Snack Lounge',
-        'Select your Break Room & Snacks chamber and restock snacks (or enable auto-restock when supply arrives).',
+        'Select your Break Room & Snacks chamber and restock snacks (or enable auto-restock).',
         breakroomStocked ? 1 : 0,
         1,
         750,
@@ -1018,7 +1469,7 @@ export class GameSimulation {
       make(
         'build_memory',
         'Open Neuralyzer Bureau',
-        'Reach 10 RP and build the Neuralyzer Bureau to keep Cover high and run witness debriefs.',
+        'Reach 10 RP and build the Neuralyzer Bureau to neuralyze witnesses and boost Cover.',
         hasMemory ? 1 : 0,
         1,
         1800,
@@ -1036,21 +1487,11 @@ export class GameSimulation {
       make(
         'print_life',
         'Bio-Print New Resident',
-        'Open Manage → Roster and grow a new MIB Agent, Scientist, or Grey in your Bio Lab.',
+        'Select your Bio Lab and incubate a new alien specimen until the tank drains and opens.',
         this.printedCount,
         1,
         950,
         4
-      ),
-      make(
-        'alien_satisfaction',
-        'Hit 85% Base Satisfaction',
-        'Balance Lodging, Rations, Utilities, and elevator wait times so aliens tip bonus credits.',
-        avgSat,
-        85,
-        1400,
-        5,
-        '%'
       ),
       make(
         'build_council',
@@ -1064,21 +1505,21 @@ export class GameSimulation {
       make(
         'build_aether',
         'Construct Free Energy Harvester',
-        'Reach 65 RP and build the toroidal Free Energy Harvester on Level 06–09 below Zero-Point for +260 MW free power.',
+        'Reach 65 RP and build the toroidal Free Energy Harvester on Level 06–09 for +260 MW free power.',
         hasAether ? 1 : 0,
         1,
         5200,
         18
       ),
       make(
-        'reach_3star',
-        'Reach 3-Star Black Site',
-        'Grow rooms, population, and Research Points to unlock Black Site clearance.',
-        rating,
-        3,
-        4500,
-        15,
-        '★'
+        'reach_million_descent',
+        'Earn 1,000,000 CR · Descend to Inner Earth',
+        'Accumulate 1,000,000 CR in Base 1 to unlock the 1:10 descent into the 2X-scale Inner Earth Reptilian Dominion.',
+        Math.round(this.credits),
+        TIER1_DESCENT_GOAL_CR,
+        25000,
+        20,
+        ' CR'
       ),
     ];
   }
@@ -1092,38 +1533,99 @@ export class GameSimulation {
     this.dailyBookingRevenue += goal.rewardCredits;
     this.dailyIncome += goal.rewardCredits;
     soundEngine.playUpgradeStar();
-    this.pushNotification(`Goal claimed: +${goal.rewardCredits.toLocaleString()} CR · +${goal.rewardRp} RP`, 'success');
+    const cur = this.getLayoutConfig().currencyLabel;
+    this.pushNotification(`Goal claimed: +${goal.rewardCredits.toLocaleString()} ${cur} · +${goal.rewardRp} RP`, 'success');
     this.saveToLocal();
     return true;
   }
 
-  public generateBooking(templateOverride?: (typeof BOOKING_TEMPLATES)[number]): void {
+  public generateBooking(templateOverride?: (typeof TIER1_BOOKING_TEMPLATES)[number]): void {
     const pendingCount = this.bookings.filter((b) => b.status === 'pending').length;
-    if (pendingCount >= 4) return;
-    const availableTypes = new Set(this.rooms.map((r) => r.type));
-    const eligible = BOOKING_TEMPLATES.filter((t) => availableTypes.has(t.targetType));
-    const pool = eligible.length > 0 ? eligible : BOOKING_TEMPLATES.slice(0, 4);
-    const tpl = templateOverride ?? pool[Math.floor(Math.random() * pool.length)];
+    if (pendingCount >= 5) return;
 
+    const templates = this.tier === 2 ? TIER2_BOOKING_TEMPLATES : TIER1_BOOKING_TEMPLATES;
+    const availableTypes = new Set(this.rooms.map((r) => r.type));
+    const eligible = templates.filter((t) => availableTypes.has(t.targetType));
+    const pool = eligible.length > 0 ? eligible : templates.slice(0, 4);
+
+    // 38% chance to spawn an explicit rival bid against an existing pending booking to showcase Booking Collisions!
+    const existingPending = this.bookings.filter((b) => b.status === 'pending');
+    let tpl = templateOverride ?? pool[Math.floor(Math.random() * pool.length)];
+    if (!templateOverride && existingPending.length > 0 && !this.activeCollision && Math.random() < 0.38) {
+      const targetMatch = templates.filter((t) => t.targetType === existingPending[0].targetType);
+      if (targetMatch.length > 0) {
+        tpl = targetMatch[Math.floor(Math.random() * targetMatch.length)];
+      }
+    }
+
+    // Add slight competitive bid variance (+/- 25%) so highest-bidder selection matters
+    const bidVariance = 0.8 + Math.random() * 0.55;
     const newBooking: BookingRequest = {
       id: nextId('bk'),
       ...tpl,
+      payoutCredits: Math.round(tpl.payoutCredits * bidVariance),
       expiresInSec: 95 + Math.floor(Math.random() * 40),
       status: 'pending',
     };
     this.bookings.unshift(newBooking);
-    if (this.bookings.length > 6) this.bookings.length = 6;
+    if (this.bookings.length > 8) this.bookings.length = 8;
 
-    // Auto-accept when policy checkbox is enabled and target room exists
-    if (this.policies.autoAcceptBookings && availableTypes.has(newBooking.targetType)) {
+    // Detect booking collision when 2+ pending bookings compete for the same room type
+    const competing = this.bookings.filter(
+      (b) => b.status === 'pending' && b.targetType === newBooking.targetType
+    );
+
+    if (competing.length >= 2) {
+      if (this.policies.autoPickHighestBidder) {
+        const sorted = [...competing].sort((a, b) => b.payoutCredits - a.payoutCredits);
+        const winner = sorted[0];
+        const losers = sorted.slice(1).map((l) => l.id);
+        this.bookings = this.bookings.filter((b) => !losers.includes(b.id));
+        this.acceptBooking(winner.id);
+        this.pushNotification(
+          `Auto-picked highest bidder: ${winner.guestName} (+${winner.payoutCredits.toLocaleString()} ${this.getLayoutConfig().currencyLabel})`,
+          'success'
+        );
+        return;
+      }
+
+      if (!this.activeCollision && availableTypes.has(newBooking.targetType)) {
+        this.activeCollision = {
+          id: nextId('col'),
+          roomType: newBooking.targetType,
+          candidates: competing.slice(0, 3),
+        };
+        soundEngine.playElevatorDing();
+        return;
+      }
+    }
+
+    if (this.policies.autoAcceptBookings && availableTypes.has(newBooking.targetType) && competing.length < 2) {
       this.acceptBooking(newBooking.id);
     }
+  }
+
+  public resolveCollision(winnerBookingId: string): boolean {
+    if (!this.activeCollision) return false;
+    const loserIds = this.activeCollision.candidates
+      .filter((c) => c.id !== winnerBookingId)
+      .map((c) => c.id);
+    this.activeCollision = null;
+    this.bookings = this.bookings.filter((b) => !loserIds.includes(b.id));
+    return this.acceptBooking(winnerBookingId);
+  }
+
+  public dismissCollision(): void {
+    this.activeCollision = null;
+    soundEngine.playClick();
   }
 
   public acceptBooking(bookingId: string): boolean {
     const booking = this.bookings.find((b) => b.id === bookingId && b.status === 'pending');
     if (!booking) return false;
-    const targetRoom = this.rooms.find((r) => r.type === booking.targetType) ?? this.rooms.find((r) => r.type !== 'lobby' && r.type !== 'hallway');
+    const targetRoom =
+      this.rooms.find((r) => r.type === booking.targetType) ??
+      this.rooms.find((r) => r.type !== 'lobby' && r.type !== 'hallway' && r.type !== 'ie_lobby' && r.type !== 'ie_corridor');
     if (!targetRoom) {
       soundEngine.playError();
       this.pushNotification(`Build ${ROOM_CATALOG[booking.targetType].shortName} first.`, 'warning');
@@ -1132,7 +1634,6 @@ export class GameSimulation {
 
     booking.status = 'accepted';
     this.acceptedBookingCount += 1;
-    // Pay 50% deposit upfront, 50% completion bonus quickly
     const deposit = Math.round(booking.payoutCredits * 0.5);
     const balance = booking.payoutCredits - deposit;
     this.credits += deposit;
@@ -1142,14 +1643,14 @@ export class GameSimulation {
     targetRoom.totalRevenue += booking.payoutCredits;
 
     for (let i = 0; i < booking.guestsCount; i += 1) {
-      this.spawnAgent(booking.species, 0, 5.5 + i * 0.6, targetRoom.type);
+      this.spawnAgent(booking.species, 0, 6.5 + i * 0.6, targetRoom.type);
     }
 
-    this.addFloatingText(`+${deposit.toLocaleString()} CR`, targetRoom.col + targetRoom.width / 2, targetRoom.floor, '#2DD4BF');
-    this.pushNotification(`Accepted: ${booking.guestName} (+${booking.payoutCredits.toLocaleString()} CR total)`, 'success');
+    const cur = this.getLayoutConfig().currencyLabel;
+    this.addFloatingText(`+${deposit.toLocaleString()} ${cur}`, targetRoom.col + targetRoom.width / 2, targetRoom.floor, '#2DD4BF');
+    this.pushNotification(`Accepted: ${booking.guestName} (+${booking.payoutCredits.toLocaleString()} ${cur})`, 'success');
     soundEngine.playCash();
 
-    // Schedule balance payment shortly after arrival
     setTimeout(() => {
       if (this.rooms.some((r) => r.id === targetRoom.id)) {
         this.credits += balance;
@@ -1173,25 +1674,37 @@ export class GameSimulation {
     if (!room || !room.inventory) return false;
     const inv = room.inventory;
 
-    if (room.type === 'hydrofarm') {
-      const foodGain = 4 + Math.max(0, Math.floor(inv.stock * 0.5)) + (room.level - 1) * 2;
-      const snackGain = 3 + (room.level - 1) * 2;
+    if (room.type === 'hydrofarm' || room.type === 'ie_worm_nursery') {
+      const foodGain = (room.type === 'ie_worm_nursery' ? 7 : 4) + Math.max(0, Math.floor(inv.stock * 0.5)) + (room.level - 1) * 2;
+      const snackGain = (room.type === 'ie_worm_nursery' ? 4 : 3) + (room.level - 1) * 2;
       this.supplies.food = Math.min(99, this.supplies.food + foodGain);
       this.supplies.snacks = Math.min(99, this.supplies.snacks + snackGain);
       inv.stock = Math.max(1, Math.min(inv.maxStock, inv.stock + 2));
       this.addFloatingText(`+${foodGain} Food · +${snackGain} Snacks`, room.col + room.width * 0.5, room.floor, '#4ADE80');
-      this.pushNotification(`Harvested +${foodGain} Food & +${snackGain} Snacks into Base Supply.`, 'success');
+      this.pushNotification(`Harvested +${foodGain} Food & +${snackGain} Snacks into Supply.`, 'success');
       soundEngine.playCash();
       this.saveToLocal();
       return true;
     }
 
-    if (room.type === 'utilities') {
-      const partsGain = 4 + (room.level - 1) * 2;
+    if (room.type === 'ie_orchid_house') {
+      const snackGain = 7 + (room.level - 1) * 3;
+      this.supplies.snacks = Math.min(99, this.supplies.snacks + snackGain);
+      this.research += 2.5;
+      inv.stock = Math.max(2, Math.min(inv.maxStock, inv.stock + 2));
+      this.addFloatingText(`+${snackGain} Nectar · +2.5 RP`, room.col + room.width * 0.5, room.floor, '#EC4899');
+      this.pushNotification(`Harvested +${snackGain} Exotic Orchid Nectar & +2.5 RP.`, 'success');
+      soundEngine.playCash();
+      this.saveToLocal();
+      return true;
+    }
+
+    if (room.type === 'utilities' || room.type === 'ie_geothermal') {
+      const partsGain = (room.type === 'ie_geothermal' ? 7 : 4) + (room.level - 1) * 2;
       this.supplies.parts = Math.min(99, this.supplies.parts + partsGain);
       inv.stock = inv.maxStock;
       this.addFloatingText(`+${partsGain} Parts`, room.col + room.width * 0.5, room.floor, '#67E8F9');
-      this.pushNotification(`Fabricated +${partsGain} Maintenance Parts into Base Supply.`, 'success');
+      this.pushNotification(`Fabricated +${partsGain} Maintenance Parts into Supply.`, 'success');
       soundEngine.playBuild();
       this.saveToLocal();
       return true;
@@ -1216,15 +1729,14 @@ export class GameSimulation {
       return true;
     }
 
-    // Fallback: order emergency delivery for credits
     if (this.credits < inv.restockCost) {
       soundEngine.playError();
-      this.pushNotification(`Need ${inv.restockCost} CR or harvest ${inv.supplyType} first.`, 'warning');
+      this.pushNotification(`Need ${inv.restockCost} ${this.getLayoutConfig().currencyLabel} or harvest ${inv.supplyType} first.`, 'warning');
       return false;
     }
     this.credits -= inv.restockCost;
     inv.stock = inv.maxStock;
-    this.addFloatingText(`-${inv.restockCost} CR · Stocked`, room.col + room.width * 0.5, room.floor, '#EAB656');
+    this.addFloatingText(`-${inv.restockCost} · Stocked`, room.col + room.width * 0.5, room.floor, '#EAB656');
     this.pushNotification(`Emergency delivery restocked ${ROOM_CATALOG[room.type].shortName}.`, 'success');
     soundEngine.playCash();
     this.saveToLocal();
@@ -1235,30 +1747,43 @@ export class GameSimulation {
     const room = this.rooms.find((r) => r.id === roomId);
     if (!room || !room.inventory) return;
     room.inventory.autoAction = !room.inventory.autoAction;
-    if (room.type === 'hydrofarm') {
+    if (room.type === 'hydrofarm' || room.type === 'ie_worm_nursery') {
       this.policies.autoHarvestFarms = room.inventory.autoAction;
     }
     soundEngine.playClick();
     this.saveToLocal();
   }
 
-  public startBioPrint(roomId: string, species: SpeciesType = 'grey', variant?: AlienVariant): boolean {
-    const lab = this.rooms.find((r) => r.id === roomId && (r.type === 'research' || r.type === 'vault'));
+  private getBioPrintCost(species: SpeciesType): number {
+    if (this.tier === 2) {
+      return species === 'noble' ? 2400 : species === 'reptilian' ? 1750 : 1100;
+    }
+    return species === 'grey' ? 680 : species === 'reptilian' ? 950 : species === 'scientist' ? 420 : 320;
+  }
+
+  public startBioPrint(roomId: string, species: SpeciesType = 'grey', variant?: AlienVariant, quiet = false): boolean {
+    const lab = this.rooms.find((r) => r.id === roomId && this.isBioPrinterRoom(r.type));
     if (!lab || !lab.bioPrinter) return false;
     if (!lab.powered) {
-      soundEngine.playError();
-      this.pushNotification('Power up this Bio Lab before printing.', 'warning');
+      if (!quiet) {
+        soundEngine.playError();
+        this.pushNotification('Power up this Lab before printing.', 'warning');
+      }
       return false;
     }
     if (lab.bioPrinter.phase !== 'idle') {
-      soundEngine.playError();
-      this.pushNotification('Bio-Printer tank is currently cycling.', 'info');
+      if (!quiet) {
+        soundEngine.playError();
+        this.pushNotification('Incubation tank is currently cycling.', 'info');
+      }
       return false;
     }
-    const cost = species === 'grey' ? 680 : species === 'reptilian' ? 950 : species === 'scientist' ? 420 : 320;
+    const cost = this.getBioPrintCost(species);
     if (this.credits < cost) {
-      soundEngine.playError();
-      this.pushNotification(`Need ${cost} CR to bio-print ${species}.`, 'warning');
+      if (!quiet) {
+        soundEngine.playError();
+        this.pushNotification(`Need ${cost} ${this.getLayoutConfig().currencyLabel}.`, 'warning');
+      }
       return false;
     }
     const chosenVariant: AlienVariant =
@@ -1271,35 +1796,42 @@ export class GameSimulation {
     lab.bioPrinter.targetVariant = chosenVariant;
     this.bioPrintCooldown = 3;
     this.addFloatingText(`Incubating ${variantLabel(chosenVariant)}`, lab.col + lab.width * 0.5, lab.floor, '#5EEAD4');
-    this.pushNotification(`Tank incubating ${species === 'operative' ? 'MIB Agent' : variantLabel(chosenVariant)}...`, 'info');
-    soundEngine.playBuild();
+    if (!quiet) {
+      soundEngine.playBuild();
+    }
     this.saveToLocal();
     return true;
   }
 
-  public toggleBioPrinterAuto(roomId: string): void {
+  public toggleBioPrinterAuto(roomId: string, preferredSpecies?: SpeciesType, preferredVariant?: AlienVariant): void {
     const lab = this.rooms.find((r) => r.id === roomId && r.bioPrinter);
     if (!lab || !lab.bioPrinter) return;
     lab.bioPrinter.autoPrint = !lab.bioPrinter.autoPrint;
+    if (lab.bioPrinter.autoPrint && lab.bioPrinter.phase === 'idle') {
+      if (preferredSpecies) lab.bioPrinter.targetSpecies = preferredSpecies;
+      if (preferredVariant) lab.bioPrinter.targetVariant = preferredVariant;
+      if (lab.powered) {
+        this.startBioPrint(lab.id, lab.bioPrinter.targetSpecies, lab.bioPrinter.targetVariant, false);
+        return;
+      }
+    }
     soundEngine.playClick();
     this.saveToLocal();
   }
 
   public bioPrintAgent(species: SpeciesType, variant?: AlienVariant): boolean {
-    const idleLab = this.rooms.find(
-      (r) => (r.type === 'research' || r.type === 'vault') && r.powered && r.bioPrinter?.phase === 'idle'
-    );
+    const idleLab = this.rooms.find((r) => this.isBioPrinterRoom(r.type) && r.powered && r.bioPrinter?.phase === 'idle');
     if (idleLab) {
       return this.startBioPrint(idleLab.id, species, variant);
     }
-    const anyLab = this.rooms.find((r) => (r.type === 'research' || r.type === 'vault') && r.powered);
+    const anyLab = this.rooms.find((r) => this.isBioPrinterRoom(r.type) && r.powered);
     if (!anyLab) {
       soundEngine.playError();
-      this.pushNotification('Build a powered Bio Lab to print new life.', 'warning');
+      this.pushNotification('Build a powered Lab to print new residents.', 'warning');
       return false;
     }
     soundEngine.playError();
-    this.pushNotification('Bio-Printer tank is currently incubating — wait for hatch to open.', 'info');
+    this.pushNotification('Lab tank is currently incubating — wait for hatch to open.', 'info');
     return false;
   }
 
@@ -1308,26 +1840,59 @@ export class GameSimulation {
       soundEngine.playError();
       return false;
     }
-    const commandCount = this.rooms.filter((r) => r.type === 'command' && r.powered).length;
-    const amount = 1600 + commandCount * 500;
+    const cmdType: RoomType = this.tier === 2 ? 'ie_throne_ops' : 'command';
+    const commandCount = this.rooms.filter((r) => r.type === cmdType && r.powered).length;
+    const amount = this.tier === 2 ? 4800 + commandCount * 1600 : 1600 + commandCount * 500;
     this.credits += amount;
     this.dailyIncome += amount;
     this.dailyBookingRevenue += amount;
     this.grantCooldown = 45;
-    this.pushNotification(`Command Grant wired: +${amount.toLocaleString()} CR`, 'success');
+    this.pushNotification(`Command Grant wired: +${amount.toLocaleString()} ${this.getLayoutConfig().currencyLabel}`, 'success');
     soundEngine.playCash();
     this.saveToLocal();
     return true;
   }
 
-  public resolveEvent(choiceId: string): void {
+  private pickBestEventChoice(ev: ActiveEvent): EventChoice | null {
+    const affordable = ev.choices.filter(
+      (c) => !(c.creditsDelta && c.creditsDelta < 0 && this.credits < -c.creditsDelta)
+    );
+    if (affordable.length === 0) return null;
+
+    const creditWeight = this.tier === 2 ? 120 : 40;
+    const scored = [...affordable].sort((a, b) => {
+      const scoreChoice = (c: EventChoice): number =>
+        (c.coverBoost ?? 0) * 18 +
+        (c.satisfactionDelta ?? 0) * 14 +
+        (c.rpDelta ?? 0) * 12 +
+        (c.spawnCount ?? 0) * 20 +
+        (c.creditsDelta ?? 0) / creditWeight;
+      return scoreChoice(b) - scoreChoice(a);
+    });
+    return scored[0] ?? null;
+  }
+
+  private autoResolveActiveEvent(): void {
+    if (!this.activeEvent) return;
+    const best = this.pickBestEventChoice(this.activeEvent);
+    if (best) {
+      this.resolveEvent(best.id, true);
+    } else {
+      const title = this.activeEvent.title;
+      this.activeEvent = null;
+      this.eventTimer = 34 + Math.random() * 16;
+      this.pushNotification(`Auto-dispatch skipped (low funds): ${title}`, 'warning');
+    }
+  }
+
+  public resolveEvent(choiceId: string, isAuto = false): void {
     if (!this.activeEvent) return;
     const choice: EventChoice | undefined = this.activeEvent.choices.find((c) => c.id === choiceId);
     if (!choice) return;
 
     if (choice.creditsDelta && choice.creditsDelta < 0 && this.credits < -choice.creditsDelta) {
       soundEngine.playError();
-      this.pushNotification(`Need ${(-choice.creditsDelta).toLocaleString()} CR for that option.`, 'warning');
+      this.pushNotification(`Need ${(-choice.creditsDelta).toLocaleString()} ${this.getLayoutConfig().currencyLabel}.`, 'warning');
       return;
     }
 
@@ -1351,12 +1916,19 @@ export class GameSimulation {
     }
     if (choice.spawnSpecies && choice.spawnCount) {
       for (let i = 0; i < choice.spawnCount; i += 1) {
-        this.spawnAgent(choice.spawnSpecies, 0, 5.5 + i * 0.6);
+        this.spawnAgent(choice.spawnSpecies, 0, 6.5 + i * 0.6);
       }
     }
 
-    soundEngine.playUpgradeStar();
-    this.pushNotification(`${this.activeEvent.title}: ${choice.label}`, 'info');
+    if (!isAuto) {
+      soundEngine.playUpgradeStar();
+    }
+    this.pushNotification(
+      isAuto
+        ? `Auto-dispatch (${this.activeEvent.title}): ${choice.label}`
+        : `${this.activeEvent.title}: ${choice.label}`,
+      'info'
+    );
     this.activeEvent = null;
     this.eventTimer = 34 + Math.random() * 16;
     this.saveToLocal();
@@ -1376,17 +1948,21 @@ export class GameSimulation {
 
   public canPlaceRoom(type: RoomType, floor: number, col: number): { ok: boolean; reason?: string } {
     const def = ROOM_CATALOG[type];
+    const cfg = this.getLayoutConfig();
+    if (def.tier !== this.tier) {
+      return { ok: false, reason: 'Wrong base sector' };
+    }
     if (floor < def.minFloor || floor > def.maxFloor) {
-      return { ok: false, reason: `Requires level ${FLOOR_LABELS[def.minFloor]}–${FLOOR_LABELS[def.maxFloor]}` };
+      return { ok: false, reason: `Requires L${cfg.floorLabels[def.minFloor]}–${cfg.floorLabels[def.maxFloor]}` };
     }
     if (this.research < def.unlockRp) {
       return { ok: false, reason: `Requires ${def.unlockRp} RP` };
     }
-    if (col < 0 || col + def.width > GRID_COLS) {
+    if (col < 0 || col + def.width > cfg.gridCols) {
       return { ok: false, reason: 'Out of excavation bounds' };
     }
     if (this.credits < def.cost) {
-      return { ok: false, reason: `Need ${def.cost.toLocaleString()} CR` };
+      return { ok: false, reason: `Need ${def.cost.toLocaleString()} ${cfg.currencyLabel}` };
     }
     for (const r of this.rooms) {
       if (r.floor !== floor) continue;
@@ -1411,17 +1987,18 @@ export class GameSimulation {
       return false;
     }
     const def = ROOM_CATALOG[type];
+    const cfg = this.getLayoutConfig();
     this.credits -= def.cost;
     const room = this.createRoom(type, floor, col, 1);
     this.rooms.push(room);
-    if (type === 'transit') {
+    if (this.isTransitRoom(type)) {
       const ts = this.ensureTrainState(room.id, 2.5);
       if (!this.train.hubRoomId) {
         this.train = ts;
       }
     }
     this.recomputePower();
-    this.addFloatingText(`-${def.cost.toLocaleString()} CR`, col + def.width / 2, floor, '#EAB656');
+    this.addFloatingText(`-${def.cost.toLocaleString()} ${cfg.currencyLabel}`, col + def.width / 2, floor, '#EAB656');
     soundEngine.playBuild();
     this.selectedRoomId = room.id;
     this.selectedShaftId = null;
@@ -1430,8 +2007,9 @@ export class GameSimulation {
   }
 
   public canPlaceElevator(floor: number, col: number): { ok: boolean; reason?: string; cost: number; mode: 'extend' | 'new' } {
-    if (floor < 0 || floor > MAX_FLOOR) return { ok: false, reason: 'Out of bounds', cost: 0, mode: 'new' };
-    if (col < 0 || col >= GRID_COLS) return { ok: false, reason: 'Out of bounds', cost: 0, mode: 'new' };
+    const cfg = this.getLayoutConfig();
+    if (floor < 0 || floor > cfg.maxFloor) return { ok: false, reason: 'Out of bounds', cost: 0, mode: 'new' };
+    if (col < 0 || col >= cfg.gridCols) return { ok: false, reason: 'Out of bounds', cost: 0, mode: 'new' };
 
     for (const r of this.rooms) {
       if (r.floor === floor && col >= r.col && col < r.col + r.width) {
@@ -1445,15 +2023,15 @@ export class GameSimulation {
         return { ok: false, reason: 'Shaft already exists here', cost: 0, mode: 'extend' };
       }
       const delta = floor < existing.topFloor ? existing.topFloor - floor : floor - existing.bottomFloor;
-      const cost = delta * ELEVATOR_COST_PER_FLOOR;
-      if (this.credits < cost) return { ok: false, reason: `Need ${cost.toLocaleString()} CR`, cost, mode: 'extend' };
+      const cost = delta * cfg.elevatorCostPerFloor;
+      if (this.credits < cost) return { ok: false, reason: `Need ${cost.toLocaleString()} ${cfg.currencyLabel}`, cost, mode: 'extend' };
       return { ok: true, cost, mode: 'extend' };
     }
 
     const span = Math.max(2, floor + 1);
-    const cost = span * ELEVATOR_COST_PER_FLOOR + 450;
+    const cost = span * cfg.elevatorCostPerFloor + cfg.elevatorCostPerFloor;
     if (this.credits < cost) {
-      return { ok: false, reason: `Need ${cost.toLocaleString()} CR`, cost, mode: 'new' };
+      return { ok: false, reason: `Need ${cost.toLocaleString()} ${cfg.currencyLabel}`, cost, mode: 'new' };
     }
     return { ok: true, cost, mode: 'new' };
   }
@@ -1466,12 +2044,13 @@ export class GameSimulation {
       return false;
     }
 
+    const cfg = this.getLayoutConfig();
     const existing = this.shafts.find((s) => s.col === col);
     if (existing) {
       if (floor < existing.topFloor) existing.topFloor = floor;
       if (floor > existing.bottomFloor) existing.bottomFloor = floor;
       this.credits -= check.cost;
-      this.addFloatingText(`-${check.cost.toLocaleString()} CR`, col + 0.5, floor, '#EAB656');
+      this.addFloatingText(`-${check.cost.toLocaleString()} ${cfg.currencyLabel}`, col + 0.5, floor, '#EAB656');
       soundEngine.playBuild();
       this.selectedShaftId = existing.id;
       this.selectedRoomId = null;
@@ -1483,7 +2062,7 @@ export class GameSimulation {
     for (let f = 0; f <= maxStart; f += 1) {
       if (this.rooms.some((r) => r.floor === f && col >= r.col && col < r.col + r.width)) {
         soundEngine.playError();
-        this.pushNotification(`Shaft blocked on level ${FLOOR_LABELS[f]}`, 'warning');
+        this.pushNotification(`Shaft blocked on level ${cfg.floorLabels[f]}`, 'warning');
         return false;
       }
     }
@@ -1498,7 +2077,7 @@ export class GameSimulation {
     };
     this.shafts.push(shaft);
     this.recomputePower();
-    this.addFloatingText(`-${check.cost.toLocaleString()} CR`, col + 0.5, floor, '#EAB656');
+    this.addFloatingText(`-${check.cost.toLocaleString()} ${cfg.currencyLabel}`, col + 0.5, floor, '#EAB656');
     soundEngine.playBuild();
     this.selectedShaftId = shaft.id;
     this.selectedRoomId = null;
@@ -1509,21 +2088,22 @@ export class GameSimulation {
   public addElevatorCar(shaftId: string): boolean {
     const shaft = this.shafts.find((s) => s.id === shaftId);
     if (!shaft) return false;
+    const cfg = this.getLayoutConfig();
     if (shaft.cars.length >= MAX_CARS_PER_SHAFT) {
       soundEngine.playError();
       this.pushNotification('Shaft at maximum car capacity.', 'warning');
       return false;
     }
-    if (this.credits < ELEVATOR_CAR_COST) {
+    if (this.credits < cfg.elevatorCarCost) {
       soundEngine.playError();
-      this.pushNotification(`Need ${ELEVATOR_CAR_COST.toLocaleString()} CR for extra car.`, 'warning');
+      this.pushNotification(`Need ${cfg.elevatorCarCost.toLocaleString()} ${cfg.currencyLabel} for extra car.`, 'warning');
       return false;
     }
-    this.credits -= ELEVATOR_CAR_COST;
+    this.credits -= cfg.elevatorCarCost;
     const startFloor = Math.round((shaft.topFloor + shaft.bottomFloor) / 2);
     shaft.cars.push(this.createCar(startFloor));
     this.recomputePower();
-    this.addFloatingText(`+1 Car`, shaft.col + 0.5, startFloor, '#38BDF8');
+    this.addFloatingText('+1 Car', shaft.col + 0.5, startFloor, '#38BDF8');
     soundEngine.playBuild();
     this.saveToLocal();
     return true;
@@ -1531,16 +2111,17 @@ export class GameSimulation {
 
   public upgradeRoom(roomId: string): boolean {
     const room = this.rooms.find((r) => r.id === roomId);
-    if (!room || room.type === 'lobby' || room.type === 'hallway') return false;
+    if (!room || room.type === 'lobby' || room.type === 'hallway' || room.type === 'ie_lobby' || room.type === 'ie_corridor') return false;
     if (room.level >= 3) {
       soundEngine.playError();
       return false;
     }
     const def = ROOM_CATALOG[room.type];
+    const cfg = this.getLayoutConfig();
     const cost = Math.round(def.cost * (room.level === 1 ? 0.65 : 1.1));
     if (this.credits < cost) {
       soundEngine.playError();
-      this.pushNotification(`Need ${cost.toLocaleString()} CR to upgrade.`, 'warning');
+      this.pushNotification(`Need ${cost.toLocaleString()} ${cfg.currencyLabel} to upgrade.`, 'warning');
       return false;
     }
     this.credits -= cost;
@@ -1556,9 +2137,9 @@ export class GameSimulation {
     const roomIdx = this.rooms.findIndex((r) => r.floor === floor && col >= r.col && col < r.col + r.width);
     if (roomIdx >= 0) {
       const room = this.rooms[roomIdx];
-      if (room.type === 'lobby') {
+      if (room.type === 'lobby' || room.type === 'ie_lobby') {
         soundEngine.playError();
-        this.pushNotification('Surface Outpost cannot be demolished.', 'warning');
+        this.pushNotification('Entry Gatehouse cannot be demolished.', 'warning');
         return false;
       }
       const refund = Math.round(ROOM_CATALOG[room.type].cost * 0.45);
@@ -1573,7 +2154,7 @@ export class GameSimulation {
       if (this.selectedRoomId === room.id) this.selectedRoomId = null;
       delete this.trains[room.id];
       if (this.train.hubRoomId === room.id) {
-        const nextHub = this.rooms.find((r) => r.type === 'transit');
+        const nextHub = this.rooms.find((r) => this.isTransitRoom(r.type));
         this.train = nextHub
           ? this.ensureTrainState(nextHub.id, 4.0)
           : {
@@ -1585,7 +2166,7 @@ export class GameSimulation {
             };
       }
       this.recomputePower();
-      this.addFloatingText(`+${refund.toLocaleString()} CR`, room.col + room.width / 2, room.floor, '#86EFAC');
+      this.addFloatingText(`+${refund.toLocaleString()}`, room.col + room.width / 2, room.floor, '#86EFAC');
       soundEngine.playDemolish();
       this.saveToLocal();
       return true;
@@ -1662,32 +2243,42 @@ export class GameSimulation {
 
   private getNeedLabelForRoom(type: RoomType): string {
     switch (type) {
-      case 'quarters': return 'Rest';
-      case 'mess': return 'Rations';
+      case 'quarters':
+      case 'ie_bunks':
+      case 'ie_penthouse': return 'Rest';
+      case 'mess':
+      case 'ie_canteen':
+      case 'ie_banquet': return 'Buffet';
       case 'breakroom': return 'Snacks';
-      case 'hydrofarm': return 'Harvest';
+      case 'hydrofarm':
+      case 'ie_worm_nursery': return 'Harvest';
+      case 'ie_orchid_house': return 'Orchids';
       case 'research':
-      case 'vault': return 'Bio-Lab';
-      case 'command': return 'Briefing';
+      case 'vault':
+      case 'ie_armani_lab':
+      case 'ie_venom_foundry': return 'Science';
+      case 'command':
+      case 'ie_throne_ops': return 'Council';
       case 'training': return 'Drills';
       case 'armory': return 'Gear';
-      case 'memory': return 'Debrief';
+      case 'memory':
+      case 'ie_neuro_salon': return 'Neuralyze';
       case 'hangar': return 'Flight';
       case 'power':
       case 'zeropoint': return 'Reactor';
-      case 'aether': return 'Free Energy';
-      case 'utilities': return 'Utilities';
+      case 'aether':
+      case 'ie_free_energy': return 'Free Energy';
+      case 'ie_dark_energy': return 'Dark Energy';
+      case 'ie_chaos_reactor': return 'Paradox Rift';
+      case 'utilities':
+      case 'ie_geothermal': return 'Thermal';
       case 'embassy':
-      case 'reptilian': return 'Summit';
+      case 'reptilian':
+      case 'ie_high_conclave': return 'Summit';
       default: return 'Transit';
     }
   }
 
-  /**
-   * Q3-style fuzzy utility ranking: multiplies weighted desirability across
-   * species affinity, need urgency, room inventory fullness, power state,
-   * vertical distance cost, crowding penalty, and subtle stochastic tie-break.
-   */
   private rankDestinationRoomsQ3(
     species: SpeciesType,
     currentFloor: number,
@@ -1695,7 +2286,16 @@ export class GameSimulation {
   ): { room: PlacedRoom; score: number; reason: string } | null {
     const reachable = this.getReachableFloorsFrom(currentFloor);
     const candidates = this.rooms.filter((r) => {
-      if (r.type === 'lobby' || r.type === 'hallway' || r.type === 'transit') return false;
+      if (
+        r.type === 'lobby' ||
+        r.type === 'hallway' ||
+        r.type === 'transit' ||
+        r.type === 'ie_lobby' ||
+        r.type === 'ie_corridor' ||
+        r.type === 'ie_rail'
+      ) {
+        return false;
+      }
       if (!reachable.includes(r.floor)) return false;
       const cap = ROOM_CATALOG[r.type].capacity + (r.level - 1) * 2;
       return r.occupantIds.length < cap;
@@ -1703,55 +2303,55 @@ export class GameSimulation {
     if (candidates.length === 0) return null;
 
     let best: { room: PlacedRoom; score: number; reason: string } | null = null;
-    const moraleUrgency = Math.max(0, (82 - happiness) / 50); // 0..1+
+    const moraleUrgency = Math.max(0, (82 - happiness) / 50);
 
     for (const r of candidates) {
       const def = ROOM_CATALOG[r.type];
       const cap = Math.max(1, def.capacity + (r.level - 1) * 2);
 
-      // Base species affinity (Q3 weapon/item weight style)
       let score = def.preferredSpecies.includes(species) ? 58 : 26;
       let reason = def.preferredSpecies.includes(species) ? 'Affinity' : 'Duty';
 
-      if (species === 'reptilian' && (r.type === 'reptilian' || r.type === 'aether')) {
+      if (species === 'noble' && (r.type === 'ie_banquet' || r.type === 'ie_high_conclave' || r.type === 'ie_orchid_house' || r.type === 'ie_armani_lab')) {
         score += 38;
-        reason = r.type === 'aether' ? 'Free Energy' : 'VIP Summit';
+        reason = r.type === 'ie_orchid_house' ? 'Venom Flora' : 'Haute Gala';
+      } else if (species === 'worker' && (r.type === 'ie_worm_nursery' || r.type === 'ie_canteen' || r.type === 'ie_bunks' || r.type === 'ie_geothermal')) {
+        score += 34;
+        reason = r.type === 'ie_worm_nursery' ? 'Nursery' : 'Caste Shift';
+      } else if (species === 'reptilian' && (r.type === 'reptilian' || r.type === 'aether' || r.type === 'ie_throne_ops' || r.type === 'ie_high_conclave' || r.type === 'ie_chaos_reactor')) {
+        score += 38;
+        reason = r.type === 'ie_chaos_reactor' ? 'Paradox' : r.type === 'aether' ? 'Free Energy' : 'VIP Summit';
       } else if (species === 'grey' && (r.type === 'embassy' || r.type === 'research' || r.type === 'vault' || r.type === 'aether')) {
         score += 30;
         reason = r.type === 'aether' ? 'Free Energy' : 'Tech Audit';
       } else if (species === 'operative' && (r.type === 'training' || r.type === 'armory' || r.type === 'memory')) {
         score += 24;
         reason = r.type === 'training' ? 'Tactical' : r.type === 'armory' ? 'Gear' : 'Cover Ops';
-      } else if (species === 'scientist' && (r.type === 'hydrofarm' || r.type === 'research' || r.type === 'aether')) {
-        score += 26;
-        reason = r.type === 'hydrofarm' ? 'Botany' : 'Research';
+      } else if (species === 'scientist' && (r.type === 'hydrofarm' || r.type === 'research' || r.type === 'aether' || r.type === 'ie_armani_lab' || r.type === 'ie_venom_foundry' || r.type === 'ie_dark_energy')) {
+        score += 28;
+        reason = r.type === 'ie_armani_lab' ? 'Atelier Tech' : 'Research';
       }
 
-      // Need urgency boosts Snacks, Rations & Quarters when morale drops
-      if (moraleUrgency > 0.15 && (r.type === 'breakroom' || r.type === 'mess' || r.type === 'quarters')) {
+      if (moraleUrgency > 0.15 && (r.type === 'breakroom' || r.type === 'mess' || r.type === 'quarters' || r.type === 'ie_canteen' || r.type === 'ie_bunks' || r.type === 'ie_banquet')) {
         score += moraleUrgency * 42;
-        reason = r.type === 'breakroom' ? 'Snacks' : r.type === 'mess' ? 'Hunger' : 'Rest';
+        reason = r.type === 'breakroom' ? 'Snacks' : r.type === 'quarters' || r.type === 'ie_bunks' ? 'Rest' : 'Buffet';
       }
 
-      // Inventory stock desirability multiplier (well-stocked attracts, empty repels!)
-      if (r.inventory && r.type !== 'hydrofarm' && r.type !== 'utilities') {
+      if (r.inventory && r.type !== 'hydrofarm' && r.type !== 'utilities' && r.type !== 'ie_worm_nursery' && r.type !== 'ie_orchid_house' && r.type !== 'ie_geothermal') {
         const stockRatio = r.inventory.stock / Math.max(1, r.inventory.maxStock);
-        const stockMult = 0.35 + stockRatio * 1.1; // 0.35x .. 1.45x
+        const stockMult = 0.35 + stockRatio * 1.1;
         score *= stockMult;
         if (stockRatio > 0.7 && reason === 'Duty') reason = 'Stocked';
       }
 
-      // Power & tier multiplier
       score *= r.powered ? 1.15 : 0.35;
       score += (r.level - 1) * 9;
 
-      // Distance & crowding penalty
       const floorDist = Math.abs(r.floor - currentFloor);
-      score -= floorDist * 4.5;
+      score -= floorDist * 4.2;
       const crowdRatio = r.occupantIds.length / cap;
       score -= crowdRatio * 20;
 
-      // Subtle Q3 jitter so crowds disperse naturally rather than stampeding
       score *= 0.92 + Math.random() * 0.16;
 
       if (!best || score > best.score) {
@@ -1767,15 +2367,12 @@ export class GameSimulation {
       (s) => fromFloor >= s.topFloor && fromFloor <= s.bottomFloor && toFloor >= s.topFloor && toFloor <= s.bottomFloor
     );
     if (valid.length === 0) return null;
-    // Q3 utility scoring for elevator shaft choice: queue wait + closest car distance + trip span
     return valid.sort((a, b) => {
       const loadA = this.agents.filter((ag) => ag.elevatorId === a.id && ag.state === 'waiting_elevator').length;
       const loadB = this.agents.filter((ag) => ag.elevatorId === b.id && ag.state === 'waiting_elevator').length;
       const nearestCarA = a.cars.length ? Math.min(...a.cars.map((c) => Math.abs(c.floorPos - fromFloor))) : 9;
       const nearestCarB = b.cars.length ? Math.min(...b.cars.map((c) => Math.abs(c.floorPos - fromFloor))) : 9;
-      const scoreA = loadA * 2.2 + nearestCarA;
-      const scoreB = loadB * 2.2 + nearestCarB;
-      return scoreA - scoreB;
+      return loadA * 2.2 + nearestCarA - (loadB * 2.2 + nearestCarB);
     })[0];
   }
 
@@ -1786,25 +2383,32 @@ export class GameSimulation {
     preferType?: RoomType,
     bioVariant?: AlienVariant
   ): Agent | null {
-    if (this.agents.length >= 64) return null;
+    const maxAgents = this.tier === 2 ? 78 : 64;
+    if (this.agents.length >= maxAgents) return null;
 
-    const hasTransit = this.rooms.some((r) => r.type === 'transit');
-    const hasReptilian = this.rooms.some((r) => r.type === 'reptilian');
-    const hasEmbassy = this.rooms.some((r) => r.type === 'embassy');
-    const nightBoost = this.policies.shiftMode === 'night' ? 0.14 : 0;
-
-    let pickedSpecies: SpeciesType = species ?? 'operative';
+    let pickedSpecies: SpeciesType = species ?? (this.tier === 2 ? 'reptilian' : 'operative');
     if (!species) {
       const roll = Math.random();
-      if (hasReptilian && roll > 0.78 - nightBoost * 0.5) pickedSpecies = 'reptilian';
-      else if ((hasEmbassy || hasTransit) && roll > 0.55 - nightBoost) pickedSpecies = 'grey';
-      else if (roll > 0.28) pickedSpecies = 'scientist';
-      else pickedSpecies = 'operative';
+      if (this.tier === 2) {
+        if (roll > 0.72) pickedSpecies = 'noble';
+        else if (roll > 0.48) pickedSpecies = 'reptilian';
+        else if (roll > 0.25) pickedSpecies = 'worker';
+        else pickedSpecies = 'scientist';
+      } else {
+        const hasTransit = this.rooms.some((r) => r.type === 'transit');
+        const hasReptilian = this.rooms.some((r) => r.type === 'reptilian');
+        const hasEmbassy = this.rooms.some((r) => r.type === 'embassy');
+        const nightBoost = this.policies.shiftMode === 'night' ? 0.14 : 0;
+        if (hasReptilian && roll > 0.78 - nightBoost * 0.5) pickedSpecies = 'reptilian';
+        else if ((hasEmbassy || hasTransit) && roll > 0.55 - nightBoost) pickedSpecies = 'grey';
+        else if (roll > 0.28) pickedSpecies = 'scientist';
+        else pickedSpecies = 'operative';
+      }
     }
 
-    const lobby = this.rooms.find((r) => r.type === 'lobby');
+    const lobby = this.rooms.find((r) => r.type === 'lobby' || r.type === 'ie_lobby');
     const startFloor = spawnFloor ?? 0;
-    const startCol = spawnCol ?? (lobby ? lobby.col + lobby.width - 1.2 : 6);
+    const startCol = spawnCol ?? (lobby ? lobby.col + lobby.width - 1.5 : 6);
 
     const ranked = preferType
       ? (() => {
@@ -1816,12 +2420,11 @@ export class GameSimulation {
     if (!ranked) return null;
     const dest = ranked.room;
 
-    // Assign alien morphotype matching the Bio Lab tanks for greys/reptilians (or explicit print)
     const pickedVariant: AlienVariant =
       bioVariant ??
       (pickedSpecies === 'grey' && Math.random() < 0.65
         ? BIO_VARIANTS[Math.floor(Math.random() * BIO_VARIANTS.length)]
-        : pickedSpecies === 'reptilian' && Math.random() < 0.35
+        : pickedSpecies === 'reptilian' && Math.random() < 0.25
           ? 'serpent'
           : 'standard');
 
@@ -1833,7 +2436,7 @@ export class GameSimulation {
       id: nextId('ag'),
       species: pickedSpecies,
       bioVariant: pickedVariant,
-      name: pickedVariant !== 'standard' ? `${names[Math.floor(Math.random() * names.length)]}` : names[Math.floor(Math.random() * names.length)],
+      name: names[Math.floor(Math.random() * names.length)],
       roleTitle: pickedVariant !== 'standard' ? variantLabel(pickedVariant) : roles[Math.floor(Math.random() * roles.length)],
       currentNeed: this.getNeedLabelForRoom(dest.type),
       aiScore: ranked.score,
@@ -1871,9 +2474,10 @@ export class GameSimulation {
   }
 
   public getSnapshot(): GameSnapshot {
+    const cfg = this.getLayoutConfig();
     const { produced, used } = this.getPowerStats();
     const surplus = Math.max(0, produced - used);
-    const energySurplusRate = surplus * 14; // CR per game day-equivalent displayed cleanly
+    const energySurplusRate = surplus * 14;
     const dailyUpkeep = this.getDailyUpkeep();
     const queuedCount = this.agents.filter((a) => a.state === 'waiting_elevator').length;
     const avgHappiness =
@@ -1888,10 +2492,28 @@ export class GameSimulation {
       scientist: 0,
       grey: 0,
       reptilian: 0,
+      worker: 0,
+      noble: 0,
     };
     for (const a of this.agents) speciesCounts[a.species] += 1;
 
+    const upperBaseSimulatedDailyNet =
+      this.tier === 1 ? this.estimateSimulatedDailyNet() : this.tier1SimulatedDailyNet;
+    const upperBaseRemittancePerDay =
+      this.tier2Unlocked && upperBaseSimulatedDailyNet > 0
+        ? Math.round(upperBaseSimulatedDailyNet / TIER2_EXCHANGE_DIVISOR)
+        : 0;
+
     return {
+      tier: this.tier,
+      tier2Unlocked: this.tier2Unlocked,
+      canDescendToTier2: this.tier === 1 && this.credits >= TIER1_DESCENT_GOAL_CR,
+      descendOfferDismissed: this.descendOfferDismissed,
+      upperBaseCredits: this.tier === 1 ? Math.round(this.credits) : this.tier1CreditsSnapshot,
+      upperBaseSimulatedDailyNet,
+      upperBaseRemittancePerDay,
+      upperBaseTotalRemitted: Math.round(this.tier2TotalRemittedFromT1),
+      currencyLabel: cfg.currencyLabel,
       credits: Math.round(this.credits),
       research: Number(this.research.toFixed(1)),
       powerProduced: produced,
@@ -1909,7 +2531,7 @@ export class GameSimulation {
       dailyBookingRevenue: Math.round(this.dailyBookingRevenue),
       dailyEnergyIncome: Math.round(this.dailyEnergyIncome),
       dailyUpkeep,
-      roomCount: this.rooms.filter((r) => r.type !== 'lobby' && r.type !== 'hallway').length,
+      roomCount: this.rooms.filter((r) => r.type !== 'lobby' && r.type !== 'hallway' && r.type !== 'ie_lobby' && r.type !== 'ie_corridor').length,
       elevatorCount: this.shafts.length,
       queuedCount,
       selectedRoomId: this.selectedRoomId,
@@ -1923,11 +2545,12 @@ export class GameSimulation {
       unclaimedGoals: goals.filter((g) => g.completed && !g.claimed).length,
       bookings: [...this.bookings],
       pendingBookings: this.bookings.filter((b) => b.status === 'pending').length,
+      activeCollision: this.activeCollision,
       activeEvent: this.activeEvent,
       ledger: [...this.ledger],
-      bioLabCount: this.rooms.filter((r) => (r.type === 'research' || r.type === 'vault') && r.powered).length,
+      bioLabCount: this.rooms.filter((r) => this.isBioPrinterRoom(r.type) && r.powered).length,
       bioPrintCooldown: Math.max(0, Math.ceil(this.bioPrintCooldown)),
-      bioPrintCost: 420,
+      bioPrintCost: this.tier === 2 ? 1750 : 420,
       agentsSummary: this.agents.map((a) => ({
         id: a.id,
         name: a.name,
@@ -1947,7 +2570,7 @@ export class GameSimulation {
 
   public computeRating(): number {
     const pop = Math.max(this.agents.length, Math.min(40, this.totalVisits));
-    const roomCount = this.rooms.filter((r) => r.type !== 'lobby' && r.type !== 'hallway').length;
+    const roomCount = this.rooms.filter((r) => r.type !== 'lobby' && r.type !== 'hallway' && r.type !== 'ie_lobby' && r.type !== 'ie_corridor').length;
     let rating = 1;
     for (const t of STAR_THRESHOLDS) {
       if (pop >= t.minPop && roomCount >= t.minRooms && this.research >= t.minResearch) {
@@ -1975,10 +2598,49 @@ export class GameSimulation {
     this.simTime += scaledDt;
 
     // 1. Clock progression (1 game hour ~= 4.5s at 1x)
-    this.hour += scaledDt / 4.5;
+    const hoursStep = scaledDt / 4.5;
+    this.hour += hoursStep;
     if (this.hour >= 24) {
       this.hour -= 24;
       this.day += 1;
+    }
+
+    // 1b. Simulated Upper Base (Tier 1) passive income while playing Tier 2 — zero CPU burden!
+    if (this.tier === 2 && this.tier1SimulatedDailyNet > 0) {
+      const iePerDay = this.tier1SimulatedDailyNet / TIER2_EXCHANGE_DIVISOR;
+      const gain = (iePerDay / 24) * hoursStep;
+      this.credits += gain;
+      this.dailyIncome += gain;
+      this.dailyBookingRevenue += gain;
+      this.tier2TotalRemittedFromT1 += gain;
+      this.remittanceToastAccum += scaledDt;
+      if (this.remittanceToastAccum >= 28) {
+        this.remittanceToastAccum = 0;
+        const gate = this.rooms.find((r) => r.type === 'ie_lobby');
+        if (gate) {
+          this.addFloatingText(`+${Math.round(iePerDay * 0.25).toLocaleString()} Base1 (1:10)`, gate.col + gate.width * 0.5, 0, '#EAB656');
+        }
+      }
+    }
+
+    // 1c. Ambient Inner Earth scenery reptilians patrolling Floor 0 promenade
+    if (this.tier === 2 && this.sceneryActors.length > 0) {
+      const maxCol = this.getLayoutConfig().gridCols - 2;
+      for (const sc of this.sceneryActors) {
+        if (sc.pauseTimer > 0) {
+          sc.pauseTimer -= scaledDt;
+          continue;
+        }
+        const dx = sc.targetCol - sc.xCol;
+        if (Math.abs(dx) < 0.25) {
+          sc.pauseTimer = 1.2 + Math.random() * 2.5;
+          sc.targetCol = 2 + Math.random() * (maxCol - 2);
+        } else {
+          sc.facing = dx > 0 ? 1 : -1;
+          sc.xCol += sc.facing * sc.speed * scaledDt;
+          sc.walkPhase += scaledDt * 7.5;
+        }
+      }
     }
 
     // 2. Surplus Energy Grid export income every ~5 sim seconds
@@ -1988,28 +2650,39 @@ export class GameSimulation {
       const { produced, used } = this.getPowerStats();
       const surplus = Math.max(0, produced - used);
       if (surplus > 0) {
-        const gain = Math.round(surplus * 2.5);
+        const gain = Math.round(surplus * (this.tier === 2 ? 3.8 : 2.5));
         this.credits += gain;
         this.dailyEnergyIncome += gain;
         this.dailyIncome += gain;
-        const core = this.rooms.find((r) => r.type === 'aether' || r.type === 'zeropoint' || r.type === 'power');
-        if (core) this.addFloatingText(`+${gain} MW CR`, core.col + core.width * 0.5, core.floor, '#C084FC');
+        const core = this.rooms.find(
+          (r) =>
+            r.type === 'ie_chaos_reactor' ||
+            r.type === 'ie_dark_energy' ||
+            r.type === 'ie_free_energy' ||
+            r.type === 'aether' ||
+            r.type === 'zeropoint' ||
+            r.type === 'power'
+        );
+        if (core) this.addFloatingText(`+${gain} MW`, core.col + core.width * 0.5, core.floor, '#C084FC');
       }
 
-      // Supply farming, fabrication, auto-restock & crew pairing step every 5s
       for (const r of this.rooms) {
         if (!r.powered || !r.inventory) continue;
-        if (r.type === 'hydrofarm') {
+        if (r.type === 'hydrofarm' || r.type === 'ie_worm_nursery') {
           const grown = r.level;
           r.inventory.stock = Math.min(r.inventory.maxStock, r.inventory.stock + grown);
           if (r.inventory.autoAction || this.policies.autoHarvestFarms) {
-            const foodAdd = 2 + (r.level - 1);
-            const snackAdd = 1 + (r.level - 1);
-            this.supplies.food = Math.min(99, this.supplies.food + foodAdd);
-            this.supplies.snacks = Math.min(99, this.supplies.snacks + snackAdd);
+            this.supplies.food = Math.min(99, this.supplies.food + 2 + (r.level - 1));
+            this.supplies.snacks = Math.min(99, this.supplies.snacks + 1 + (r.level - 1));
             r.inventory.stock = Math.max(2, r.inventory.stock - 1);
           }
-        } else if (r.type === 'utilities') {
+        } else if (r.type === 'ie_orchid_house') {
+          r.inventory.stock = Math.min(r.inventory.maxStock, r.inventory.stock + r.level);
+          if (r.inventory.autoAction) {
+            this.supplies.snacks = Math.min(99, this.supplies.snacks + 2 + r.level);
+            r.inventory.stock = Math.max(2, r.inventory.stock - 1);
+          }
+        } else if (r.type === 'utilities' || r.type === 'ie_geothermal') {
           if (r.inventory.autoAction && this.supplies.parts < 99) {
             this.supplies.parts = Math.min(99, this.supplies.parts + r.level);
           }
@@ -2023,7 +2696,6 @@ export class GameSimulation {
         }
       }
 
-      // Crew pairing / marriage morale supply progression
       const needs = this.getNeeds();
       if (this.supplies.food >= 8 && this.supplies.snacks >= 6 && needs.lodgingCap > this.agents.length) {
         this.supplies.pairProgress += 12;
@@ -2035,18 +2707,26 @@ export class GameSimulation {
           for (const a of this.agents) {
             a.happiness = Math.min(100, a.happiness + 4);
           }
-          const q = this.rooms.find((r) => r.type === 'quarters');
-          if (q) this.addFloatingText('New Crew Pair +Morale', q.col + q.width * 0.5, q.floor, '#F472B6');
-          this.spawnAgent('operative', q?.floor ?? 2, q ? q.col + q.width * 0.5 : 6);
+          const q = this.rooms.find((r) => r.type === 'quarters' || r.type === 'ie_bunks' || r.type === 'ie_penthouse');
+          if (q) this.addFloatingText('New Pair +Morale', q.col + q.width * 0.5, q.floor, '#F472B6');
+          this.spawnAgent(this.tier === 2 ? 'reptilian' : 'operative', q?.floor ?? 2, q ? q.col + q.width * 0.5 : 6);
         }
       }
     }
 
-    // 2b. Animated Bio-Printer tank cycle (incubating -> draining -> opening -> releasing)
+    // 2b. Animated Bio-Printer / Atelier Tank Cycle
     for (const r of this.rooms) {
       if (!r.powered || !r.bioPrinter) continue;
       const bp = r.bioPrinter;
-      if (bp.phase === 'idle') continue;
+      if (bp.phase === 'idle') {
+        if (bp.autoPrint && this.bioPrintCooldown <= 0) {
+          const nextVar = BIO_VARIANTS[(BIO_VARIANTS.indexOf(bp.targetVariant) + 1) % BIO_VARIANTS.length];
+          if (!this.startBioPrint(r.id, bp.targetSpecies, nextVar, true)) {
+            this.bioPrintCooldown = 6;
+          }
+        }
+        continue;
+      }
       if (bp.phase === 'incubating') {
         bp.progress += scaledDt / 5.2;
         if (bp.progress >= 1) {
@@ -2064,20 +2744,14 @@ export class GameSimulation {
         if (bp.progress >= 1) {
           bp.phase = 'releasing';
           bp.progress = 0;
-          const emerged = this.spawnAgent(
-            bp.targetSpecies,
-            r.floor,
-            r.col + r.width * 0.5,
-            undefined,
-            bp.targetVariant
-          );
+          const emerged = this.spawnAgent(bp.targetSpecies, r.floor, r.col + r.width * 0.5, undefined, bp.targetVariant);
           if (emerged) {
             emerged.emergeTimer = 1.6;
             this.printedCount += 1;
             this.research += 2.5;
             bp.lastPrintedName = emerged.name;
             this.addFloatingText(`Emerged: ${emerged.name}`, r.col + r.width * 0.5, r.floor, '#5EEAD4');
-            this.pushNotification(`Bio-Printer released ${emerged.name} (${variantLabel(bp.targetVariant)}) · +2.5 RP`, 'success');
+            this.pushNotification(`Tank released ${emerged.name} (${variantLabel(bp.targetVariant)}) · +2.5 RP`, 'success');
             soundEngine.playUpgradeStar();
           }
         }
@@ -2088,7 +2762,7 @@ export class GameSimulation {
           bp.progress = 0;
           if (bp.autoPrint) {
             const nextVar = BIO_VARIANTS[(BIO_VARIANTS.indexOf(bp.targetVariant) + 1) % BIO_VARIANTS.length];
-            this.startBioPrint(r.id, bp.targetSpecies, nextVar);
+            this.startBioPrint(r.id, bp.targetSpecies, nextVar, true);
           }
         }
       }
@@ -2098,8 +2772,9 @@ export class GameSimulation {
     if (this.day > this.lastDayProcessed) {
       this.lastDayProcessed = this.day;
       const upkeep = this.getDailyUpkeep();
-      const commandCount = this.rooms.filter((r) => r.type === 'command' && r.powered).length;
-      const grant = commandCount * 420;
+      const cmdType: RoomType = this.tier === 2 ? 'ie_throne_ops' : 'command';
+      const commandCount = this.rooms.filter((r) => r.type === cmdType && r.powered).length;
+      const grant = commandCount * (this.tier === 2 ? 1400 : 420);
       const netDelta = grant - upkeep;
       this.credits += netDelta;
 
@@ -2115,8 +2790,9 @@ export class GameSimulation {
       });
       if (this.ledger.length > 14) this.ledger.shift();
 
+      const cur = this.getLayoutConfig().currencyLabel;
       this.pushNotification(
-        `Day ${this.day} ledger: Income +${Math.round(totalRev).toLocaleString()} · Upkeep -${upkeep.toLocaleString()} CR`,
+        `Day ${this.day} ledger: +${Math.round(totalRev).toLocaleString()} · Upkeep -${upkeep.toLocaleString()} ${cur}`,
         totalRev >= upkeep ? 'success' : 'warning'
       );
       this.dailyIncome = 0;
@@ -2134,7 +2810,7 @@ export class GameSimulation {
     // 4. Booking queue refresh & expiry
     this.bookingTimer -= scaledDt;
     if (this.bookingTimer <= 0) {
-      this.bookingTimer = 18;
+      this.bookingTimer = 15;
       this.generateBooking();
     }
     for (let i = this.bookings.length - 1; i >= 0; i -= 1) {
@@ -2145,14 +2821,19 @@ export class GameSimulation {
       }
     }
 
-    // 5. Periodic Alien Satisfaction / Bunker Events (only during active play)
-    if (allowEvents) {
+    // 5. Periodic Satisfaction / Sector Events (only during active play)
+    if (allowEvents && !this.activeEvent) {
       this.eventTimer -= scaledDt;
       if (this.eventTimer <= 0 && this.simTime > 12) {
-        const tpl = EVENT_POOL[Math.floor(Math.random() * EVENT_POOL.length)];
+        const pool = this.tier === 2 ? TIER2_EVENT_POOL : TIER1_EVENT_POOL;
+        const tpl = pool[Math.floor(Math.random() * pool.length)];
         this.activeEvent = { id: nextId('ev'), ...tpl };
-        soundEngine.playElevatorDing();
-        this.eventTimer = 38 + Math.random() * 18;
+        if (this.policies.autoResolveDispatches) {
+          this.autoResolveActiveEvent();
+        } else {
+          soundEngine.playElevatorDing();
+          this.eventTimer = 38 + Math.random() * 18;
+        }
       }
     }
 
@@ -2168,16 +2849,16 @@ export class GameSimulation {
       r.rpProgress = (r.rpProgress + scaledDt * 0.25) % 1;
     }
 
-    // 7. Ambient spawning scaled by shift & tariff
+    // 7. Ambient spawning
     this.spawnTimer -= scaledDt;
     if (this.spawnTimer <= 0) {
       this.spawnAgent();
-      const targetPop = Math.min(48, 9 + this.rooms.length * 2.5);
+      const targetPop = Math.min(this.tier === 2 ? 72 : 56, 12 + this.rooms.length * 2.8);
       const shiftFactor = this.policies.shiftMode === 'continuous' ? 0.85 : 1.05;
-      this.spawnTimer = (this.agents.length < targetPop ? 2.1 : 5.2) * shiftFactor;
+      this.spawnTimer = (this.agents.length < targetPop ? 1.9 : 4.8) * shiftFactor;
     }
 
-    // 8. Maglev Transit Hub
+    // 8. Maglev / Spine Rail Hubs
     this.updateTrain(scaledDt);
 
     // 9. Elevators
@@ -2214,7 +2895,7 @@ export class GameSimulation {
   }
 
   private updateTrain(dt: number): void {
-    const hubs = this.rooms.filter((r) => r.type === 'transit');
+    const hubs = this.rooms.filter((r) => this.isTransitRoom(r.type));
     if (hubs.length === 0) {
       this.trains = {};
       this.train.active = false;
@@ -2223,7 +2904,6 @@ export class GameSimulation {
       return;
     }
 
-    // Prune deleted station states
     const hubIds = new Set(hubs.map((h) => h.id));
     for (const id of Object.keys(this.trains)) {
       if (!hubIds.has(id)) {
@@ -2253,24 +2933,47 @@ export class GameSimulation {
           ts.xOffset = 0;
           ts.phase = 'stopped';
           ts.timer = 4.0;
+          const isHangar = hub.type === 'hangar';
           const waveCount = hub.powered ? 3 + Math.min(2, hub.level) : 1;
           for (let i = 0; i < waveCount; i += 1) {
             const sp: SpeciesType =
-              i === 0
-                ? 'grey'
-                : i === 1 && this.rooms.some((r) => r.type === 'reptilian')
-                  ? 'reptilian'
-                  : Math.random() < 0.5
-                    ? 'scientist'
-                    : 'operative';
-            this.spawnAgent(sp, hub.floor, hub.col + 2 + i * 0.9);
+              this.tier === 2
+                ? i === 0
+                  ? 'noble'
+                  : i === 1
+                    ? 'reptilian'
+                    : i % 2 === 0
+                      ? 'worker'
+                      : 'scientist'
+                : isHangar
+                  ? i === 0
+                    ? 'grey'
+                    : i === 1 && this.rooms.some((r) => r.type === 'reptilian')
+                      ? 'reptilian'
+                      : 'operative'
+                  : i === 0
+                    ? 'grey'
+                    : i === 1 && this.rooms.some((r) => r.type === 'reptilian')
+                      ? 'reptilian'
+                      : Math.random() < 0.5
+                        ? 'scientist'
+                        : 'operative';
+            this.spawnAgent(sp, hub.floor, hub.col + 2 + i * 1.1);
           }
-          const fare = Math.round(waveCount * 85 * hub.level * tariffIncomeMult);
+          const basePerGuest = this.tier === 2 ? 260 : isHangar ? 145 : 95;
+          const fare = Math.round(waveCount * basePerGuest * hub.level * tariffIncomeMult);
           this.credits += fare;
           this.dailyRoomRevenue += fare;
           this.dailyIncome += fare;
           hub.totalRevenue += fare;
-          this.addFloatingText(`+${fare} CR`, hub.col + hub.width / 2, hub.floor, '#2DD4BF');
+          hub.totalVisits += waveCount;
+          this.totalVisits += waveCount;
+          this.addFloatingText(
+            `${isHangar ? 'Flight ' : ''}+${fare} ${this.getLayoutConfig().currencyLabel}`,
+            hub.col + hub.width / 2,
+            hub.floor,
+            isHangar ? '#60A5FA' : '#2DD4BF'
+          );
         }
       } else if (ts.phase === 'stopped') {
         ts.timer -= dt;
@@ -2288,13 +2991,12 @@ export class GameSimulation {
       }
     });
 
-    // Keep legacy primary reference synced to first hub
     this.train = this.trains[hubs[0].id];
   }
 
   private updateElevators(dt: number): void {
-    const MAX_SPEED = 2.8;
-    const ACCEL = 5.6;
+    const MAX_SPEED = this.tier === 2 ? 3.5 : 2.8;
+    const ACCEL = 6.2;
 
     for (const shaft of this.shafts) {
       const waitingOnShaft = this.agents.filter((a) => a.elevatorId === shaft.id && a.state === 'waiting_elevator');
@@ -2378,7 +3080,6 @@ export class GameSimulation {
           continue;
         }
 
-        // Q3 utility scoring for elevator car dispatch: distance, patience/wait time, VIP priority, onboard urgency
         let bestFloor = car.targetFloor;
         if (bestFloor === null || !targetFloors.has(bestFloor)) {
           let bestUtility = -Infinity;
@@ -2388,11 +3089,11 @@ export class GameSimulation {
             const waitingHere = waitingOnShaft.filter((w) => w.floor === f);
             const maxWait = waitingHere.length ? Math.max(...waitingHere.map((w) => w.waitTime)) : 0;
             const hasVip =
-              updatedPassengers.some((p) => p.targetFloor === f && (p.species === 'reptilian' || p.species === 'grey')) ||
-              waitingHere.some((w) => w.species === 'reptilian' || w.species === 'grey');
+              updatedPassengers.some((p) => p.targetFloor === f && (p.species === 'reptilian' || p.species === 'grey' || p.species === 'noble')) ||
+              waitingHere.some((w) => w.species === 'reptilian' || w.species === 'grey' || w.species === 'noble');
             const alignedDir = car.direction === 0 || Math.sign(f - car.floorPos) === car.direction;
 
-            let utility = 100 - dist * 14;
+            let utility = 100 - dist * 12;
             if (hasOnboard) utility += 32;
             utility += waitingHere.length * 10 + Math.min(40, maxWait * 3.5);
             if (hasVip) utility += 16;
@@ -2437,7 +3138,7 @@ export class GameSimulation {
   }
 
   private updateAgents(dt: number): void {
-    const WALK_SPEED = 2.25;
+    const WALK_SPEED = this.tier === 2 ? 2.75 : 2.25;
     const needs = this.getNeeds();
     const needsPenalty =
       (needs.lodgingCap < needs.lodgingNeed ? 1 : 0) +
@@ -2474,7 +3175,7 @@ export class GameSimulation {
             if (!room.occupantIds.includes(a.id)) room.occupantIds.push(a.id);
             a.currentNeed = this.getNeedLabelForRoom(room.type);
             a.state = 'in_room';
-            a.roomTimer = 4.2 + Math.random() * 4.5;
+            a.roomTimer = 4.6 + Math.random() * 4.5;
           } else {
             a.state = 'leaving_to_exit';
             a.targetCol = a.exitCol;
@@ -2491,11 +3192,18 @@ export class GameSimulation {
           if (room) {
             room.occupantIds = room.occupantIds.filter((id) => id !== a.id);
             const def = ROOM_CATALOG[room.type];
-            const speciesMult = a.species === 'reptilian' ? 1.6 : a.species === 'grey' ? 1.35 : 1.0;
+            const speciesMult =
+              a.species === 'noble'
+                ? 1.85
+                : a.species === 'reptilian'
+                  ? 1.6
+                  : a.species === 'grey'
+                    ? 1.35
+                    : 1.0;
             const levelMult = 1 + (room.level - 1) * 0.45;
             const powerMult = room.powered ? 1.0 : 0.4;
             let stockMult = 1.0;
-            if (room.inventory && room.type !== 'hydrofarm' && room.type !== 'utilities') {
+            if (room.inventory && room.type !== 'hydrofarm' && room.type !== 'utilities' && room.type !== 'ie_worm_nursery' && room.type !== 'ie_orchid_house' && room.type !== 'ie_geothermal') {
               if (room.inventory.stock > 0) {
                 room.inventory.stock -= 1;
                 stockMult = 1.25;
@@ -2515,7 +3223,7 @@ export class GameSimulation {
               room.totalVisits += 1;
               this.totalVisits += 1;
               this.addFloatingText(`+${earn}`, room.col + room.width * 0.5, room.floor, '#EAB656');
-              if (earn >= 280) soundEngine.playCash();
+              if (earn >= 400) soundEngine.playCash();
             }
             if (room.powered && needsPenalty === 0) {
               a.happiness = Math.min(100, a.happiness + 8);

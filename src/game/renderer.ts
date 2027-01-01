@@ -1,22 +1,27 @@
 import { GameSimulation } from './simulation';
 import {
   Agent,
+  BaseTier,
   ElevatorShaft,
   FLOOR_H,
-  FLOOR_LABELS,
   FLOOR_SLAB_H,
   GRID_COLS,
   MAX_FLOOR,
   PlacedRoom,
   ROOM_CATALOG,
   RoomType,
+  SceneryActor,
+  SpeciesType,
+  TIER2_ART,
   TILE_W,
+  TierLayoutConfig,
   ToolType,
+  getTierConfig,
 } from './types';
 
 export interface CameraState {
-  x: number; // world px offset
-  y: number; // world px offset
+  x: number;
+  y: number;
   zoom: number;
 }
 
@@ -29,12 +34,21 @@ export const WORLD_SURFACE_Y = 360;
 export const WORLD_WIDTH = GRID_COLS * TILE_W;
 export const WORLD_HEIGHT = WORLD_SURFACE_Y + (MAX_FLOOR + 1) * FLOOR_H + 220;
 
-export function getFloorTopY(floor: number): number {
-  return WORLD_SURFACE_Y + floor * FLOOR_H;
+export function getWorldDimensions(tier: BaseTier) {
+  const cfg = getTierConfig(tier);
+  return {
+    cfg,
+    width: cfg.gridCols * cfg.tileW,
+    height: WORLD_SURFACE_Y + (cfg.maxFloor + 1) * cfg.floorH + 260,
+  };
 }
 
-export function getFloorBaseY(floor: number): number {
-  return WORLD_SURFACE_Y + (floor + 1) * FLOOR_H - FLOOR_SLAB_H;
+export function getFloorTopY(floor: number, cfg: TierLayoutConfig = getTierConfig(1)): number {
+  return WORLD_SURFACE_Y + floor * cfg.floorH;
+}
+
+export function getFloorBaseY(floor: number, cfg: TierLayoutConfig = getTierConfig(1)): number {
+  return WORLD_SURFACE_Y + (floor + 1) * cfg.floorH - cfg.floorSlabH;
 }
 
 function hashNoise(n: number): number {
@@ -42,9 +56,16 @@ function hashNoise(n: number): number {
   return x - Math.floor(x);
 }
 
+type ActorPose =
+  | { kind: 'walk'; x: number; y: number; facing: -1 | 1; phase: number }
+  | { kind: 'sit'; x: number; y: number; facing: -1 | 1 }
+  | { kind: 'sleep'; x: number; y: number; facing: -1 | 1; blanketColor?: string }
+  | { kind: 'queue'; x: number; y: number; facing: -1 | 1 }
+  | { kind: 'flash_handler'; x: number; y: number; facing: -1 | 1; flashing: boolean };
+
 export class BaseRenderer {
-  private rockPattern: CanvasPattern | null = null;
-  private rockCanvas: HTMLCanvasElement | null = null;
+  private rockPatternT1: CanvasPattern | null = null;
+  private rockPatternT2: CanvasPattern | null = null;
   private roomImages: Map<string, HTMLImageElement> = new Map();
 
   private getRoomImage(path?: string): HTMLImageElement | null {
@@ -64,41 +85,51 @@ export class BaseRenderer {
     x: number,
     y: number,
     w: number,
-    h: number
+    h: number,
+    cropInset = 0
   ): void {
-    const ir = img.naturalWidth / img.naturalHeight;
+    const baseW = img.naturalWidth * (1 - cropInset * 2);
+    const baseH = img.naturalHeight * (1 - cropInset * 2);
+    const baseX = img.naturalWidth * cropInset;
+    const baseY = img.naturalHeight * cropInset;
+
+    const ir = baseW / baseH;
     const tr = w / h;
-    let sx = 0;
-    let sy = 0;
-    let sw = img.naturalWidth;
-    let sh = img.naturalHeight;
+    let sx = baseX;
+    let sy = baseY;
+    let sw = baseW;
+    let sh = baseH;
     if (ir > tr) {
-      sw = img.naturalHeight * tr;
-      sx = (img.naturalWidth - sw) * 0.5;
+      sw = baseH * tr;
+      sx = baseX + (baseW - sw) * 0.5;
     } else {
-      sh = img.naturalWidth / tr;
-      sy = (img.naturalHeight - sh) * 0.5;
+      sh = baseW / tr;
+      sy = baseY + (baseH - sh) * 0.5;
     }
     ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
   }
 
-  private ensureRockPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
-    if (this.rockPattern) return this.rockPattern;
+  private ensureRockPattern(ctx: CanvasRenderingContext2D, tier: BaseTier): CanvasPattern | null {
+    if (tier === 1 && this.rockPatternT1) return this.rockPatternT1;
+    if (tier === 2 && this.rockPatternT2) return this.rockPatternT2;
+
     const c = document.createElement('canvas');
     c.width = 160;
     c.height = 160;
     const rctx = c.getContext('2d');
     if (!rctx) return null;
 
-    rctx.fillStyle = '#171516';
+    rctx.fillStyle = tier === 2 ? '#121017' : '#171516';
     rctx.fillRect(0, 0, 160, 160);
 
-    // Subtle stratified basalt & warm iron rock grain
     for (let i = 0; i < 48; i += 1) {
       const y = hashNoise(i * 3.1) * 160;
       const h = 4 + hashNoise(i * 7.7) * 14;
-      const tone = 22 + Math.floor(hashNoise(i * 11.3) * 20);
-      rctx.fillStyle = `rgba(${tone + 6}, ${tone + 2}, ${tone}, 0.45)`;
+      const tone = (tier === 2 ? 18 : 22) + Math.floor(hashNoise(i * 11.3) * 18);
+      rctx.fillStyle =
+        tier === 2
+          ? `rgba(${tone + 4}, ${tone}, ${tone + 10}, 0.5)`
+          : `rgba(${tone + 6}, ${tone + 2}, ${tone}, 0.45)`;
       rctx.beginPath();
       rctx.moveTo(0, y);
       for (let x = 0; x <= 160; x += 20) {
@@ -110,19 +141,28 @@ export class BaseRenderer {
       rctx.fill();
     }
 
-    // Rock crevices / highlights
     for (let i = 0; i < 90; i += 1) {
       const x = hashNoise(i * 19.7) * 160;
       const y = hashNoise(i * 23.1) * 160;
       const w = 6 + hashNoise(i * 5.9) * 18;
       const h = 2 + hashNoise(i * 13.7) * 6;
-      rctx.fillStyle = i % 3 === 0 ? 'rgba(130, 108, 86, 0.08)' : 'rgba(5, 4, 6, 0.35)';
+      rctx.fillStyle =
+        tier === 2
+          ? i % 9 === 0
+            ? 'rgba(45, 212, 191, 0.08)'
+            : i % 5 === 0
+              ? 'rgba(234, 182, 86, 0.06)'
+              : 'rgba(4, 3, 8, 0.42)'
+          : i % 3 === 0
+            ? 'rgba(130, 108, 86, 0.08)'
+            : 'rgba(5, 4, 6, 0.35)';
       rctx.fillRect(x, y, w, h);
     }
 
-    this.rockCanvas = c;
-    this.rockPattern = ctx.createPattern(c, 'repeat');
-    return this.rockPattern;
+    const pattern = ctx.createPattern(c, 'repeat');
+    if (tier === 2) this.rockPatternT2 = pattern;
+    else this.rockPatternT1 = pattern;
+    return pattern;
   }
 
   public screenToWorld(sx: number, sy: number, cam: CameraState): { wx: number; wy: number } {
@@ -132,10 +172,11 @@ export class BaseRenderer {
     };
   }
 
-  public worldToCell(wx: number, wy: number): HoverCell | null {
-    const col = Math.floor(wx / TILE_W);
-    const floor = Math.floor((wy - WORLD_SURFACE_Y) / FLOOR_H);
-    if (col < 0 || col >= GRID_COLS || floor < 0 || floor > MAX_FLOOR) return null;
+  public worldToCell(wx: number, wy: number, tier: BaseTier = 1): HoverCell | null {
+    const cfg = getTierConfig(tier);
+    const col = Math.floor(wx / cfg.tileW);
+    const floor = Math.floor((wy - WORLD_SURFACE_Y) / cfg.floorH);
+    if (col < 0 || col >= cfg.gridCols || floor < 0 || floor > cfg.maxFloor) return null;
     return { floor, col };
   }
 
@@ -148,66 +189,213 @@ export class BaseRenderer {
     activeTool: ToolType,
     hover: HoverCell | null
   ): void {
-    // Base backdrop fill
+    const cfg = sim.getLayoutConfig();
+    const worldW = cfg.gridCols * cfg.tileW;
+    const worldH = WORLD_SURFACE_Y + (cfg.maxFloor + 1) * cfg.floorH + 260;
+
     ctx.save();
-    ctx.fillStyle = '#0B0D11';
+    ctx.fillStyle = sim.tier === 2 ? '#09070D' : '#0B0D11';
     ctx.fillRect(0, 0, viewW, viewH);
 
-    // Apply camera transform
     ctx.translate(cam.x, cam.y);
     ctx.scale(cam.zoom, cam.zoom);
 
     const t = sim.simTime;
 
-    // 1. Sky & mountain surface backdrop (spans wider than world)
-    this.drawSurfaceSkyAndMountains(ctx, sim.hour, t);
+    // 1. Upper Horizon: Mountain Surface (Tier 1) or Hollow Inner Earth Cavern + Reptilians (Tier 2)
+    if (sim.tier === 2) {
+      this.drawInnerEarthScenery(ctx, sim.sceneryActors, t, cfg, worldW);
+    } else {
+      this.drawSurfaceSkyAndMountains(ctx, sim.hour, t, worldW);
+    }
 
     // 2. Subterranean rock body
-    this.drawSubterraneanRock(ctx);
+    this.drawSubterraneanRock(ctx, cfg, worldW, worldH);
 
-    // 3. Faint excavation grid lines for buildable tiles (only subtle)
-    this.drawBuildGrid(ctx, activeTool);
+    // 3. Faint excavation grid lines
+    this.drawBuildGrid(ctx, activeTool, cfg, worldW);
 
-    // 4. Floor level brass markers along the left edge
-    this.drawFloorMarkers(ctx);
+    // 4. Floor markers along the left edge
+    this.drawFloorMarkers(ctx, cfg);
 
-    // 5. Draw all placed rooms (except transit overlay train which renders on top)
+    // 5. All placed rooms (empty architectural interiors + animated equipment + live in_room actors)
     for (const room of sim.rooms) {
-      this.drawRoom(ctx, room, sim, t);
+      this.drawRoom(ctx, room, sim, t, cfg);
     }
 
-    // 6. Draw elevator shafts (behind agents walking into them, framing cars nicely)
+    // 6. Elevator shafts & cars
     for (const shaft of sim.shafts) {
-      this.drawElevatorShaft(ctx, shaft, sim, t);
+      this.drawElevatorShaft(ctx, shaft, sim, t, cfg);
     }
 
-    // 7. Draw agents walking and waiting
+    // 7. Agents walking corridors & waiting at elevators
     for (const agent of sim.agents) {
       if (agent.state === 'riding_elevator' || agent.state === 'in_room') continue;
-      this.drawAgent(ctx, agent, t);
+      this.drawAgent(ctx, agent, t, cfg);
     }
 
-    // 8. Subtle carved rock ceiling lip overlapping each floor slab for authentic cross-section depth
-    this.drawCrossSectionLips(ctx, sim);
+    // 8. Cross-section floor slab lips
+    this.drawCrossSectionLips(ctx, cfg, worldW);
 
     // 9. Selection highlight
-    this.drawSelection(ctx, sim, t);
+    this.drawSelection(ctx, sim, t, cfg);
 
     // 10. Placement ghost preview
     if (hover && activeTool !== 'select') {
-      this.drawHoverPreview(ctx, sim, activeTool, hover);
+      this.drawHoverPreview(ctx, sim, activeTool, hover, cfg);
     }
 
-    // 11. Floating credit/tier texts
-    this.drawFloatingTexts(ctx, sim);
+    // 11. Floating texts
+    this.drawFloatingTexts(ctx, sim, cfg);
 
     ctx.restore();
   }
 
-  private drawSurfaceSkyAndMountains(ctx: CanvasRenderingContext2D, hour: number, t: number): void {
+  private drawInnerEarthScenery(
+    ctx: CanvasRenderingContext2D,
+    sceneryActors: SceneryActor[],
+    t: number,
+    cfg: TierLayoutConfig,
+    worldW: number
+  ): void {
     const padX = 960;
     const x0 = -padX;
-    const w = WORLD_WIDTH + padX * 2;
+    const w = worldW + padX * 2;
+    const skyTop = -620;
+    const skyBottom = WORLD_SURFACE_Y + 40;
+
+    // Deep hollow-earth cavern vault backdrop
+    const grad = ctx.createLinearGradient(0, skyTop, 0, skyBottom);
+    grad.addColorStop(0, '#0D0B18');
+    grad.addColorStop(0.45, '#191C2B');
+    grad.addColorStop(0.85, '#1A2D33');
+    grad.addColorStop(1, '#1A1412');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x0, skyTop, w, skyBottom - skyTop);
+
+    const skyImg = this.getRoomImage(TIER2_ART.innerEarthSky);
+    if (skyImg) {
+      ctx.save();
+      ctx.globalAlpha = 0.94;
+      this.drawCoverImage(ctx, skyImg, -320, -520, worldW + 640, WORLD_SURFACE_Y + 520);
+      ctx.restore();
+      // Atmospheric depth blend at edges
+      const edgeFade = ctx.createLinearGradient(x0, 0, worldW + padX, 0);
+      edgeFade.addColorStop(0, 'rgba(9, 7, 13, 0.92)');
+      edgeFade.addColorStop(0.14, 'rgba(9, 7, 13, 0)');
+      edgeFade.addColorStop(0.86, 'rgba(9, 7, 13, 0)');
+      edgeFade.addColorStop(1, 'rgba(9, 7, 13, 0.92)');
+      ctx.fillStyle = edgeFade;
+      ctx.fillRect(x0, skyTop, w, skyBottom - skyTop);
+    }
+
+    // Pulsing Inner Earth central core sun above the cavern spires
+    const coreX = worldW * 0.5;
+    const coreY = WORLD_SURFACE_Y - 380;
+    const corePulse = 0.28 + 0.14 * Math.sin(t * 1.8);
+    const sunHalo = ctx.createRadialGradient(coreX, coreY, 16, coreX, coreY, 440);
+    sunHalo.addColorStop(0, `rgba(254, 240, 138, ${corePulse + 0.24})`);
+    sunHalo.addColorStop(0.35, `rgba(245, 158, 11, ${corePulse * 0.7})`);
+    sunHalo.addColorStop(0.75, 'rgba(20, 184, 166, 0.12)');
+    sunHalo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = sunHalo;
+    ctx.fillRect(x0, skyTop, w, skyBottom - skyTop);
+
+    // Drifting geothermal bioluminescent spores & river shimmers
+    for (let i = 0; i < 42; i += 1) {
+      const sx = ((hashNoise(i * 17.3) * worldW) + Math.sin(t * 0.4 + i) * 32);
+      const sy = WORLD_SURFACE_Y - 50 - ((t * 16 + i * 29) % 340);
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(94, 234, 212, 0.55)' : 'rgba(253, 224, 71, 0.45)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.2 + (i % 2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Gilded obsidian promenade walkway along the cavern shelf
+    ctx.fillStyle = '#1E1A18';
+    ctx.fillRect(-160, WORLD_SURFACE_Y - 14, worldW + 320, 16);
+    ctx.fillStyle = 'rgba(234, 182, 86, 0.45)';
+    ctx.fillRect(-160, WORLD_SURFACE_Y - 14, worldW + 320, 2.5);
+
+    // Animated Reptilians & Nobles strolling along the Inner Earth cavern promenade!
+    for (const actor of sceneryActors) {
+      this.drawSceneryReptilian(ctx, actor, WORLD_SURFACE_Y - 13, t, cfg);
+    }
+  }
+
+  private drawSceneryReptilian(
+    ctx: CanvasRenderingContext2D,
+    actor: SceneryActor,
+    baseY: number,
+    t: number,
+    cfg: TierLayoutConfig
+  ): void {
+    const px = actor.xCol * cfg.tileW;
+    const walking = actor.pauseTimer <= 0;
+    const bob = walking ? Math.abs(Math.sin(actor.walkPhase)) * 3.5 : 0;
+
+    ctx.save();
+    ctx.translate(px, baseY);
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 13, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, -bob);
+
+    if (actor.species === 'noble') {
+      // Tall Haute-Armani Inner Earth Noble in obsidian & champagne-gold cloak
+      const cloak = ctx.createLinearGradient(-12, -50, 12, 0);
+      cloak.addColorStop(0, '#18181B');
+      cloak.addColorStop(0.55, '#27272A');
+      cloak.addColorStop(1, '#09090B');
+      ctx.fillStyle = cloak;
+      ctx.beginPath();
+      ctx.moveTo(-11, 0);
+      ctx.lineTo(-7, -48);
+      ctx.lineTo(7, -48);
+      ctx.lineTo(11, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FDE047';
+      ctx.fillRect(-1.5, -47, 3, 42);
+      ctx.fillStyle = '#84CC16';
+      ctx.beginPath();
+      ctx.ellipse(0, -56, 8, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(actor.facing * 3 - 1, -58, 3, 2);
+    } else {
+      const robe = ctx.createLinearGradient(-11, -44, 11, 0);
+      robe.addColorStop(0, '#9F1239');
+      robe.addColorStop(0.5, '#6E1D24');
+      robe.addColorStop(1, '#3B0A10');
+      ctx.fillStyle = robe;
+      ctx.beginPath();
+      ctx.moveTo(-11, 0);
+      ctx.lineTo(-7.5, -43);
+      ctx.lineTo(7.5, -43);
+      ctx.lineTo(11, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#EAB656';
+      ctx.fillRect(-2, -41, 4, 38);
+      ctx.fillStyle = '#658541';
+      ctx.beginPath();
+      ctx.ellipse(0, -51, 8.2, 7.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FDE047';
+      ctx.fillRect(actor.facing * 3 - 1, -53, 2.8, 2.2);
+    }
+    ctx.restore();
+    void t;
+  }
+
+  private drawSurfaceSkyAndMountains(ctx: CanvasRenderingContext2D, hour: number, t: number, worldW: number): void {
+    const padX = 960;
+    const x0 = -padX;
+    const w = worldW + padX * 2;
     const skyTop = -480;
     const skyBottom = WORLD_SURFACE_Y + 60;
 
@@ -227,7 +415,7 @@ export class BaseRenderer {
     ctx.fillStyle = grad;
     ctx.fillRect(x0, skyTop, w, skyBottom - skyTop);
 
-    const sunGrad = ctx.createRadialGradient(WORLD_WIDTH * 0.68, WORLD_SURFACE_Y - 24, 20, WORLD_WIDTH * 0.68, WORLD_SURFACE_Y - 24, 620);
+    const sunGrad = ctx.createRadialGradient(worldW * 0.68, WORLD_SURFACE_Y - 24, 20, worldW * 0.68, WORLD_SURFACE_Y - 24, 620);
     sunGrad.addColorStop(0, `rgba(244, 162, 89, ${0.26 + daylight * 0.22})`);
     sunGrad.addColorStop(0.5, 'rgba(184, 104, 62, 0.14)');
     sunGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -292,7 +480,7 @@ export class BaseRenderer {
       ctx.fill();
     }
 
-    this.drawSurfaceRadarComplex(ctx, WORLD_WIDTH * 0.72, WORLD_SURFACE_Y - 14, t);
+    this.drawSurfaceRadarComplex(ctx, worldW * 0.72, WORLD_SURFACE_Y - 14, t);
   }
 
   private drawSurfaceRadarComplex(ctx: CanvasRenderingContext2D, rx: number, ry: number, t: number): void {
@@ -341,27 +529,36 @@ export class BaseRenderer {
     }
   }
 
-  private drawSubterraneanRock(ctx: CanvasRenderingContext2D): void {
+  private drawSubterraneanRock(
+    ctx: CanvasRenderingContext2D,
+    cfg: TierLayoutConfig,
+    worldW: number,
+    worldH: number
+  ): void {
     const padX = 520;
     const x0 = -padX;
-    const w = WORLD_WIDTH + padX * 2;
+    const w = worldW + padX * 2;
     const y0 = WORLD_SURFACE_Y;
-    const h = WORLD_HEIGHT - y0 + 260;
+    const h = worldH - y0 + 260;
 
-    const pattern = this.ensureRockPattern(ctx);
-    ctx.fillStyle = pattern ?? '#151314';
+    const pattern = this.ensureRockPattern(ctx, cfg.tier);
+    ctx.fillStyle = pattern ?? (cfg.tier === 2 ? '#100E16' : '#151314');
     ctx.fillRect(x0, y0, w, h);
 
-    // Subtle vertical depth vignette getting warmer-obsidian deeper down
-    const depthGrad = ctx.createLinearGradient(0, y0, 0, WORLD_HEIGHT);
-    depthGrad.addColorStop(0, 'rgba(12, 10, 10, 0.1)');
-    depthGrad.addColorStop(0.55, 'rgba(8, 9, 13, 0.32)');
-    depthGrad.addColorStop(1, 'rgba(20, 14, 10, 0.58)');
+    const depthGrad = ctx.createLinearGradient(0, y0, 0, worldH);
+    if (cfg.tier === 2) {
+      depthGrad.addColorStop(0, 'rgba(8, 12, 18, 0.15)');
+      depthGrad.addColorStop(0.55, 'rgba(18, 10, 26, 0.38)');
+      depthGrad.addColorStop(1, 'rgba(42, 12, 18, 0.65)');
+    } else {
+      depthGrad.addColorStop(0, 'rgba(12, 10, 10, 0.1)');
+      depthGrad.addColorStop(0.55, 'rgba(8, 9, 13, 0.32)');
+      depthGrad.addColorStop(1, 'rgba(20, 14, 10, 0.58)');
+    }
     ctx.fillStyle = depthGrad;
     ctx.fillRect(x0, y0, w, h);
 
-    // Top crust line across the whole mountain shelf
-    ctx.fillStyle = '#2A231E';
+    ctx.fillStyle = cfg.tier === 2 ? '#231C28' : '#2A231E';
     ctx.beginPath();
     ctx.moveTo(x0, y0 - 2);
     for (let px = x0; px <= x0 + w; px += 32) {
@@ -372,49 +569,47 @@ export class BaseRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Ornate subtle brass side frame lines framing the buildable cavern width
-    ctx.strokeStyle = 'rgba(212, 162, 78, 0.22)';
+    ctx.strokeStyle = cfg.tier === 2 ? 'rgba(234, 182, 86, 0.28)' : 'rgba(212, 162, 78, 0.22)';
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(0, y0 + 12, WORLD_WIDTH, (MAX_FLOOR + 1) * FLOOR_H - 12);
+    ctx.strokeRect(0, y0 + 12, worldW, (cfg.maxFloor + 1) * cfg.floorH - 12);
   }
 
-  private drawBuildGrid(ctx: CanvasRenderingContext2D, activeTool: ToolType): void {
+  private drawBuildGrid(ctx: CanvasRenderingContext2D, activeTool: ToolType, cfg: TierLayoutConfig, worldW: number): void {
     const showStrong = activeTool !== 'select';
-    ctx.strokeStyle = showStrong ? 'rgba(212, 162, 78, 0.13)' : 'rgba(212, 162, 78, 0.045)';
+    ctx.strokeStyle = showStrong ? 'rgba(212, 162, 78, 0.14)' : 'rgba(212, 162, 78, 0.05)';
     ctx.lineWidth = 1;
 
-    for (let f = 1; f <= MAX_FLOOR; f += 1) {
-      const y = getFloorBaseY(f);
+    for (let f = 1; f <= cfg.maxFloor; f += 1) {
+      const y = getFloorBaseY(f, cfg);
       ctx.beginPath();
       ctx.moveTo(0, y);
-      ctx.lineTo(WORLD_WIDTH, y);
+      ctx.lineTo(worldW, y);
       ctx.stroke();
     }
 
     if (showStrong) {
-      for (let c = 0; c <= GRID_COLS; c += 1) {
-        const x = c * TILE_W;
+      for (let c = 0; c <= cfg.gridCols; c += 1) {
+        const x = c * cfg.tileW;
         ctx.beginPath();
-        ctx.moveTo(x, WORLD_SURFACE_Y + FLOOR_H);
-        ctx.lineTo(x, getFloorBaseY(MAX_FLOOR));
+        ctx.moveTo(x, WORLD_SURFACE_Y + cfg.floorH);
+        ctx.lineTo(x, getFloorBaseY(cfg.maxFloor, cfg));
         ctx.stroke();
       }
     }
   }
 
-  private drawFloorMarkers(ctx: CanvasRenderingContext2D): void {
+  private drawFloorMarkers(ctx: CanvasRenderingContext2D, cfg: TierLayoutConfig): void {
     ctx.save();
     ctx.font = '600 22px "Cinzel", Georgia, serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
 
-    for (let f = 0; f <= MAX_FLOOR; f += 1) {
-      const cy = getFloorTopY(f) + (FLOOR_H - FLOOR_SLAB_H) * 0.5;
-      const label = FLOOR_LABELS[f];
-      ctx.fillStyle = f === 0 ? 'rgba(234, 182, 86, 0.9)' : 'rgba(218, 198, 160, 0.8)';
+    for (let f = 0; f <= cfg.maxFloor; f += 1) {
+      const cy = getFloorTopY(f, cfg) + (cfg.floorH - cfg.floorSlabH) * 0.5;
+      const label = cfg.floorLabels[f] ?? String(f);
+      ctx.fillStyle = f === 0 ? 'rgba(234, 182, 86, 0.92)' : 'rgba(218, 198, 160, 0.8)';
       ctx.fillText(label, -30, cy);
 
-      // Horizontal brass leader tick
       ctx.strokeStyle = 'rgba(212, 162, 78, 0.5)';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -425,214 +620,116 @@ export class BaseRenderer {
     ctx.restore();
   }
 
-  private drawRoom(ctx: CanvasRenderingContext2D, room: PlacedRoom, sim: GameSimulation, t: number): void {
-    const x = room.col * TILE_W;
-    const y = getFloorTopY(room.floor);
-    const w = room.width * TILE_W;
-    const h = FLOOR_H - FLOOR_SLAB_H;
+  private drawRoom(
+    ctx: CanvasRenderingContext2D,
+    room: PlacedRoom,
+    sim: GameSimulation,
+    t: number,
+    cfg: TierLayoutConfig
+  ): void {
+    const x = room.col * cfg.tileW;
+    const y = getFloorTopY(room.floor, cfg);
+    const w = room.width * cfg.tileW;
+    const h = cfg.floorH - cfg.floorSlabH;
 
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, w, h);
     ctx.clip();
 
-    // Dark recessed cavern interior base
     ctx.fillStyle = '#121318';
     ctx.fillRect(x, y, w, h);
 
     const def = ROOM_CATALOG[room.type];
-    const plate = this.getRoomImage(def.imagePath);
+    // IMPORTANT: Placed rooms NEVER render static baked-people plates (def.imagePath).
+    // Only explicit unpopulated empty artwork (def.placedPlatePath) or clean empty procedural interiors render on canvas!
+    const emptyPlate = this.getRoomImage(def.placedPlatePath);
 
-    if (plate) {
-      this.drawCoverImage(ctx, plate, x, y, w, h);
+    if (emptyPlate) {
+      const needsMarginCrop =
+        room.type === 'ie_armani_lab' || room.type === 'ie_dark_energy' || room.type === 'ie_chaos_reactor';
+      this.drawCoverImage(ctx, emptyPlate, x, y, w, h, needsMarginCrop ? 0.16 : 0);
 
-      // Variant tint so Utilities, Grey Embassy, Bio-Stasis, Zero-Point read distinctly
-      if (room.type === 'utilities') {
-        ctx.fillStyle = 'rgba(14, 116, 144, 0.34)';
+      // Subtle atmospheric mood tint so shared plates retain distinct caste/tier identity
+      if (room.type === 'ie_bunks' || room.type === 'ie_canteen') {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.36)';
         ctx.fillRect(x, y, w, h);
-      } else if (room.type === 'embassy') {
-        ctx.fillStyle = 'rgba(100, 116, 139, 0.36)';
+      } else if (room.type === 'ie_geothermal') {
+        ctx.fillStyle = 'rgba(124, 45, 18, 0.24)';
         ctx.fillRect(x, y, w, h);
-      } else if (room.type === 'vault') {
-        ctx.fillStyle = 'rgba(13, 148, 136, 0.28)';
+      } else if (room.type === 'ie_penthouse') {
+        ctx.fillStyle = 'rgba(88, 28, 135, 0.24)';
         ctx.fillRect(x, y, w, h);
-      } else if (room.type === 'zeropoint') {
-        ctx.fillStyle = 'rgba(59, 130, 246, 0.26)';
+      } else if (room.type === 'utilities') {
+        ctx.fillStyle = 'rgba(8, 51, 68, 0.26)';
         ctx.fillRect(x, y, w, h);
-      } else if (room.type === 'hangar') {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+      } else if (room.type === 'ie_chaos_reactor') {
+        ctx.fillStyle = 'rgba(136, 19, 55, 0.22)';
         ctx.fillRect(x, y, w, h);
       }
 
-      // Soft bottom vignette for crisp 3D agent silhouette contrast & grounding
       const ground = ctx.createLinearGradient(0, y + h - 68, 0, y + h);
       ground.addColorStop(0, 'rgba(8, 10, 14, 0)');
-      ground.addColorStop(1, 'rgba(8, 10, 14, 0.72)');
+      ground.addColorStop(1, 'rgba(8, 10, 14, 0.65)');
       ctx.fillStyle = ground;
       ctx.fillRect(x, y + h - 68, w, 68);
 
-      // Animated live overlays on top of crisp painted interiors
-      if (room.type === 'command') {
-        const pulse = 0.14 + 0.08 * Math.sin(t * 2.4);
-        const halo = ctx.createRadialGradient(x + w * 0.5, y + h * 0.46, 12, x + w * 0.5, y + h * 0.46, 98);
-        halo.addColorStop(0, `rgba(103, 232, 249, ${pulse})`);
-        halo.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = halo;
-        ctx.fillRect(x, y, w, h);
-      } else if (room.type === 'research' || room.type === 'vault') {
-        ctx.fillStyle = 'rgba(204, 251, 241, 0.74)';
-        for (let i = 0; i < 8; i += 1) {
-          const bx = x + 64 + i * ((w - 128) / 7);
-          const by = y + h - 22 - (((t * 32 + i * 37 + room.specimenSeed) % (h - 44)));
-          ctx.beginPath();
-          ctx.arc(bx, by, 3.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        // Interactive animated Bio-Printer tank overlay
-        if (room.bioPrinter) {
-          this.drawBioPrinterOverlay(ctx, x, y, w, h, room, t);
-        }
-      } else if (room.type === 'hydrofarm') {
-        // Gentle golden grow-lamp pulse & rising turquoise mist
-        const lampPulse = 0.1 + 0.08 * Math.sin(t * 1.9 + room.specimenSeed);
-        const glow = ctx.createLinearGradient(x, y, x, y + h * 0.65);
-        glow.addColorStop(0, `rgba(134, 239, 172, ${lampPulse})`);
-        glow.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = glow;
-        ctx.fillRect(x, y, w, h * 0.65);
-        ctx.fillStyle = 'rgba(167, 243, 208, 0.35)';
-        for (let i = 0; i < 6; i += 1) {
-          const mx = x + 60 + i * ((w - 120) / 5) + Math.sin(t * 1.5 + i) * 14;
-          const my = y + h - 24 - ((t * 22 + i * 44) % (h - 52));
-          ctx.beginPath();
-          ctx.arc(mx, my, 4.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else if (room.type === 'breakroom') {
-        // Warm espresso glow + blinking vending machine LED strip
-        const warm = 0.12 + 0.06 * Math.sin(t * 2.2);
-        const halo = ctx.createRadialGradient(x + w * 0.35, y + h * 0.45, 10, x + w * 0.35, y + h * 0.45, 110);
-        halo.addColorStop(0, `rgba(251, 191, 36, ${warm})`);
-        halo.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = halo;
-        ctx.fillRect(x, y, w, h);
-        for (let i = 0; i < 4; i += 1) {
-          ctx.fillStyle = Math.sin(t * 3 + i * 1.7) > 0 ? '#34D399' : '#38BDF8';
-          ctx.fillRect(x + w * 0.72 + i * 14, y + h * 0.36, 7, 4);
-        }
-      } else if (room.type === 'aether') {
-        // Dramatic toroidal free-energy resonance rings & pulsing violet-gold core!
-        const cx = x + w * 0.5;
-        const cy = y + h * 0.5;
-        const pulse = 0.24 + 0.16 * Math.sin(t * 4.6);
-        const halo = ctx.createRadialGradient(cx, cy, 8, cx, cy, 165);
-        halo.addColorStop(0, `rgba(233, 213, 255, ${pulse + 0.18})`);
-        halo.addColorStop(0.4, `rgba(192, 132, 252, ${pulse})`);
-        halo.addColorStop(0.75, `rgba(250, 204, 21, ${pulse * 0.45})`);
-        halo.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = halo;
-        ctx.fillRect(x, y, w, h);
-
-        ctx.save();
-        ctx.translate(cx, cy);
-        for (let i = 0; i < 3; i += 1) {
-          ctx.save();
-          ctx.rotate(t * (0.9 + i * 0.4) * (i % 2 === 0 ? 1 : -1));
-          ctx.strokeStyle = i === 1 ? 'rgba(253, 224, 71, 0.7)' : 'rgba(216, 180, 254, 0.75)';
-          ctx.lineWidth = 2.6;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, 74 - i * 16, 28 - i * 4, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-        }
-        ctx.restore();
-      } else if (room.type === 'power' || room.type === 'zeropoint') {
-        const pulse = 0.18 + 0.14 * Math.sin(t * 4.2);
-        const halo = ctx.createRadialGradient(x + w * 0.5, y + h * 0.5, 10, x + w * 0.5, y + h * 0.5, 120);
-        halo.addColorStop(0, `rgba(96, 165, 250, ${pulse})`);
-        halo.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = halo;
-        ctx.fillRect(x, y, w, h);
-      } else if (room.type === 'transit') {
-        this.drawMaglevOverlay(ctx, x, y, w, h, sim, room, t);
-      } else if (room.type === 'training') {
-        const shotCycle = (t * 2.1 + room.specimenSeed) % 1;
-        if (shotCycle < 0.22) {
-          const flash = (1 - shotCycle / 0.22) * 0.38;
-          const beam = ctx.createLinearGradient(x + w * 0.14, y + h * 0.45, x + w * 0.03, y + h * 0.42);
-          beam.addColorStop(0, `rgba(103, 232, 249, ${flash})`);
-          beam.addColorStop(1, 'rgba(34, 211, 238, 0)');
-          ctx.fillStyle = beam;
-          ctx.fillRect(x, y + h * 0.28, w * 0.22, h * 0.35);
-        }
-        const scanY = y + h * (0.28 + 0.42 * ((t * 0.45) % 1));
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
-        ctx.fillRect(x + w * 0.72, scanY, w * 0.24, 3);
-      } else if (room.type === 'armory') {
-        const coreGlow = 0.18 + 0.14 * Math.sin(t * 3.8 + room.specimenSeed);
-        const halo = ctx.createRadialGradient(x + w * 0.54, y + h * 0.48, 8, x + w * 0.54, y + h * 0.48, 92);
-        halo.addColorStop(0, `rgba(56, 189, 248, ${coreGlow})`);
-        halo.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = halo;
-        ctx.fillRect(x, y, w, h);
-        const sweepX = x + ((t * 84 + room.specimenSeed) % (w * 0.32));
-        ctx.fillStyle = 'rgba(207, 250, 254, 0.14)';
-        ctx.fillRect(sweepX, y + 18, 22, h - 44);
-      } else if (room.type === 'memory') {
-        const flashPhase = (t * 0.55 + room.specimenSeed * 0.13) % 3.2;
-        if (flashPhase < 0.32) {
-          const alpha = Math.pow(1 - flashPhase / 0.32, 2) * 0.62;
-          const booth = ctx.createRadialGradient(x + w * 0.5, y + h * 0.46, 4, x + w * 0.5, y + h * 0.46, w * 0.42);
-          booth.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
-          booth.addColorStop(0.45, `rgba(186, 230, 253, ${alpha * 0.55})`);
-          booth.addColorStop(1, 'rgba(255, 255, 255, 0)');
-          ctx.fillStyle = booth;
-          ctx.fillRect(x, y, w, h);
-        }
-      } else if (room.type === 'hangar') {
-        for (let i = 0; i < 6; i += 1) {
-          const activeIdx = Math.floor(t * 4) % 6;
-          ctx.fillStyle = i === activeIdx ? 'rgba(96, 165, 250, 0.85)' : 'rgba(56, 189, 248, 0.2)';
-          ctx.fillRect(x + 48 + i * ((w - 96) / 5), y + h - 14, 24, 5);
-        }
-        const craftGlow = 0.2 + 0.12 * Math.sin(t * 3.1);
-        const halo = ctx.createRadialGradient(x + w * 0.54, y + h * 0.48, 12, x + w * 0.54, y + h * 0.48, 128);
-        halo.addColorStop(0, `rgba(125, 211, 252, ${craftGlow})`);
-        halo.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = halo;
-        ctx.fillRect(x, y, w, h);
-      }
+      // Animated moving parts & subtle equipment overlays over clean HD backgrounds
+      this.drawEmptyRoomMechanisms(ctx, x, y, w, h, sim, room, t);
     } else {
       switch (room.type) {
         case 'lobby':
-          this.drawLobby(ctx, x, y, w, h, t);
+          this.drawLobby(ctx, x, y, w, h, t, false);
+          break;
+        case 'ie_lobby':
+          this.drawLobby(ctx, x, y, w, h, t, true);
           break;
         case 'hallway':
-          this.drawHallway(ctx, x, y, w, h);
+        case 'ie_corridor':
+          this.drawHallway(ctx, x, y, w, h, room.type === 'ie_corridor');
           break;
         case 'command':
-        case 'training':
-        case 'armory':
-        case 'memory':
-        case 'hangar':
+        case 'ie_throne_ops':
           this.drawCommandCenter(ctx, x, y, w, h, room, t);
           break;
+        case 'training':
+          this.drawTrainingLab(ctx, x, y, w, h, room, t);
+          break;
+        case 'armory':
+        case 'hangar':
+          this.drawArmoryOrHangar(ctx, x, y, w, h, room, t);
+          break;
+        case 'memory':
+        case 'ie_neuro_salon':
+          this.drawNeuralyzerChamber(ctx, x, y, w, h, room, t);
+          break;
         case 'quarters':
+        case 'ie_bunks':
+        case 'ie_penthouse':
           this.drawQuarters(ctx, x, y, w, h, room);
           break;
         case 'mess':
         case 'breakroom':
-          this.drawMessHall(ctx, x, y, w, h);
+        case 'ie_canteen':
+          this.drawMessHall(ctx, x, y, w, h, room, t);
           break;
         case 'utilities':
+        case 'ie_geothermal':
+          this.drawUtilitiesBay(ctx, x, y, w, h, room, t);
+          break;
         case 'power':
           this.drawPowerCore(ctx, x, y, w, h, t);
           break;
         case 'research':
-        case 'hydrofarm':
+        case 'ie_armani_lab':
+        case 'ie_venom_foundry':
           this.drawResearchLab(ctx, x, y, w, h, room, t);
           break;
+        case 'hydrofarm':
+          this.drawHydroFarm(ctx, x, y, w, h, room, t);
+          break;
         case 'transit':
+        case 'ie_rail':
           this.drawTransitHub(ctx, x, y, w, h, sim, room, t);
           break;
         case 'reptilian':
@@ -645,11 +742,26 @@ export class BaseRenderer {
           this.drawBioStasisVault(ctx, x, y, w, h, room, t);
           break;
         case 'zeropoint':
-        case 'aether':
           this.drawZeroPointCore(ctx, x, y, w, h, t);
+          break;
+        case 'aether':
+        case 'ie_free_energy':
+          this.drawFreeEnergyCore(ctx, x, y, w, h, t);
+          break;
+        case 'ie_dark_energy':
+          this.drawDarkEnergyCore(ctx, x, y, w, h, t);
+          break;
+        case 'ie_chaos_reactor':
+          this.drawParadoxRiftCore(ctx, x, y, w, h, t);
+          break;
+        default:
+          this.drawCommandCenter(ctx, x, y, w, h, room, t);
           break;
       }
     }
+
+    // LIVE ANIMATED IN-ROOM ACTORS! (Sitting at meeting tables, filling bunks, queuing at buffet, getting neuralyzed!)
+    this.drawInRoomActors(ctx, room, sim, x, y, w, h, t, cfg);
 
     // Low-power dim flicker overlay
     if (!room.powered) {
@@ -662,11 +774,11 @@ export class BaseRenderer {
       ctx.fillText('LOW PWR', x + w - 16, y + 28);
     }
 
-    // Crisp recognizable brass room placard in top-left corner (scaled up for doubled floors)
+    // Crisp recognizable brass placard in top-left corner
     if (def.plateLabel) {
       ctx.font = '600 15px "JetBrains Mono", monospace';
       const labelW = ctx.measureText(def.plateLabel).width + 20;
-      ctx.fillStyle = 'rgba(11, 13, 17, 0.82)';
+      ctx.fillStyle = 'rgba(11, 13, 17, 0.84)';
       ctx.fillRect(x + 10, y + 10, labelW, 24);
       ctx.strokeStyle = def.accentHex + 'AA';
       ctx.lineWidth = 1.4;
@@ -678,7 +790,7 @@ export class BaseRenderer {
       ctx.textBaseline = 'alphabetic';
     }
 
-    // Diegetic Room Inventory Gauge along top-right so players see stock levels directly on the base
+    // Diegetic Room Inventory Gauge along top-right
     if (room.inventory) {
       const gw = 110;
       const gh = 10;
@@ -694,7 +806,6 @@ export class BaseRenderer {
       ctx.strokeRect(gx - 2, gy - 2, gw + 4, gh + 4);
     }
 
-    // Tier indicator chevrons (subtle brass dots below inventory bar or top-right)
     if (room.level > 1) {
       const pipY = room.inventory ? y + 36 : y + 14;
       for (let i = 0; i < room.level - 1; i += 1) {
@@ -703,12 +814,684 @@ export class BaseRenderer {
       }
     }
 
-    // Subtle recessed steel/stone room border
     ctx.strokeStyle = 'rgba(212, 162, 78, 0.36)';
     ctx.lineWidth = 2.5;
     ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
 
     ctx.restore();
+  }
+
+  private drawEmptyRoomMechanisms(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    sim: GameSimulation,
+    room: PlacedRoom,
+    t: number
+  ): void {
+    const powered = room.powered;
+    const seed = room.specimenSeed;
+
+    if (room.type === 'transit' || room.type === 'ie_rail') {
+      // Animated guide-rail pulse markers leading into the station tunnel
+      const step = Math.floor(t * 6) % 5;
+      for (let i = 0; i < 5; i += 1) {
+        const active = powered && i === step;
+        const dx = 36 + i * 28;
+        ctx.fillStyle = active
+          ? room.type === 'ie_rail'
+            ? 'rgba(251, 191, 36, 0.85)'
+            : 'rgba(34, 211, 238, 0.9)'
+          : 'rgba(148, 163, 184, 0.22)';
+        ctx.beginPath();
+        ctx.arc(x + w * 0.5 - dx, y + h - 18 - i * 4, 2.4, 0, Math.PI * 2);
+        ctx.arc(x + w * 0.5 + dx, y + h - 18 - i * 4, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      this.drawMaglevOverlay(ctx, x, y, w, h, sim, room, t);
+      return;
+    }
+
+    if (room.type === 'hangar') {
+      // Little moving gantry arms, blinking weapon rack LEDs, & arriving stealth interceptor!
+      this.drawArmoryMechanisms(ctx, x, y, w, h, t, powered, seed);
+      this.drawInterceptorOverlay(ctx, x, y, w, h, sim, room, t);
+      return;
+    }
+
+    if (room.type === 'armory') {
+      this.drawArmoryMechanisms(ctx, x, y, w, h, t, powered, seed);
+      return;
+    }
+
+    if (room.bioPrinter && (room.type === 'research' || room.type === 'vault' || room.type === 'ie_armani_lab' || room.type === 'ie_venom_foundry')) {
+      if (room.bioPrinter.phase !== 'idle') {
+        this.drawBioPrinterOverlay(ctx, x, y, w, h, room, t);
+      } else {
+        // Rising stasis bubbles + scanning horizontal laser sweep across the center vitrine
+        for (let i = 0; i < 8; i += 1) {
+          const bx = x + w * (0.16 + i * 0.1) + Math.sin(t * 2.2 + i + seed) * 6;
+          const by = y + h - 22 - ((t * 28 + i * 29) % (h - 50));
+          ctx.fillStyle = room.type === 'ie_venom_foundry' ? 'rgba(244, 114, 182, 0.55)' : 'rgba(153, 246, 228, 0.62)';
+          ctx.beginPath();
+          ctx.arc(bx, by, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (powered) {
+          const scanY = y + 36 + ((Math.sin(t * 1.4 + seed) * 0.5 + 0.5) * (h - 74));
+          ctx.strokeStyle = room.type === 'ie_armani_lab' ? 'rgba(253, 224, 71, 0.45)' : 'rgba(94, 234, 212, 0.45)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.36, scanY);
+          ctx.lineTo(x + w * 0.64, scanY);
+          ctx.stroke();
+        }
+      }
+      return;
+    }
+
+    if (room.type === 'mess' || room.type === 'ie_canteen') {
+      const buffetX = x + 22;
+      const buffetW = Math.min(200, Math.max(104, w * 0.34));
+      const isCanteen = room.type === 'ie_canteen';
+      ctx.fillStyle = isCanteen ? 'rgba(30, 41, 59, 0.92)' : 'rgba(66, 44, 28, 0.92)';
+      ctx.fillRect(buffetX, y + h - 38, buffetW, 38);
+      ctx.fillStyle = '#CBD5E1';
+      ctx.fillRect(buffetX - 3, y + h - 41, buffetW + 6, 4);
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.58)';
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(buffetX + 4, y + h - 62, buffetW - 8, 20);
+      for (let tx = buffetX + 12; tx < buffetX + buffetW - 22; tx += 32) {
+        ctx.fillStyle = isCanteen ? '#F59E0B' : '#EAB656';
+        ctx.fillRect(tx, y + h - 45, 22, 4);
+        const sy = y + h - 52 - ((t * 15 + tx) % 16);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+        ctx.beginPath();
+        ctx.arc(tx + 11, sy, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+
+    if (room.type === 'breakroom') {
+      // Curling espresso steam wisps & flickering vending indicator lights
+      for (let i = 0; i < 4; i += 1) {
+        const sx = x + w * 0.43 + Math.sin(t * 2.8 + i) * 5;
+        const sy = y + h - 68 - ((t * 18 + i * 11) % 30);
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.32)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.5 + (i % 2), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (powered) {
+        const blink = Math.floor(t * 3 + seed) % 3;
+        for (let i = 0; i < 3; i += 1) {
+          ctx.fillStyle = i === blink ? '#2DD4BF' : '#34D399';
+          ctx.fillRect(x + 28 + i * 16, y + h - 94, 6, 3);
+        }
+      }
+      return;
+    }
+
+    if (room.type === 'hydrofarm') {
+      // Spinning ceiling mist rotors + drifting irrigation spray & sap bubbles
+      if (powered) {
+        for (let i = 0; i < 3; i += 1) {
+          const mx = x + w * (0.28 + i * 0.22);
+          const my = y + 32;
+          ctx.save();
+          ctx.translate(mx, my);
+          ctx.rotate(t * 5 + i);
+          ctx.strokeStyle = 'rgba(234, 182, 86, 0.72)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-7, 0);
+          ctx.lineTo(7, 0);
+          ctx.stroke();
+          ctx.restore();
+
+          // Falling mist droplets
+          for (let d = 0; d < 3; d += 1) {
+            const dy = my + 12 + ((t * 38 + d * 18 + i * 13) % 52);
+            ctx.fillStyle = 'rgba(186, 230, 253, 0.42)';
+            ctx.beginPath();
+            ctx.arc(mx + (d - 1) * 7 + Math.sin(t * 2 + d) * 3, dy, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      return;
+    }
+
+    if (room.type === 'quarters' || room.type === 'ie_bunks' || room.type === 'ie_penthouse') {
+      // Spinning brass wall exhaust fan + soft warm lamp shimmer
+      const fx = x + w - 34;
+      const fy = y + 36;
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.rotate(powered ? t * 4.5 : 0);
+      ctx.strokeStyle = 'rgba(234, 182, 86, 0.7)';
+      ctx.beginPath();
+      ctx.moveTo(-7, 0);
+      ctx.lineTo(7, 0);
+      ctx.moveTo(0, -7);
+      ctx.lineTo(0, 7);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (room.type === 'utilities' || room.type === 'ie_geothermal') {
+      // Spinning flywheel turbine & oscillating pressure dial needles
+      const cx = x + w * 0.5;
+      const cy = y + h * 0.5;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(powered ? t * 2.8 : 0);
+      ctx.strokeStyle = room.type === 'ie_geothermal' ? 'rgba(251, 146, 60, 0.75)' : 'rgba(103, 232, 249, 0.72)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.moveTo(-22, 0);
+      ctx.lineTo(22, 0);
+      ctx.moveTo(0, -22);
+      ctx.lineTo(0, 22);
+      ctx.stroke();
+      ctx.restore();
+      // Gauge needle
+      const gx = x + w * 0.24;
+      const gy = y + h * 0.44;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+      ctx.beginPath();
+      ctx.arc(gx, gy, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 1.6;
+      const ang = -0.7 + Math.sin(t * 3.4 + seed) * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx + Math.cos(ang) * 8, gy + Math.sin(ang) * 8);
+      ctx.stroke();
+      return;
+    }
+
+    if (room.type === 'memory' || room.type === 'ie_neuro_salon') {
+      // Rotating optical scanner ring & scrolling waveform bars on debriefing screens
+      const cx = x + w * 0.5;
+      const cy = y + 36;
+      if (powered) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(t * 1.8);
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 28, 8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        for (let b = 0; b < 5; b += 1) {
+          const bh = 6 + Math.abs(Math.sin(t * 5 + b * 1.3)) * 14;
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.72)';
+          ctx.fillRect(x + w * 0.74 + b * 7, y + h - 52 - bh, 4, bh);
+        }
+      }
+      return;
+    }
+
+    if (room.type === 'ie_orchid_house') {
+      for (let i = 0; i < 14; i += 1) {
+        const sx = x + 60 + ((i * 93 + Math.sin(t * 1.4 + i) * 28) % Math.max(80, w - 120));
+        const sy = y + h - 22 - ((t * 18 + i * 33) % (h - 46));
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(236, 72, 153, 0.62)' : 'rgba(52, 211, 153, 0.52)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+
+    if (room.type === 'ie_worm_nursery') {
+      for (let i = 0; i < 6; i += 1) {
+        const lx = x + w * (0.14 + i * 0.15) + Math.sin(t * 2.4 + i) * 14;
+        const ly = y + h * 0.56 + Math.cos(t * 1.9 + i * 2) * 8;
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.76)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(lx - 14, ly);
+        ctx.quadraticCurveTo(lx, ly - 8, lx + 14, ly);
+        ctx.stroke();
+      }
+      // Rising steam puffs on left boiler pipes
+      for (let s = 0; s < 3; s += 1) {
+        const sy = y + h * 0.36 - ((t * 18 + s * 12) % 28);
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.28)';
+        ctx.beginPath();
+        ctx.arc(x + w * 0.14 + Math.sin(t * 2 + s) * 4, sy, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return;
+    }
+
+    if (room.type === 'command' || room.type === 'embassy' || room.type === 'ie_throne_ops') {
+      const isT2 = room.type === 'ie_throne_ops';
+      const gx = x + w * 0.5;
+      const gy = y + h * 0.48;
+      const pulse = 0.16 + 0.1 * Math.sin(t * 3 + seed);
+      const halo = ctx.createRadialGradient(gx, gy, 8, gx, gy, 95);
+      halo.addColorStop(0, isT2 ? `rgba(253, 224, 71, ${pulse})` : `rgba(56, 189, 248, ${pulse})`);
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(x, y, w, h);
+
+      if (powered) {
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate(t * 0.65);
+        ctx.strokeStyle = isT2 ? 'rgba(253, 224, 71, 0.55)' : 'rgba(103, 232, 249, 0.62)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 44, 15, 0.18, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      return;
+    }
+
+    if (room.type === 'training') {
+      // Shimmering laser hurdle bars & moving holographic targets + periodic firing pulse
+      const pulse = 0.45 + 0.4 * Math.sin(t * 6);
+      ctx.strokeStyle = `rgba(250, 204, 21, ${pulse})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.38, y + h - 28);
+      ctx.lineTo(x + w * 0.62, y + h - 42);
+      ctx.stroke();
+
+      // Sliding holo aim reticle over the target booth
+      const targetX = x + 36 + ((Math.sin(t * 1.9 + seed) * 0.5 + 0.5) * 64);
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.78)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(targetX, y + h * 0.48, 8, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const cycle = (t * 2.1 + seed) % 1;
+      if (cycle < 0.22 && powered) {
+        ctx.strokeStyle = 'rgba(103, 232, 249, 0.9)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.22, y + h - 56);
+        ctx.lineTo(targetX, y + h * 0.48);
+        ctx.stroke();
+      }
+      return;
+    }
+
+    if (
+      room.type === 'power' ||
+      room.type === 'zeropoint' ||
+      room.type === 'aether' ||
+      room.type === 'ie_free_energy' ||
+      room.type === 'ie_dark_energy' ||
+      room.type === 'ie_chaos_reactor'
+    ) {
+      const pulse = 0.18 + 0.14 * Math.sin(t * 4.2 + seed);
+      const cx = x + w * 0.5;
+      const cy = y + h * 0.48;
+      const isChaos = room.type === 'ie_chaos_reactor';
+      const isDark = room.type === 'ie_dark_energy';
+      const isFree = room.type === 'aether' || room.type === 'ie_free_energy';
+      const color = isChaos
+        ? `rgba(244, 63, 94, ${pulse + 0.14})`
+        : isDark
+          ? `rgba(129, 140, 248, ${pulse + 0.12})`
+          : isFree
+            ? `rgba(192, 132, 252, ${pulse + 0.14})`
+            : `rgba(56, 189, 248, ${pulse})`;
+      const halo = ctx.createRadialGradient(cx, cy, 8, cx, cy, 135);
+      halo.addColorStop(0, color);
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(x, y, w, h);
+
+      // Rotating translucent energy rings over core
+      ctx.save();
+      ctx.translate(cx, cy);
+      for (let i = 0; i < 2; i += 1) {
+        ctx.save();
+        ctx.rotate(t * (1.2 + i * 0.6) * (i === 0 ? 1 : -1));
+        ctx.strokeStyle = isChaos
+          ? 'rgba(251, 113, 133, 0.55)'
+          : isDark
+            ? 'rgba(165, 180, 252, 0.55)'
+            : isFree
+              ? 'rgba(253, 224, 71, 0.55)'
+              : 'rgba(125, 211, 252, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([12, 10]);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 56 - i * 16, 22 - i * 4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (room.type === 'reptilian' || room.type === 'ie_banquet' || room.type === 'ie_high_conclave') {
+      const warm = 0.14 + 0.08 * Math.sin(t * 2.4 + seed);
+      const halo = ctx.createRadialGradient(x + w * 0.5, y + 40, 12, x + w * 0.5, y + 40, w * 0.48);
+      halo.addColorStop(0, `rgba(253, 224, 71, ${warm})`);
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(x, y, w, h);
+    }
+  }
+
+  private drawArmoryMechanisms(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    t: number,
+    powered: boolean,
+    seed: number
+  ): void {
+    // Oscillating brass gantry crane clamps & saucer hover plasma pulse
+    const sway = powered ? Math.sin(t * 1.9 + seed) * 5 : 0;
+    const cx = x + w * 0.56;
+    const cy = y + h * 0.46 + sway * 0.35;
+    if (powered) {
+      const hover = ctx.createRadialGradient(cx, cy + 26, 4, cx, cy + 26, 52);
+      hover.addColorStop(0, 'rgba(34, 211, 238, 0.45)');
+      hover.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = hover;
+      ctx.fillRect(cx - 56, cy - 10, 112, 86);
+
+      // Rotating cyan holographic orb on right workbench
+      const ox = x + w * 0.81;
+      const oy = y + h - 46;
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.rotate(t * 2.2);
+      ctx.strokeStyle = 'rgba(103, 232, 249, 0.72)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 11, 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Blinking weapon rack case lights
+      const idx = Math.floor(t * 3 + seed) % 3;
+      ctx.fillStyle = 'rgba(94, 234, 212, 0.8)';
+      ctx.fillRect(x + 28 + idx * 36, y + 34, 8, 3);
+    }
+  }
+
+  private drawInterceptorOverlay(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    sim: GameSimulation,
+    room: PlacedRoom,
+    t: number
+  ): void {
+    const flightState = sim.getTrainState(room.id);
+    const offset = flightState ? flightState.xOffset : -1.8;
+
+    if (flightState && flightState.phase !== 'away') {
+      const craftW = Math.min(240, w * 0.42);
+      const craftH = 44;
+      const hoverY = flightState.phase === 'stopped' ? Math.sin(t * 3) * 3 : 0;
+      const cx = x + w * 0.52 + offset * w * 0.46;
+      const cy = y + h * 0.46 + hoverY;
+
+      // Landing / thruster plasma glow
+      const glow = ctx.createRadialGradient(cx, cy + 16, 4, cx, cy + 16, 72);
+      glow.addColorStop(0, 'rgba(96, 165, 250, 0.65)');
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(cx - 72, cy - 34, 144, 108);
+
+      // Stealth MIB saucer-interceptor hull
+      const hull = ctx.createLinearGradient(cx - craftW * 0.5, cy - 16, cx + craftW * 0.5, cy + 16);
+      hull.addColorStop(0, '#94A3B8');
+      hull.addColorStop(0.5, '#334155');
+      hull.addColorStop(1, '#0F172A');
+      ctx.fillStyle = hull;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, craftW * 0.46, craftH * 0.34, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#60A5FA';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Glowing canopy & nav strobes
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.78)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - 10, craftW * 0.2, 11, 0, Math.PI, 0);
+      ctx.fill();
+
+      const strobe = Math.sin(t * 10) > 0;
+      ctx.fillStyle = strobe ? '#38BDF8' : '#EAB656';
+      ctx.beginPath();
+      ctx.arc(cx - craftW * 0.36, cy, 3.2, 0, Math.PI * 2);
+      ctx.arc(cx + craftW * 0.36, cy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (Math.sin(t * 2.2) > 0.2) {
+      ctx.fillStyle = 'rgba(11, 13, 17, 0.76)';
+      ctx.fillRect(x + w * 0.5 - 98, y + 14, 196, 24);
+      ctx.fillStyle = '#60A5FA';
+      ctx.font = '600 13px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('INTERCEPTOR INBOUND', x + w * 0.5, y + 30);
+    }
+  }
+
+  /**
+   * Renders actors actively inside a room in context-aware animated poses + ambient station crew
+   * walking back & forth between workstations without obscuring the HD room backgrounds!
+   */
+  private drawInRoomActors(
+    ctx: CanvasRenderingContext2D,
+    room: PlacedRoom,
+    sim: GameSimulation,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    t: number,
+    cfg: TierLayoutConfig
+  ): void {
+    if (room.type === 'hallway' || room.type === 'ie_corridor') return;
+
+    const inside = sim.agents.filter((a) => a.state === 'in_room' && a.targetRoomId === room.id);
+    const floorY = y + h;
+    const actors: Agent[] = [...inside];
+
+    // Add deterministic ambient working crew in powered rooms so every active chamber has lively back-and-forth movement!
+    if (room.powered && actors.length < 2) {
+      const crewCount = w >= 600 ? 2 : 1;
+      const roomDef = ROOM_CATALOG[room.type];
+      for (let k = actors.length; k < crewCount; k += 1) {
+        const sp: SpeciesType =
+          sim.tier === 2
+            ? k === 0
+              ? roomDef.category === 'lower'
+                ? 'worker'
+                : 'reptilian'
+              : roomDef.category === 'flora' || roomDef.category === 'dominion'
+                ? 'noble'
+                : 'scientist'
+            : k === 0
+              ? roomDef.category === 'science'
+                ? 'scientist'
+                : 'operative'
+              : 'grey';
+        actors.push({
+          id: `ambient_${room.id}_${k}`,
+          species: sp,
+          bioVariant: 'standard',
+          name: 'Crew',
+          roleTitle: 'Staff',
+          currentNeed: 'Duty',
+          aiScore: 1,
+          aiGoalReason: 'Station Duty',
+          floor: room.floor,
+          xCol: room.col + room.width * 0.5,
+          targetCol: room.col + room.width * 0.5,
+          targetRoomId: room.id,
+          targetFloor: room.floor,
+          exitFloor: 0,
+          exitCol: 6,
+          state: 'in_room',
+          waitTime: 0,
+          roomTimer: 5,
+          emergeTimer: 0,
+          elevatorId: null,
+          carId: null,
+          happiness: 90,
+          walkPhase: (room.specimenSeed + k * 2.1) % 6,
+          facing: k % 2 === 0 ? 1 : -1,
+          visitsRemaining: 1,
+          accentColor: '#CBD5E1',
+        });
+      }
+    }
+
+    if (actors.length === 0) return;
+
+    // 1. Neuralyzer Chambers (Subject in chair + Handler flashing optical device)
+    if (room.type === 'memory' || room.type === 'ie_neuro_salon') {
+      const chairX = x + w * 0.52;
+      const flashPhase = (t * 0.55 + room.specimenSeed * 0.13) % 3.2;
+      const flashing = flashPhase < 0.35;
+
+      actors.forEach((a, idx) => {
+        if (idx === 0) {
+          this.drawAgent(ctx, a, t, cfg, { kind: 'sit', x: chairX, y: floorY - 12, facing: -1 });
+        } else if (idx === 1) {
+          this.drawAgent(ctx, a, t, cfg, {
+            kind: 'flash_handler',
+            x: chairX - 64,
+            y: floorY,
+            facing: 1,
+            flashing,
+          });
+        } else {
+          const wave = 0.5 + 0.5 * Math.sin(t * 0.7 + idx * 1.7 + room.specimenSeed);
+          const dWave = Math.cos(t * 0.7 + idx * 1.7 + room.specimenSeed);
+          const px = x + 44 + wave * Math.max(40, w - 88);
+          this.drawAgent(ctx, a, t, cfg, { kind: 'walk', x: px, y: floorY, facing: dWave >= 0 ? 1 : -1, phase: t * 5 + idx });
+        }
+      });
+
+      if (flashing) {
+        const alpha = Math.pow(1 - flashPhase / 0.35, 2) * 0.72;
+        const burst = ctx.createRadialGradient(chairX - 34, floorY - 46, 3, chairX - 34, floorY - 46, 140);
+        burst.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+        burst.addColorStop(0.4, `rgba(186, 230, 253, ${alpha * 0.55})`);
+        burst.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = burst;
+        ctx.fillRect(x, y, w, h);
+      }
+      return;
+    }
+
+    // 2. Bunks & Suites (Fill lower and upper bunks + pacing attendant)
+    if (room.type === 'quarters' || room.type === 'ie_bunks' || room.type === 'ie_penthouse') {
+      const cols = room.type === 'quarters' ? 2 : 3;
+      const tiers = room.type === 'ie_bunks' ? 3 : 2;
+      const spacing = (w - 48) / cols;
+      actors.forEach((a, idx) => {
+        const slot = idx % (cols * tiers);
+        const colIdx = Math.floor(slot / tiers);
+        const tierIdx = slot % tiers;
+        const bx = x + 24 + colIdx * spacing + spacing * 0.5;
+        const tierStep = room.type === 'ie_bunks' ? 46 : 54;
+        const by = floorY - 18 - tierIdx * tierStep;
+        if (idx < cols * tiers - 1 || actors.length === 1) {
+          this.drawAgent(ctx, a, t, cfg, {
+            kind: 'sleep',
+            x: bx,
+            y: by,
+            facing: 1,
+            blanketColor: room.type === 'ie_penthouse' ? '#701A75' : room.type === 'ie_bunks' ? '#334155' : '#475569',
+          });
+        } else {
+          const wave = 0.5 + 0.5 * Math.sin(t * 0.55 + idx + room.specimenSeed);
+          const dWave = Math.cos(t * 0.55 + idx + room.specimenSeed);
+          const wx = x + 36 + wave * Math.max(50, w - 72);
+          this.drawAgent(ctx, a, t, cfg, { kind: 'walk', x: wx, y: floorY, facing: dWave >= 0 ? 1 : -1, phase: t * 5 + idx });
+        }
+      });
+      return;
+    }
+
+    // 3. Meeting Tables & Conclaves (Delegates seated + 1 handler walking back & forth around consoles)
+    if (room.type === 'command' || room.type === 'embassy' || room.type === 'reptilian' || room.type === 'ie_throne_ops' || room.type === 'ie_high_conclave') {
+      const centerX = x + w * 0.5;
+      const tableSpread = Math.min(180, w * 0.24);
+      actors.forEach((a, idx) => {
+        if (idx === actors.length - 1 && actors.length >= 2) {
+          const wave = 0.5 + 0.5 * Math.sin(t * 0.48 + room.specimenSeed);
+          const dWave = Math.cos(t * 0.48 + room.specimenSeed);
+          const wx = x + 48 + wave * Math.max(60, w - 96);
+          this.drawAgent(ctx, a, t, cfg, { kind: 'walk', x: wx, y: floorY, facing: dWave >= 0 ? 1 : -1, phase: t * 5.2 + idx });
+        } else {
+          const side = idx % 2 === 0 ? -1 : 1;
+          const ring = Math.floor(idx / 2);
+          const sx = centerX + side * (tableSpread - ring * 26 + Math.sin(t + idx) * 2);
+          this.drawAgent(ctx, a, t, cfg, { kind: 'sit', x: sx, y: floorY - 8, facing: side === -1 ? 1 : -1 });
+        }
+      });
+      return;
+    }
+
+    // 4. Cafeteria Buffet Line + Dining Tables
+    if (room.type === 'mess' || room.type === 'breakroom' || room.type === 'ie_canteen' || room.type === 'ie_banquet') {
+      actors.forEach((a, idx) => {
+        if (idx % 2 === 0) {
+          const lineW = Math.max(90, w * 0.34);
+          const progress = ((t * 0.14 + idx * 0.31) % 1);
+          const qx = x + 32 + progress * lineW;
+          this.drawAgent(ctx, a, t, cfg, { kind: 'queue', x: qx, y: floorY, facing: 1 });
+        } else {
+          const tableStart = x + w * 0.48;
+          const tableSpan = Math.max(80, w * 0.44);
+          const seatX = tableStart + ((idx * 68) % tableSpan);
+          this.drawAgent(ctx, a, t, cfg, { kind: 'sit', x: seatX, y: floorY - 8, facing: idx % 2 === 0 ? 1 : -1 });
+        }
+      });
+      return;
+    }
+
+    // 5. All other rooms (Armory, Hangar, Training, Labs, Orchids, Worm Nursery, Power, Transit): smooth back & forth work pacing!
+    actors.forEach((a, idx) => {
+      const margin = 40;
+      const span = Math.max(40, w - margin * 2);
+      const wave = 0.5 + 0.5 * Math.sin(t * (0.52 + (idx % 3) * 0.16) + idx * 2.1 + room.specimenSeed);
+      const dWave = Math.cos(t * (0.52 + (idx % 3) * 0.16) + idx * 2.1 + room.specimenSeed);
+      const px = x + margin + wave * span;
+      this.drawAgent(ctx, a, t, cfg, {
+        kind: 'walk',
+        x: px,
+        y: floorY,
+        facing: dWave >= 0 ? 1 : -1,
+        phase: t * 6.5 + idx * 1.7,
+      });
+    });
   }
 
   private drawBioPrinterOverlay(
@@ -730,12 +1513,18 @@ export class BaseRenderer {
     const cx = tx + tankW * 0.5;
     const cy = ty + tankH * 0.52;
 
-    // Tank steel frame backdrop
-    ctx.fillStyle = 'rgba(6, 18, 22, 0.66)';
+    ctx.fillStyle = 'rgba(6, 18, 22, 0.72)';
     ctx.fillRect(tx, ty, tankW, tankH);
 
-    // Fluid level based on animated phase
-    let fluidRatio = bp.phase === 'idle' ? 0.85 : bp.phase === 'incubating' ? 0.25 + bp.progress * 0.72 : bp.phase === 'draining' ? 0.97 * (1 - bp.progress) : 0;
+    const fluidRatio =
+      bp.phase === 'idle'
+        ? 0.85
+        : bp.phase === 'incubating'
+          ? 0.25 + bp.progress * 0.72
+          : bp.phase === 'draining'
+            ? 0.97 * (1 - bp.progress)
+            : 0;
+
     if (fluidRatio > 0.01) {
       const fh = tankH * fluidRatio;
       const fy = ty + tankH - fh;
@@ -745,7 +1534,6 @@ export class BaseRenderer {
       ctx.fillStyle = lg;
       ctx.fillRect(tx + 4, fy, tankW - 8, fh);
 
-      // Meniscus wave line
       ctx.strokeStyle = 'rgba(204, 251, 241, 0.9)';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -754,7 +1542,6 @@ export class BaseRenderer {
       ctx.stroke();
     }
 
-    // Bobbing alien silhouette inside tank matching targetVariant
     if (bp.phase !== 'releasing') {
       const bob = Math.sin(t * 2.8) * 5;
       ctx.save();
@@ -801,7 +1588,6 @@ export class BaseRenderer {
       }
       ctx.restore();
     } else {
-      // Bright hatch exit halo when resident emerges!
       const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, 62);
       halo.addColorStop(0, 'rgba(204, 251, 241, 0.85)');
       halo.addColorStop(1, 'rgba(45, 212, 191, 0)');
@@ -809,7 +1595,6 @@ export class BaseRenderer {
       ctx.fillRect(tx, ty, tankW, tankH);
     }
 
-    // Twin sliding glass hatch doors opening left/right
     const openFrac = bp.phase === 'opening' ? bp.progress : bp.phase === 'releasing' ? 1 : 0;
     const doorW = (tankW * 0.5) * (1 - openFrac * 0.92);
     if (doorW > 1) {
@@ -818,7 +1603,6 @@ export class BaseRenderer {
       ctx.fillRect(tx + tankW - doorW, ty, doorW, tankH);
     }
 
-    // Tank steel caps & rim
     ctx.strokeStyle = bp.phase === 'idle' ? 'rgba(45, 212, 191, 0.55)' : '#5EEAD4';
     ctx.lineWidth = 2.5;
     ctx.strokeRect(tx, ty, tankW, tankH);
@@ -826,7 +1610,6 @@ export class BaseRenderer {
     ctx.fillRect(tx - 4, ty - 6, tankW + 8, 10);
     ctx.fillRect(tx - 4, ty + tankH - 4, tankW + 8, 10);
 
-    // Compact phase label at base of tank
     if (bp.phase !== 'idle') {
       const txt =
         bp.phase === 'incubating'
@@ -857,22 +1640,30 @@ export class BaseRenderer {
   ): void {
     const trainState = sim.getTrainState(room.id);
     const trainOffset = trainState ? trainState.xOffset : -1.8;
+    const isSpine = room.type === 'ie_rail';
+
     if (trainState && trainState.phase !== 'away') {
       const trainW = w * 0.78;
-      const trainH = 60;
+      const trainH = isSpine ? 78 : 60;
       const tx = x + (w - trainW) * 0.5 + trainOffset * w;
       const ty = y + h - 22 - trainH;
 
       const uGlow = ctx.createLinearGradient(tx, ty + trainH - 8, tx, ty + trainH + 22);
-      uGlow.addColorStop(0, 'rgba(34, 211, 238, 0.85)');
-      uGlow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+      uGlow.addColorStop(0, isSpine ? 'rgba(245, 158, 11, 0.75)' : 'rgba(34, 211, 238, 0.85)');
+      uGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = uGlow;
       ctx.fillRect(tx + 24, ty + trainH - 4, trainW - 48, 24);
 
       const bodyGrad = ctx.createLinearGradient(tx, ty, tx, ty + trainH);
-      bodyGrad.addColorStop(0, '#F1F5F9');
-      bodyGrad.addColorStop(0.55, '#94A3B8');
-      bodyGrad.addColorStop(1, '#334155');
+      if (isSpine) {
+        bodyGrad.addColorStop(0, '#475569');
+        bodyGrad.addColorStop(0.55, '#1E293B');
+        bodyGrad.addColorStop(1, '#0F172A');
+      } else {
+        bodyGrad.addColorStop(0, '#F1F5F9');
+        bodyGrad.addColorStop(0.55, '#94A3B8');
+        bodyGrad.addColorStop(1, '#334155');
+      }
       ctx.fillStyle = bodyGrad;
       ctx.beginPath();
       ctx.moveTo(tx + 38, ty);
@@ -883,440 +1674,582 @@ export class BaseRenderer {
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = '#FDE68A';
+      // Riveted armor bands on Snowpiercer Spine Train
+      if (isSpine) {
+        ctx.strokeStyle = 'rgba(234, 182, 86, 0.55)';
+        ctx.lineWidth = 3;
+        for (let bx = tx + 80; bx < tx + trainW - 80; bx += 96) {
+          ctx.beginPath();
+          ctx.moveTo(bx, ty + 4);
+          ctx.lineTo(bx, ty + trainH - 4);
+          ctx.stroke();
+        }
+      }
+
+      ctx.fillStyle = isSpine ? '#F59E0B' : '#FDE68A';
       for (let wx = tx + 52; wx < tx + trainW - 70; wx += 44) {
         ctx.fillRect(wx, ty + 18, 28, 13);
       }
-      ctx.fillStyle = '#22D3EE';
+      ctx.fillStyle = isSpine ? '#EAB656' : '#22D3EE';
       ctx.fillRect(tx + 24, ty + trainH - 11, trainW - 48, 4.5);
     } else if (Math.sin(t * 2.2) > 0.2) {
       ctx.fillStyle = 'rgba(11, 13, 17, 0.78)';
-      ctx.fillRect(x + w * 0.5 - 92, y + 14, 184, 26);
-      ctx.fillStyle = '#67E8F9';
+      ctx.fillRect(x + w * 0.5 - 102, y + 14, 204, 26);
+      ctx.fillStyle = isSpine ? '#EAB656' : '#67E8F9';
       ctx.font = '600 15px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('MAGLEV EN ROUTE', x + w * 0.5, y + 32);
+      ctx.fillText(isSpine ? 'SPINE RAIL EN ROUTE' : 'MAGLEV EN ROUTE', x + w * 0.5, y + 32);
     }
   }
 
-  private drawLobby(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, t: number): void {
+  private drawLobby(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, t: number, innerEarth: boolean): void {
     const bg = ctx.createLinearGradient(x, y, x, y + h);
-    bg.addColorStop(0, '#2C2824');
-    bg.addColorStop(1, '#1A1715');
+    bg.addColorStop(0, innerEarth ? '#241B14' : '#2C2824');
+    bg.addColorStop(1, innerEarth ? '#120D0A' : '#1A1715');
     ctx.fillStyle = bg;
     ctx.fillRect(x, y, w, h);
 
-    // Armored concrete awning overhead
-    ctx.fillStyle = '#3B3732';
-    ctx.fillRect(x, y, w, 12);
+    ctx.fillStyle = innerEarth ? '#422E1A' : '#3B3732';
+    ctx.fillRect(x, y, w, 14);
     ctx.fillStyle = '#D4A24E';
-    ctx.fillRect(x, y + 12, w, 2);
+    ctx.fillRect(x, y + 14, w, 3);
 
-    // Warm entrance bay glow
-    const glow = ctx.createRadialGradient(x + w * 0.5, y + h * 0.6, 8, x + w * 0.5, y + h * 0.6, w * 0.45);
-    glow.addColorStop(0, 'rgba(234, 182, 86, 0.3)');
+    const glow = ctx.createRadialGradient(x + w * 0.5, y + h * 0.6, 12, x + w * 0.5, y + h * 0.6, w * 0.45);
+    glow.addColorStop(0, innerEarth ? 'rgba(234, 182, 86, 0.36)' : 'rgba(234, 182, 86, 0.28)');
     glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(x, y, w, h);
 
-    // Blast door & security desk
+    // Arched obsidian columns
+    ctx.fillStyle = innerEarth ? '#78350F' : '#3F372E';
+    for (let cx = x + 36; cx < x + w - 80; cx += 120) {
+      ctx.fillRect(cx, y + 18, 14, h - 18);
+    }
+
+    // Blast door & scanner arch
     ctx.fillStyle = '#1E242B';
-    ctx.fillRect(x + w - 78, y + 26, 54, h - 26);
+    ctx.fillRect(x + w - 104, y + 36, 74, h - 36);
     ctx.strokeStyle = '#9C7B42';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x + w - 78, y + 26, 54, h - 26);
-    // Amber caution strip
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(x + w - 104, y + 36, 74, h - 36);
     ctx.fillStyle = '#D4A24E';
-    ctx.fillRect(x + w - 74, y + 26, 46, 3);
+    ctx.fillRect(x + w - 100, y + 36, 66, 4);
 
-    // Reception terminal
+    // Reception desk
     ctx.fillStyle = '#332C24';
-    ctx.fillRect(x + 28, y + h - 20, 62, 20);
+    ctx.fillRect(x + 36, y + h - 30, 110, 30);
     ctx.fillStyle = '#38BDF8';
-    ctx.fillRect(x + 36, y + h - 30, 18, 10);
+    ctx.fillRect(x + 48, y + h - 46, 32, 16);
 
-    // Label banner
-    ctx.fillStyle = 'rgba(234, 182, 86, 0.85)';
-    ctx.font = '600 10px "Cinzel", Georgia, serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('OUTPOST ENTRY', x + 16, y + 26);
-
-    // Subtle scanner beam
-    const scanX = x + 30 + ((t * 25) % 45);
-    ctx.fillStyle = 'rgba(45, 212, 191, 0.25)';
-    ctx.fillRect(scanX, y + 32, 2, h - 32);
+    const scanX = x + 40 + ((t * 42) % 90);
+    ctx.fillStyle = 'rgba(45, 212, 191, 0.3)';
+    ctx.fillRect(scanX, y + 40, 3, h - 40);
   }
 
-  private drawHallway(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  private drawHallway(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, innerEarth: boolean): void {
     const bg = ctx.createLinearGradient(x, y, x, y + h);
-    bg.addColorStop(0, '#1D1B1A');
-    bg.addColorStop(1, '#141312');
+    bg.addColorStop(0, innerEarth ? '#181620' : '#1D1B1A');
+    bg.addColorStop(1, innerEarth ? '#0E0D14' : '#141312');
     ctx.fillStyle = bg;
     ctx.fillRect(x, y, w, h);
 
-    // Concrete ribs
-    ctx.fillStyle = '#2B2825';
-    for (let rx = x + 12; rx < x + w; rx += 38) {
-      ctx.fillRect(rx, y, 8, h);
+    ctx.fillStyle = innerEarth ? '#2E2938' : '#2B2825';
+    for (let rx = x + 18; rx < x + w; rx += 54) {
+      ctx.fillRect(rx, y, 10, h);
     }
-    // Floor runner
-    ctx.fillStyle = '#383028';
-    ctx.fillRect(x, y + h - 5, w, 5);
-    // Warm overhead strip
+    ctx.fillStyle = innerEarth ? '#3B2F20' : '#383028';
+    ctx.fillRect(x, y + h - 8, w, 8);
     ctx.fillStyle = 'rgba(234, 182, 86, 0.55)';
-    ctx.fillRect(x + w * 0.2, y + 4, w * 0.6, 2);
+    ctx.fillRect(x + w * 0.15, y + 6, w * 0.7, 3);
   }
 
-  private drawCommandCenter(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, _room: PlacedRoom, t: number): void {
+  private drawCommandCenter(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    room: PlacedRoom,
+    t: number
+  ): void {
+    const isTier2 = room.type === 'ie_throne_ops';
     const bg = ctx.createLinearGradient(x, y, x, y + h);
-    bg.addColorStop(0, '#151E2B');
-    bg.addColorStop(0.55, '#1B2532');
+    bg.addColorStop(0, isTier2 ? '#1A1320' : '#151E2B');
+    bg.addColorStop(0.55, isTier2 ? '#211B2B' : '#1B2532');
     bg.addColorStop(1, '#0F141D');
     ctx.fillStyle = bg;
     ctx.fillRect(x, y, w, h);
 
-    // Wall displays left & right
-    ctx.fillStyle = 'rgba(30, 58, 92, 0.75)';
-    ctx.fillRect(x + 24, y + 14, 72, 28);
-    ctx.fillRect(x + w - 96, y + 14, 72, 28);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 24, y + 14, 72, 28);
-    ctx.strokeRect(x + w - 96, y + 14, 72, 28);
+    // Wall displays
+    ctx.fillStyle = isTier2 ? 'rgba(88, 28, 135, 0.45)' : 'rgba(30, 58, 92, 0.75)';
+    ctx.fillRect(x + 32, y + 26, w * 0.2, 46);
+    ctx.fillRect(x + w - 32 - w * 0.2, y + 26, w * 0.2, 46);
+    ctx.strokeStyle = isTier2 ? 'rgba(234, 182, 86, 0.55)' : 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(x + 32, y + 26, w * 0.2, 46);
+    ctx.strokeRect(x + w - 32 - w * 0.2, y + 26, w * 0.2, 46);
 
-    // Crimson/gold base banners flanking globe
-    const bannerXs = [x + 114, x + w - 128];
-    for (const bx of bannerXs) {
-      ctx.fillStyle = '#5C1C22';
-      ctx.fillRect(bx, y + 6, 14, 34);
-      ctx.fillStyle = '#D4A24E';
-      ctx.beginPath();
-      ctx.arc(bx + 7, y + 22, 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Center Holographic Earth Globe (iconic centerpiece from image 01!)
+    // Center Holographic Globe
     const gx = x + w * 0.5;
-    const gy = y + h * 0.45;
-    const r = 24;
+    const gy = y + h * 0.44;
+    const r = isTier2 ? 42 : 34;
 
-    const halo = ctx.createRadialGradient(gx, gy, 4, gx, gy, r * 2.1);
-    halo.addColorStop(0, 'rgba(56, 189, 248, 0.48)');
-    halo.addColorStop(0.5, 'rgba(45, 212, 191, 0.16)');
+    const halo = ctx.createRadialGradient(gx, gy, 6, gx, gy, r * 2.1);
+    halo.addColorStop(0, isTier2 ? 'rgba(234, 182, 86, 0.42)' : 'rgba(56, 189, 248, 0.48)');
     halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
     ctx.arc(gx, gy, r * 2.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // Globe sphere
-    const gFill = ctx.createRadialGradient(gx - 6, gy - 6, 2, gx, gy, r);
-    gFill.addColorStop(0, 'rgba(186, 230, 253, 0.85)');
-    gFill.addColorStop(0.6, 'rgba(14, 165, 233, 0.45)');
-    gFill.addColorStop(1, 'rgba(7, 89, 133, 0.55)');
+    const gFill = ctx.createRadialGradient(gx - 8, gy - 8, 3, gx, gy, r);
+    gFill.addColorStop(0, isTier2 ? 'rgba(254, 240, 138, 0.85)' : 'rgba(186, 230, 253, 0.85)');
+    gFill.addColorStop(0.6, isTier2 ? 'rgba(217, 119, 6, 0.45)' : 'rgba(14, 165, 233, 0.45)');
+    gFill.addColorStop(1, 'rgba(15, 23, 42, 0.65)');
     ctx.fillStyle = gFill;
     ctx.beginPath();
     ctx.arc(gx, gy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Rotating wireframe arcs
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
-    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = isTier2 ? 'rgba(253, 224, 71, 0.7)' : 'rgba(186, 230, 253, 0.7)';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.ellipse(gx, gy, r, r * 0.34, 0, 0, Math.PI * 2);
     ctx.stroke();
     for (let i = 0; i < 3; i += 1) {
       const rx = Math.abs(Math.cos(t * 0.45 + (i * Math.PI) / 3)) * r;
       ctx.beginPath();
-      ctx.ellipse(gx, gy, Math.max(1.5, rx), r, 0, 0, Math.PI * 2);
+      ctx.ellipse(gx, gy, Math.max(2, rx), r, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Animated continents blip
-    ctx.fillStyle = 'rgba(110, 231, 183, 0.72)';
-    const shift = ((t * 14) % (r * 1.4)) - r * 0.7;
-    ctx.beginPath();
-    ctx.arc(gx + shift * 0.65, gy - 5, 5, 0, Math.PI * 2);
-    ctx.arc(gx + shift * 0.65 + 4, gy + 5, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Curved brass/slate control consoles along bottom
-    ctx.fillStyle = '#242934';
-    ctx.fillRect(x + 14, y + h - 18, w - 28, 18);
+    // Long central conference/strategy table + chairs ready for actors!
+    const tableW = Math.min(w * 0.56, 360);
+    const tx = gx - tableW * 0.5;
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(tx, y + h - 34, tableW, 8);
     ctx.fillStyle = '#D4A24E';
-    ctx.fillRect(x + 14, y + h - 19, w - 28, 1.5);
-    // Tiny glowing console dots
-    for (let cx = x + 28; cx < x + w - 28; cx += 22) {
-      ctx.fillStyle = (Math.floor(cx + t * 4) % 3 === 0) ? '#38BDF8' : '#EAB656';
-      ctx.fillRect(cx, y + h - 14, 10, 4);
-    }
-  }
+    ctx.fillRect(tx, y + h - 35, tableW, 2);
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(tx + 24, y + h - 26, 12, 26);
+    ctx.fillRect(tx + tableW - 36, y + h - 26, 12, 26);
 
-  private drawQuarters(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, _room: PlacedRoom): void {
-    const bg = ctx.createLinearGradient(x, y, x, y + h);
-    bg.addColorStop(0, '#2B2219');
-    bg.addColorStop(1, '#1A140F');
-    ctx.fillStyle = bg;
-    ctx.fillRect(x, y, w, h);
-
-    // Warm brass ceiling lamps
-    const lamps = [x + w * 0.25, x + w * 0.75];
-    for (const lx of lamps) {
-      const pool = ctx.createRadialGradient(lx, y + 18, 4, lx, y + 36, 56);
-      pool.addColorStop(0, 'rgba(244, 188, 92, 0.34)');
-      pool.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = pool;
-      ctx.fillRect(x, y, w, h);
-
-      ctx.fillStyle = '#1E1A16';
-      ctx.fillRect(lx - 1, y, 2, 11);
-      ctx.fillStyle = '#D4A24E';
-      ctx.beginPath();
-      ctx.moveTo(lx - 9, y + 14);
-      ctx.lineTo(lx + 9, y + 14);
-      ctx.lineTo(lx + 5, y + 10);
-      ctx.lineTo(lx - 5, y + 10);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Two-tier wooden bunk beds
-    const bunkPositions = [x + 18, x + w * 0.5 + 8];
-    for (const bx of bunkPositions) {
-      const bw = 64;
-      // Frame posts
-      ctx.fillStyle = '#5B4028';
-      ctx.fillRect(bx, y + 26, 4, h - 26);
-      ctx.fillRect(bx + bw - 4, y + 26, 4, h - 26);
-      // Lower & upper mattresses
-      for (const my of [y + h - 18, y + h - 40]) {
-        ctx.fillStyle = '#6E5034';
-        ctx.fillRect(bx + 2, my + 7, bw - 4, 4);
-        ctx.fillStyle = '#4B5563'; // blanket
-        ctx.fillRect(bx + 6, my, bw - 22, 8);
-        ctx.fillStyle = '#E5DFD3'; // pillow
-        ctx.fillRect(bx + bw - 18, my + 1, 12, 6);
+    // Empty chairs flanking the meeting table
+    for (const cx of [tx - 24, tx - 56, tx + tableW + 8, tx + tableW + 40]) {
+      if (cx > x + 16 && cx < x + w - 28) {
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(cx, y + h - 42, 14, 24);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(cx - 2, y + h - 20, 18, 5);
+        ctx.fillRect(cx + 5, y + h - 15, 4, 15);
       }
     }
   }
 
-  private drawMessHall(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  private drawTrainingLab(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, room: PlacedRoom, t: number): void {
     const bg = ctx.createLinearGradient(x, y, x, y + h);
-    bg.addColorStop(0, '#2F2217');
-    bg.addColorStop(1, '#1A130D');
+    bg.addColorStop(0, '#161C24');
+    bg.addColorStop(1, '#0C1016');
     ctx.fillStyle = bg;
     ctx.fillRect(x, y, w, h);
 
-    // Overhead warm pendant pool
-    for (let lx = x + 48; lx < x + w - 20; lx += 82) {
-      const pool = ctx.createRadialGradient(lx, y + 22, 4, lx, y + 40, 62);
-      pool.addColorStop(0, 'rgba(244, 178, 86, 0.36)');
+    // Firing lane dividers & ceiling LEDs
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(x + 20, y + h - 36, 90, 36);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(x + 24, y + h - 36, 82, 3);
+
+    // Holographic tactical silhouettes at right target range
+    for (let i = 0; i < 3; i += 1) {
+      const tx = x + w - 58 - i * 44;
+      const ty = y + h - 98;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(tx, ty, 28, 72);
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.25)';
+      ctx.fillRect(tx + 2, ty + 2, 24, 68);
+      ctx.fillStyle = '#EF4444';
+      ctx.beginPath();
+      ctx.arc(tx + 14, ty + 24, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Periodic laser blaster beam across range
+    const cycle = (t * 2.1 + room.specimenSeed) % 1;
+    if (cycle < 0.25) {
+      ctx.strokeStyle = '#67E8F9';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x + 110, y + h - 56);
+      ctx.lineTo(x + w - 70, y + h - 72);
+      ctx.stroke();
+    }
+  }
+
+  private drawArmoryOrHangar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, room: PlacedRoom, t: number): void {
+    const isHangar = room.type === 'hangar';
+    const bg = ctx.createLinearGradient(x, y, x, y + h);
+    bg.addColorStop(0, isHangar ? '#0F172A' : '#18202C');
+    bg.addColorStop(1, '#090D14');
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    if (isHangar) {
+      // Runway strip lights
+      for (let i = 0; i < 6; i += 1) {
+        const activeIdx = Math.floor(t * 4) % 6;
+        ctx.fillStyle = i === activeIdx ? '#60A5FA' : 'rgba(56, 189, 248, 0.22)';
+        ctx.fillRect(x + 48 + i * ((w - 96) / 5), y + h - 14, 24, 5);
+      }
+      // Sleek suspended stealth interceptor hull
+      const cx = x + w * 0.52;
+      const cy = y + h * 0.46 + Math.sin(t * 1.4) * 3;
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.moveTo(cx - 120, cy + 16);
+      ctx.lineTo(cx, cy - 26);
+      ctx.lineTo(cx + 130, cy + 14);
+      ctx.lineTo(cx, cy + 28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillRect(cx - 28, cy + 2, 56, 6);
+    } else {
+      // Glowing equipment racks & hovering saucer propulsion core
+      for (let rx = x + 36; rx < x + 190; rx += 54) {
+        ctx.fillStyle = '#1E293B';
+        ctx.fillRect(rx, y + 36, 40, h - 54);
+        ctx.fillStyle = '#22D3EE';
+        ctx.fillRect(rx + 8, y + 54, 24, 5);
+        ctx.fillRect(rx + 8, y + 76, 24, 5);
+      }
+      const cx = x + w * 0.68;
+      const cy = y + h * 0.48;
+      const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 64);
+      glow.addColorStop(0, 'rgba(34, 211, 238, 0.55)');
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#94A3B8';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 44, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  private drawNeuralyzerChamber(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, room: PlacedRoom, t: number): void {
+    const isSalon = room.type === 'ie_neuro_salon';
+    const bg = ctx.createLinearGradient(x, y, x, y + h);
+    bg.addColorStop(0, isSalon ? '#14131A' : '#1E242D');
+    bg.addColorStop(1, '#0C0F14');
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    // Acoustic diamond panels
+    ctx.strokeStyle = isSalon ? 'rgba(234, 182, 86, 0.22)' : 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1.5;
+    for (let px = x + 36; px < x + w - 36; px += 64) {
+      ctx.strokeRect(px, y + 32, 46, h - 72);
+    }
+
+    // Center white/obsidian neuralyzer optical chair
+    const cx = x + w * 0.56;
+    const fy = y + h;
+    ctx.fillStyle = isSalon ? '#18181B' : '#E2E8F0';
+    ctx.beginPath();
+    ctx.roundRect(cx - 18, fy - 52, 36, 32, 6);
+    ctx.fill();
+    ctx.fillStyle = isSalon ? '#D4A24E' : '#475569';
+    ctx.fillRect(cx - 24, fy - 24, 48, 8);
+    ctx.fillRect(cx - 4, fy - 16, 8, 16);
+
+    // Overhead optical projector ring
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(cx, y + 36, 34, 10, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // If no actors currently inside, still animate subtle diagnostic optical pulse
+    const flashPhase = (t * 0.55 + room.specimenSeed * 0.13) % 3.2;
+    if (flashPhase < 0.25) {
+      const alpha = Math.pow(1 - flashPhase / 0.25, 2) * 0.35;
+      const glow = ctx.createRadialGradient(cx, y + h * 0.5, 6, cx, y + h * 0.5, 110);
+      glow.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(x, y, w, h);
+    }
+  }
+
+  private drawQuarters(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, room: PlacedRoom): void {
+    const isBunks = room.type === 'ie_bunks';
+    const isSilk = room.type === 'ie_penthouse';
+    const bg = ctx.createLinearGradient(x, y, x, y + h);
+    bg.addColorStop(0, isBunks ? '#1C2026' : isSilk ? '#231428' : '#2B2219');
+    bg.addColorStop(1, isBunks ? '#0E1014' : isSilk ? '#120916' : '#1A140F');
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    const cols = room.type === 'quarters' ? 2 : 3;
+    const tiers = isBunks ? 3 : 2;
+    const spacing = (w - 48) / cols;
+
+    for (let c = 0; c < cols; c += 1) {
+      const cx = x + 24 + c * spacing + spacing * 0.5;
+      const bw = Math.min(130, spacing - 24);
+      const bx = cx - bw * 0.5;
+
+      // Overhead warm lamp or riveted steam pipe
+      const pool = ctx.createRadialGradient(cx, y + 24, 6, cx, y + 52, 86);
+      pool.addColorStop(0, isSilk ? 'rgba(244, 114, 182, 0.25)' : isBunks ? 'rgba(245, 158, 11, 0.22)' : 'rgba(244, 188, 92, 0.3)');
       pool.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = pool;
       ctx.fillRect(x, y, w, h);
 
+      // Vertical frame posts
+      ctx.fillStyle = isBunks ? '#475569' : isSilk ? '#D4A24E' : '#5B4028';
+      ctx.fillRect(bx, y + 34, 6, h - 34);
+      ctx.fillRect(bx + bw - 6, y + 34, 6, h - 34);
+
+      const tierStep = isBunks ? 46 : 54;
+      for (let tr = 0; tr < tiers; tr += 1) {
+        const my = y + h - 24 - tr * tierStep;
+        ctx.fillStyle = isBunks ? '#334155' : isSilk ? '#581C87' : '#6E5034';
+        ctx.fillRect(bx + 4, my + 8, bw - 8, 5);
+        ctx.fillStyle = isSilk ? '#831843' : isBunks ? '#475569' : '#3B4856';
+        ctx.fillRect(bx + 8, my, bw - 34, 9);
+        ctx.fillStyle = isSilk ? '#FDF2F8' : '#E5DFD3';
+        ctx.fillRect(bx + bw - 28, my + 1, 18, 7);
+      }
+    }
+  }
+
+  private drawMessHall(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, room: PlacedRoom, t: number): void {
+    const isCanteen = room.type === 'ie_canteen';
+    const isBreak = room.type === 'breakroom';
+    const bg = ctx.createLinearGradient(x, y, x, y + h);
+    bg.addColorStop(0, isCanteen ? '#1F2227' : isBreak ? '#1C2422' : '#2F2217');
+    bg.addColorStop(1, isCanteen ? '#101216' : '#16120D');
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    // Overhead pendant lights
+    for (let lx = x + 64; lx < x + w - 40; lx += 116) {
+      const pool = ctx.createRadialGradient(lx, y + 26, 4, lx, y + 48, 84);
+      pool.addColorStop(0, isCanteen ? 'rgba(251, 191, 36, 0.28)' : 'rgba(244, 178, 86, 0.34)');
+      pool.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = pool;
+      ctx.fillRect(x, y, w, h);
       ctx.fillStyle = '#181410';
-      ctx.fillRect(lx - 1, y, 2, 13);
-      ctx.fillStyle = '#C99640';
+      ctx.fillRect(lx - 1.5, y, 3, 18);
+      ctx.fillStyle = isCanteen ? '#64748B' : '#C99640';
       ctx.beginPath();
-      ctx.moveTo(lx - 12, y + 17);
-      ctx.lineTo(lx + 12, y + 17);
-      ctx.lineTo(lx + 6, y + 12);
-      ctx.lineTo(lx - 6, y + 12);
+      ctx.moveTo(lx - 16, y + 24);
+      ctx.lineTo(lx + 16, y + 24);
+      ctx.lineTo(lx + 8, y + 16);
+      ctx.lineTo(lx - 8, y + 16);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Crimson emblem banner
-    ctx.fillStyle = '#5C1C22';
-    ctx.fillRect(x + w * 0.5 - 10, y + 6, 20, 32);
-    ctx.fillStyle = '#EAB656';
-    ctx.beginPath();
-    ctx.arc(x + w * 0.5, y + 21, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Dining tables
-    for (let tx = x + 22; tx < x + w - 42; tx += 74) {
-      ctx.fillStyle = '#6B4629';
-      ctx.fillRect(tx, y + h - 22, 52, 5);
-      ctx.fillStyle = '#3B2718';
-      ctx.fillRect(tx + 8, y + h - 17, 4, 17);
-      ctx.fillRect(tx + 40, y + h - 17, 4, 17);
-      // Warm plates / mugs
-      ctx.fillStyle = '#EAE0CC';
-      ctx.fillRect(tx + 10, y + h - 24, 8, 2);
-      ctx.fillRect(tx + 34, y + h - 24, 8, 2);
+    // LEFT HALF: Steaming Buffet Serving Line + Sneeze Guard + Food Trays!
+    const buffetX = x + 22;
+    const buffetW = Math.max(120, w * 0.38);
+    ctx.fillStyle = isCanteen ? '#334155' : '#4A3422';
+    ctx.fillRect(buffetX, y + h - 42, buffetW, 42);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(buffetX - 4, y + h - 45, buffetW + 8, 5);
+    // Sneeze guard glass canopy
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(buffetX + 4, y + h - 68, buffetW - 8, 22);
+    // Warm chafing food trays + rising steam wisps
+    for (let tx = buffetX + 14; tx < buffetX + buffetW - 24; tx += 34) {
+      ctx.fillStyle = isBreak ? '#34D399' : '#F59E0B';
+      ctx.fillRect(tx, y + h - 50, 24, 5);
+      const sy = y + h - 58 - ((t * 14 + tx) % 14);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.beginPath();
+      ctx.arc(tx + 12, sy, 3, 0, Math.PI * 2);
+      ctx.fill();
     }
+
+    // RIGHT HALF: Empty Dining Tables & Chairs!
+    const tablesStart = x + buffetW + 44;
+    for (let tx = tablesStart; tx < x + w - 72; tx += 96) {
+      // Chairs left & right
+      ctx.fillStyle = isCanteen ? '#1E293B' : '#3B2718';
+      ctx.fillRect(tx - 12, y + h - 34, 10, 34);
+      ctx.fillRect(tx + 66, y + h - 34, 10, 34);
+      // Table top & legs
+      ctx.fillStyle = isCanteen ? '#475569' : '#78502E';
+      ctx.fillRect(tx, y + h - 30, 64, 6);
+      ctx.fillStyle = '#271A10';
+      ctx.fillRect(tx + 10, y + h - 24, 6, 24);
+      ctx.fillRect(tx + 48, y + h - 24, 6, 24);
+      // Plates
+      ctx.fillStyle = '#EAE0CC';
+      ctx.fillRect(tx + 10, y + h - 33, 12, 3);
+      ctx.fillRect(tx + 42, y + h - 33, 12, 3);
+    }
+  }
+
+  private drawUtilitiesBay(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, room: PlacedRoom, t: number): void {
+    const isGeo = room.type === 'ie_geothermal';
+    const bg = ctx.createLinearGradient(x, y, x, y + h);
+    bg.addColorStop(0, isGeo ? '#1A2429' : '#132229');
+    bg.addColorStop(1, '#0A1216');
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    // Overhead scrubber ducts & vertical pressure tanks
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(x + 12, y + 26, w - 24, 14);
+    const cols = Math.max(3, Math.floor((w - 40) / 110));
+    const step = (w - 40) / cols;
+    for (let i = 0; i < cols; i += 1) {
+      const px = x + 28 + i * step;
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(px, y + 42, 48, h - 56);
+      ctx.strokeStyle = isGeo ? '#F59E0B' : '#67E8F9';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px + 6, y + 52, 36, h - 80);
+      const level = 0.4 + 0.3 * Math.sin(t * 2 + i);
+      ctx.fillStyle = isGeo ? 'rgba(249, 115, 22, 0.5)' : 'rgba(103, 232, 249, 0.5)';
+      ctx.fillRect(px + 8, y + 54 + (1 - level) * 32, 32, 24);
+    }
+  }
+
+  private drawHydroFarm(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, room: PlacedRoom, t: number): void {
+    const bg = ctx.createLinearGradient(x, y, x, y + h);
+    bg.addColorStop(0, '#0D261A');
+    bg.addColorStop(1, '#07140D');
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    const towers = Math.max(4, Math.floor((w - 40) / 95));
+    const step = (w - 40) / towers;
+    for (let i = 0; i < towers; i += 1) {
+      const tx = x + 28 + i * step;
+      ctx.fillStyle = '#1E3A2F';
+      ctx.fillRect(tx, y + 26, 46, h - 38);
+      // Grow lamps & lush leaves
+      ctx.fillStyle = 'rgba(134, 239, 172, 0.25)';
+      ctx.fillRect(tx + 4, y + 32, 38, h - 52);
+      for (let shelf = 0; shelf < 3; shelf += 1) {
+        const sy = y + 48 + shelf * 42;
+        ctx.fillStyle = '#4ADE80';
+        ctx.fillRect(tx + 8, sy, 30, 12);
+        ctx.fillStyle = '#FDE047';
+        ctx.fillRect(tx + 6, sy - 6, 34, 2.5);
+      }
+    }
+    void room;
+    void t;
   }
 
   private drawResearchLab(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, room: PlacedRoom, t: number): void {
+    const isArmani = room.type === 'ie_armani_lab';
+    const isVenom = room.type === 'ie_venom_foundry';
     const bg = ctx.createLinearGradient(x, y, x, y + h);
-    bg.addColorStop(0, '#0E2429');
-    bg.addColorStop(1, '#091519');
+    if (isArmani) {
+      bg.addColorStop(0, '#1C1D24');
+      bg.addColorStop(0.55, '#121319');
+      bg.addColorStop(1, '#09090D');
+    } else if (isVenom) {
+      bg.addColorStop(0, '#1D1128');
+      bg.addColorStop(1, '#0A0612');
+    } else {
+      bg.addColorStop(0, '#0E2429');
+      bg.addColorStop(1, '#091519');
+    }
     ctx.fillStyle = bg;
     ctx.fillRect(x, y, w, h);
 
-    // 5 glowing turquoise specimen tanks (matching Research Labs level 03!)
-    const tankCount = Math.max(3, Math.floor((w - 28) / 56));
-    const spacing = (w - 28) / tankCount;
+    const tankCount = Math.max(3, Math.floor((w - 40) / 110));
+    const spacing = (w - 40) / tankCount;
 
     for (let i = 0; i < tankCount; i += 1) {
-      const tx = x + 14 + i * spacing + 4;
-      const tw = spacing - 10;
-      const ty = y + 8;
-      const th = h - 20;
+      const tx = x + 20 + i * spacing + 8;
+      const tw = spacing - 18;
+      const ty = y + 26;
+      const th = h - 46;
 
-      // Tank ambient glow
+      // Armani lab uses minimalist obsidian-champagne vitrines; bio lab uses turquoise tubes; venom uses amethyst stills
       const tg = ctx.createLinearGradient(tx, ty, tx, ty + th);
-      tg.addColorStop(0, 'rgba(45, 212, 191, 0.52)');
-      tg.addColorStop(0.5, 'rgba(14, 165, 233, 0.42)');
-      tg.addColorStop(1, 'rgba(13, 148, 136, 0.58)');
+      if (isArmani) {
+        tg.addColorStop(0, 'rgba(248, 250, 252, 0.22)');
+        tg.addColorStop(0.5, 'rgba(234, 182, 86, 0.16)');
+        tg.addColorStop(1, 'rgba(30, 41, 59, 0.45)');
+      } else if (isVenom) {
+        tg.addColorStop(0, 'rgba(236, 72, 153, 0.42)');
+        tg.addColorStop(1, 'rgba(109, 40, 217, 0.56)');
+      } else {
+        tg.addColorStop(0, 'rgba(45, 212, 191, 0.48)');
+        tg.addColorStop(0.5, 'rgba(14, 165, 233, 0.36)');
+        tg.addColorStop(1, 'rgba(13, 148, 136, 0.54)');
+      }
       ctx.fillStyle = tg;
       ctx.fillRect(tx, ty, tw, th);
 
-      // Tank metallic caps
-      ctx.fillStyle = '#2B353C';
-      ctx.fillRect(tx - 2, ty - 3, tw + 4, 5);
-      ctx.fillRect(tx - 2, ty + th - 2, tw + 4, 5);
+      ctx.strokeStyle = isArmani ? 'rgba(212, 162, 78, 0.65)' : isVenom ? 'rgba(244, 114, 182, 0.6)' : 'rgba(94, 234, 212, 0.55)';
+      ctx.lineWidth = isArmani ? 2 : 1.5;
+      ctx.strokeRect(tx, ty, tw, th);
 
-      // Specimen silhouettes bobbing gently inside
       const cx = tx + tw * 0.5;
-      const cy = ty + th * 0.5 + Math.sin(t * 1.6 + i * 1.4 + room.specimenSeed) * 3.5;
-      const kind = (i + room.specimenSeed) % 4;
-      ctx.fillStyle = 'rgba(10, 44, 52, 0.72)';
-      ctx.strokeStyle = 'rgba(167, 243, 208, 0.65)';
-      ctx.lineWidth = 1.1;
-
-      if (kind === 0) {
-        // Jellyfish specimen
-        ctx.beginPath();
-        ctx.arc(cx, cy - 6, 9, Math.PI, 0);
-        ctx.fill();
-        for (let k = -6; k <= 6; k += 4) {
+      const cy = ty + th * 0.5 + Math.sin(t * 1.6 + i * 1.4 + room.specimenSeed) * 4;
+      if (isArmani) {
+        // Rotating haute-couture golden DNA helix inside vitrine
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.8)';
+        ctx.lineWidth = 2.2;
+        for (let dy = -38; dy <= 38; dy += 12) {
+          const sx = Math.sin(t * 2 + dy * 0.1 + i) * 14;
           ctx.beginPath();
-          ctx.moveTo(cx + k, cy - 6);
-          ctx.quadraticCurveTo(cx + k + Math.sin(t * 3 + k) * 3, cy + 5, cx + k, cy + 16);
+          ctx.moveTo(cx - sx, cy + dy);
+          ctx.lineTo(cx + sx, cy + dy);
           ctx.stroke();
         }
-      } else if (kind === 1) {
-        // Coiled serpent specimen
-        ctx.beginPath();
-        ctx.moveTo(cx - 5, cy + 16);
-        ctx.bezierCurveTo(cx + 12, cy + 6, cx - 12, cy - 8, cx + 4, cy - 16);
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = 'rgba(20, 74, 68, 0.85)';
-        ctx.stroke();
-        ctx.lineWidth = 1.2;
-      } else if (kind === 2) {
-        // Radial star entity
-        for (let a = 0; a < 8; a += 1) {
-          const ang = (a / 8) * Math.PI * 2 + t * 0.2;
-          ctx.beginPath();
-          ctx.moveTo(cx, cy);
-          ctx.lineTo(cx + Math.cos(ang) * 12, cy + Math.sin(ang) * 12);
-          ctx.stroke();
-        }
-        ctx.beginPath();
-        ctx.arc(cx, cy, 4, 0, Math.PI * 2);
-        ctx.fillStyle = '#CCFBF1';
-        ctx.fill();
       } else {
-        // Grey alien silhouette
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.65)';
+        const by = ty + th - (((t * 22 + i * 19) % (th - 10)) + 5);
         ctx.beginPath();
-        ctx.ellipse(cx, cy - 8, 6.5, 8.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.ellipse(cx, cy + 8, 4.5, 10, 0, 0, Math.PI * 2);
+        ctx.arc(cx + Math.sin(t * 2 + i) * 10, by, 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
-
-      // Rising bubbles
-      ctx.fillStyle = 'rgba(224, 242, 254, 0.6)';
-      const by = ty + th - (((t * 18 + i * 19) % (th - 6)) + 3);
-      ctx.beginPath();
-      ctx.arc(tx + 8 + ((i * 7) % Math.max(8, tw - 12)), by, 1.5, 0, Math.PI * 2);
-      ctx.fill();
     }
 
-    // Lab floor console strip
-    ctx.fillStyle = '#14262E';
-    ctx.fillRect(x, y + h - 10, w, 10);
+    // Interactive Bio-Printer Tank overlay in the center!
+    if (room.bioPrinter) {
+      this.drawBioPrinterOverlay(ctx, x, y, w, h, room, t);
+    }
+
+    ctx.fillStyle = isArmani ? '#18181B' : '#14262E';
+    ctx.fillRect(x, y + h - 14, w, 14);
   }
 
   private drawTransitHub(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, sim: GameSimulation, room: PlacedRoom, t: number): void {
-    // Arched subterranean tunnel backdrop
+    const isSpine = room.type === 'ie_rail';
     const bg = ctx.createLinearGradient(x, y, x, y + h);
-    bg.addColorStop(0, '#1B2028');
-    bg.addColorStop(1, '#10141A');
+    bg.addColorStop(0, isSpine ? '#14171E' : '#1B2028');
+    bg.addColorStop(1, '#0C0F14');
     ctx.fillStyle = bg;
     ctx.fillRect(x, y, w, h);
 
-    // Warm arched tunnel rings
-    ctx.strokeStyle = 'rgba(234, 182, 86, 0.32)';
-    ctx.lineWidth = 3;
-    for (let rx = x + 36; rx < x + w; rx += 74) {
+    ctx.strokeStyle = isSpine ? 'rgba(234, 182, 86, 0.35)' : 'rgba(34, 211, 238, 0.28)';
+    ctx.lineWidth = 3.5;
+    for (let rx = x + 64; rx < x + w; rx += 124) {
       ctx.beginPath();
-      ctx.arc(rx, y + h - 2, 42, Math.PI, 0);
+      ctx.arc(rx, y + h - 4, 72, Math.PI, 0);
       ctx.stroke();
     }
 
-    // Glowing teal rail bed
-    ctx.fillStyle = 'rgba(34, 211, 238, 0.45)';
-    ctx.fillRect(x, y + h - 12, w, 3);
+    ctx.fillStyle = isSpine ? 'rgba(245, 158, 11, 0.45)' : 'rgba(34, 211, 238, 0.45)';
+    ctx.fillRect(x, y + h - 18, w, 4);
     ctx.fillStyle = '#262C36';
-    ctx.fillRect(x, y + h - 9, w, 9);
+    ctx.fillRect(x, y + h - 14, w, 14);
 
-    // Overhead teal transit light bar
-    ctx.fillStyle = 'rgba(45, 212, 191, 0.55)';
-    ctx.fillRect(x + 12, y + 6, w - 24, 2.5);
-
-    // Sleek silver Maglev bullet train rushing through tunnel!
-    const trainState = sim.getTrainState(room.id);
-    const trainOffset = trainState ? trainState.xOffset : -1.8;
-    if (trainState && trainState.phase !== 'away') {
-      const trainW = w * 0.78;
-      const trainH = 29;
-      const tx = x + (w - trainW) * 0.5 + trainOffset * w;
-      const ty = y + h - 12 - trainH;
-
-      // Teal under-glow
-      const uGlow = ctx.createLinearGradient(tx, ty + trainH - 4, tx, ty + trainH + 10);
-      uGlow.addColorStop(0, 'rgba(34, 211, 238, 0.75)');
-      uGlow.addColorStop(1, 'rgba(34, 211, 238, 0)');
-      ctx.fillStyle = uGlow;
-      ctx.fillRect(tx + 12, ty + trainH - 2, trainW - 24, 12);
-
-      // Metallic silver body with bullet nose
-      const bodyGrad = ctx.createLinearGradient(tx, ty, tx, ty + trainH);
-      bodyGrad.addColorStop(0, '#E2E8F0');
-      bodyGrad.addColorStop(0.5, '#94A3B8');
-      bodyGrad.addColorStop(1, '#334155');
-      ctx.fillStyle = bodyGrad;
-      ctx.beginPath();
-      ctx.moveTo(tx + 18, ty);
-      ctx.lineTo(tx + trainW - 24, ty);
-      ctx.quadraticCurveTo(tx + trainW + 8, ty + 4, tx + trainW, ty + trainH);
-      ctx.lineTo(tx + 4, ty + trainH);
-      ctx.quadraticCurveTo(tx - 6, ty + 8, tx + 18, ty);
-      ctx.closePath();
-      ctx.fill();
-
-      // Warm lit windows
-      ctx.fillStyle = '#FDE68A';
-      for (let wx = tx + 26; wx < tx + trainW - 36; wx += 22) {
-        ctx.fillRect(wx, ty + 9, 14, 7);
-      }
-      // Cyan racing stripe
-      ctx.fillStyle = '#22D3EE';
-      ctx.fillRect(tx + 12, ty + trainH - 6, trainW - 24, 2.5);
-    } else {
-      // Quiet next-train indicator on archway
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.7)';
-      ctx.font = '500 10px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      const blink = Math.sin(t * 2) > 0 ? 'MAGLEV EN ROUTE' : 'PLATFORM READY';
-      ctx.fillText(blink, x + w * 0.5, y + 22);
-    }
+    this.drawMaglevOverlay(ctx, x, y, w, h, sim, room, t);
   }
 
   private drawPowerCore(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, t: number): void {
@@ -1326,58 +2259,30 @@ export class BaseRenderer {
     ctx.fillStyle = bg;
     ctx.fillRect(x, y, w, h);
 
-    // Thick brushed-steel side conduits (matching level 05 Power Core!)
     ctx.fillStyle = '#5B626E';
-    ctx.fillRect(x + 6, y + 18, w * 0.34, 12);
-    ctx.fillRect(x + w * 0.66 - 6, y + 18, w * 0.34, 12);
-    ctx.fillRect(x + 12, y + 40, w * 0.28, 9);
-    ctx.fillRect(x + w * 0.72 - 12, y + 40, w * 0.28, 9);
-    // Metallic highlights
-    ctx.fillStyle = '#9CA3AF';
-    ctx.fillRect(x + 6, y + 20, w * 0.34, 2.5);
-    ctx.fillRect(x + w * 0.66 - 6, y + 20, w * 0.34, 2.5);
+    ctx.fillRect(x + 12, y + 34, w * 0.34, 18);
+    ctx.fillRect(x + w * 0.66 - 12, y + 34, w * 0.34, 18);
 
-    // Central reactor housing
     const cx = x + w * 0.5;
     const cy = y + h * 0.48;
     const pulse = 0.85 + 0.15 * Math.sin(t * 4.2);
 
-    const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 78);
-    glow.addColorStop(0, `rgba(96, 165, 250, ${0.7 * pulse})`);
-    glow.addColorStop(0.45, `rgba(37, 99, 235, ${0.32 * pulse})`);
+    const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, 110);
+    glow.addColorStop(0, `rgba(96, 165, 250, ${0.72 * pulse})`);
+    glow.addColorStop(0.5, `rgba(37, 99, 235, ${0.32 * pulse})`);
     glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(x, y, w, h);
 
-    // Housing steel pillars
     ctx.fillStyle = '#2F3640';
-    ctx.fillRect(cx - 38, y + 4, 76, h - 8);
-    ctx.fillStyle = '#4B5563';
-    ctx.fillRect(cx - 44, y + 10, 88, 6);
-    ctx.fillRect(cx - 44, y + h - 18, 88, 8);
-
-    // Glowing blue fusion core window
+    ctx.fillRect(cx - 56, y + 12, 112, h - 24);
     ctx.fillStyle = `rgba(56, 189, 248, ${0.9 * pulse})`;
-    ctx.fillRect(cx - 22, y + 20, 44, 30);
+    ctx.fillRect(cx - 32, y + 40, 64, 52);
     ctx.fillStyle = '#E0F2FE';
-    ctx.fillRect(cx - 10, y + 24, 20, 22);
-
-    // Golden catwalk railing
-    ctx.strokeStyle = '#D4A24E';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(x + 24, y + h - 18);
-    ctx.lineTo(x + w - 24, y + h - 18);
-    ctx.stroke();
-
-    // Blue telemetry consoles along corners
-    ctx.fillStyle = '#0EA5E9';
-    ctx.fillRect(x + 18, y + h - 14, 24, 8);
-    ctx.fillRect(x + w - 42, y + h - 14, 24, 8);
+    ctx.fillRect(cx - 14, y + 48, 28, 36);
   }
 
   private drawReptilianChambers(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, t: number): void {
-    // Rich opulent warm golden vaulted chamber (matching level 06!)
     const bg = ctx.createLinearGradient(x, y, x, y + h);
     bg.addColorStop(0, '#33240E');
     bg.addColorStop(0.55, '#261B0A');
@@ -1385,61 +2290,39 @@ export class BaseRenderer {
     ctx.fillStyle = bg;
     ctx.fillRect(x, y, w, h);
 
-    // Golden ambient glow from chandeliers
-    const g = ctx.createRadialGradient(x + w * 0.5, y + 24, 8, x + w * 0.5, y + 36, w * 0.55);
+    const g = ctx.createRadialGradient(x + w * 0.5, y + 36, 10, x + w * 0.5, y + 54, w * 0.55);
     g.addColorStop(0, 'rgba(234, 182, 86, 0.45)');
-    g.addColorStop(0.6, 'rgba(180, 122, 34, 0.16)');
     g.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(x, y, w, h);
 
-    // Gilded marble columns & vaulted arches
-    const archCount = Math.max(3, Math.floor(w / 72));
+    const archCount = Math.max(4, Math.floor(w / 100));
     const archW = w / archCount;
     for (let i = 0; i < archCount; i += 1) {
       const ax = x + i * archW;
-      // Arched recess
       ctx.strokeStyle = '#C9963B';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(ax + archW * 0.5, y + 34, archW * 0.42, Math.PI, 0);
+      ctx.arc(ax + archW * 0.5, y + 52, archW * 0.4, Math.PI, 0);
       ctx.stroke();
 
-      // Column shaft
       ctx.fillStyle = '#8F6A28';
-      ctx.fillRect(ax - 3, y + 22, 6, h - 22);
-      ctx.fillStyle = '#EAB656';
-      ctx.fillRect(ax - 5, y + 22, 10, 4);
-
-      // Hanging miniature chandelier
+      ctx.fillRect(ax - 4, y + 34, 8, h - 34);
       const lx = ax + archW * 0.5;
-      const flicker = 0.8 + 0.2 * Math.sin(t * 3 + i * 1.7);
-      ctx.fillStyle = `rgba(253, 224, 130, ${flicker})`;
+      ctx.fillStyle = `rgba(253, 224, 130, ${0.75 + 0.25 * Math.sin(t * 3 + i)})`;
       ctx.beginPath();
-      ctx.arc(lx, y + 19, 3.2, 0, Math.PI * 2);
+      ctx.arc(lx, y + 30, 5, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Center crimson & gold council banner
-    ctx.fillStyle = '#6B1C22';
-    ctx.fillRect(x + w * 0.5 - 12, y + 14, 24, 34);
-    ctx.fillStyle = '#EAB656';
-    ctx.beginPath();
-    ctx.arc(x + w * 0.5, y + 28, 6, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Ornate golden council round table in the center
+    // Ornate golden council round table + empty velvet chairs
     const tx = x + w * 0.5;
     ctx.fillStyle = '#B8842D';
     ctx.beginPath();
-    ctx.ellipse(tx, y + h - 14, 48, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(tx, y + h - 22, 88, 12, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#F5CC70';
-    ctx.fillRect(tx - 16, y + h - 22, 32, 4);
-
-    // Reflective gold marble floor sheen
-    ctx.fillStyle = 'rgba(234, 182, 86, 0.22)';
-    ctx.fillRect(x, y + h - 5, w, 5);
+    ctx.fillRect(tx - 32, y + h - 32, 64, 6);
   }
 
   private drawGreyEmbassy(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, t: number): void {
@@ -1449,31 +2332,19 @@ export class BaseRenderer {
     ctx.fillStyle = bg;
     ctx.fillRect(x, y, w, h);
 
-    // Sleek silver curved wall ribs
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.4)';
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 4; i += 1) {
-      const ox = x + 36 + i * ((w - 72) / 3);
-      ctx.beginPath();
-      ctx.moveTo(ox, y + h);
-      ctx.quadraticCurveTo(ox, y + 12, x + w * 0.5, y + 4);
-      ctx.stroke();
-    }
-
-    // Glowing cool diplomatic ring above table
     const cx = x + w * 0.5;
     const pulse = 0.7 + 0.3 * Math.sin(t * 2.2);
     ctx.strokeStyle = `rgba(186, 230, 253, ${pulse})`;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.ellipse(cx, y + 26, 36, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, y + 44, 56, 14, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Titanium diplomatic dais
+    // Titanium diplomatic conference table
     ctx.fillStyle = '#475569';
-    ctx.fillRect(cx - 44, y + h - 16, 88, 16);
+    ctx.fillRect(cx - 88, y + h - 28, 176, 28);
     ctx.fillStyle = '#CBD5E1';
-    ctx.fillRect(cx - 44, y + h - 16, 88, 3);
+    ctx.fillRect(cx - 88, y + h - 28, 176, 4);
   }
 
   private drawBioStasisVault(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, room: PlacedRoom, t: number): void {
@@ -1484,23 +2355,22 @@ export class BaseRenderer {
     ctx.fillRect(x, y, w, h);
 
     const pods = 4;
-    const spacing = (w - 28) / pods;
+    const spacing = (w - 40) / pods;
     for (let i = 0; i < pods; i += 1) {
-      const px = x + 16 + i * spacing;
-      const pw = spacing - 10;
-      const scanY = y + 12 + (((t * 24 + i * 17) % (h - 32)));
-      ctx.fillStyle = 'rgba(20, 184, 166, 0.35)';
-      ctx.fillRect(px, y + 10, pw, h - 22);
+      const px = x + 20 + i * spacing;
+      const pw = spacing - 14;
+      const scanY = y + 20 + (((t * 32 + i * 17) % (h - 48)));
+      ctx.fillStyle = 'rgba(20, 184, 166, 0.32)';
+      ctx.fillRect(px, y + 18, pw, h - 36);
       ctx.strokeStyle = '#5EEAD4';
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(px, y + 10, pw, h - 22);
-      // Scan beam
-      ctx.fillStyle = 'rgba(204, 251, 241, 0.8)';
-      ctx.fillRect(px + 2, scanY, pw - 4, 2);
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px, y + 18, pw, h - 36);
+      ctx.fillStyle = 'rgba(204, 251, 241, 0.85)';
+      ctx.fillRect(px + 2, scanY, pw - 4, 2.5);
     }
-    ctx.fillStyle = '#0F766E';
-    ctx.fillRect(x, y + h - 8, w, 8);
-    void room;
+    if (room.bioPrinter) {
+      this.drawBioPrinterOverlay(ctx, x, y, w, h, room, t);
+    }
   }
 
   private drawZeroPointCore(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, t: number): void {
@@ -1512,59 +2382,189 @@ export class BaseRenderer {
 
     const cx = x + w * 0.5;
     const cy = y + h * 0.48;
-    const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 88);
+    const glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, 118);
     glow.addColorStop(0, 'rgba(147, 197, 253, 0.78)');
-    glow.addColorStop(0.4, 'rgba(59, 130, 246, 0.35)');
+    glow.addColorStop(0.45, 'rgba(59, 130, 246, 0.35)');
     glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(x, y, w, h);
 
-    // Spinning gyroscopic rings
     ctx.strokeStyle = '#93C5FD';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.6;
     for (let i = 0; i < 3; i += 1) {
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(t * (0.9 + i * 0.35) * (i % 2 === 0 ? 1 : -1));
       ctx.beginPath();
-      ctx.ellipse(0, 0, 28 - i * 4, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 48 - i * 8, 18, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 9, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  private drawElevatorShaft(ctx: CanvasRenderingContext2D, shaft: ElevatorShaft, sim: GameSimulation, _t: number): void {
-    const x = shaft.col * TILE_W;
-    const topY = getFloorTopY(shaft.topFloor);
-    const botY = getFloorBaseY(shaft.bottomFloor);
+  private drawFreeEnergyCore(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, t: number): void {
+    const bg = ctx.createLinearGradient(x, y, x, y + h);
+    bg.addColorStop(0, '#1B112B');
+    bg.addColorStop(1, '#0B0714');
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    const cx = x + w * 0.5;
+    const cy = y + h * 0.48;
+    const pulse = 0.25 + 0.16 * Math.sin(t * 4.4);
+    const halo = ctx.createRadialGradient(cx, cy, 8, cx, cy, 170);
+    halo.addColorStop(0, `rgba(243, 232, 255, ${pulse + 0.25})`);
+    halo.addColorStop(0.4, `rgba(192, 132, 252, ${pulse + 0.15})`);
+    halo.addColorStop(0.8, `rgba(250, 204, 21, ${pulse * 0.4})`);
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(x, y, w, h);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    for (let i = 0; i < 4; i += 1) {
+      ctx.save();
+      ctx.rotate(t * (0.8 + i * 0.35) * (i % 2 === 0 ? 1 : -1));
+      ctx.strokeStyle = i === 1 ? 'rgba(253, 224, 71, 0.8)' : 'rgba(216, 180, 254, 0.8)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 86 - i * 16, 32 - i * 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle = '#FDF4FF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawDarkEnergyCore(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, t: number): void {
+    const bg = ctx.createLinearGradient(x, y, x, y + h);
+    bg.addColorStop(0, '#0C0D1D');
+    bg.addColorStop(1, '#04050C');
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    const cx = x + w * 0.5;
+    const cy = y + h * 0.48;
+    // Gravitational lensing halo around black void core
+    const lens = ctx.createRadialGradient(cx, cy, 24, cx, cy, 165);
+    lens.addColorStop(0, 'rgba(129, 140, 248, 0.78)');
+    lens.addColorStop(0.35, 'rgba(79, 70, 229, 0.38)');
+    lens.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = lens;
+    ctx.fillRect(x, y, w, h);
+
+    // Accretion rings
+    for (let i = 0; i < 3; i += 1) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-t * (0.7 + i * 0.25) + i * 0.5);
+      ctx.strokeStyle = 'rgba(165, 180, 252, 0.7)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 92 - i * 18, 28, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Abyssal event horizon black sphere
+    ctx.fillStyle = '#020207';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#C7D2FE';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+
+  private drawParadoxRiftCore(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, t: number): void {
+    const bg = ctx.createLinearGradient(x, y, x, y + h);
+    bg.addColorStop(0, '#1B0B17');
+    bg.addColorStop(0.5, '#120819');
+    bg.addColorStop(1, '#08040C');
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    const cx = x + w * 0.5;
+    const cy = y + h * 0.48;
+    const chaosGlow = ctx.createRadialGradient(cx, cy, 12, cx, cy, 210);
+    chaosGlow.addColorStop(0, 'rgba(251, 113, 133, 0.58)');
+    chaosGlow.addColorStop(0.45, 'rgba(168, 85, 247, 0.34)');
+    chaosGlow.addColorStop(0.8, 'rgba(250, 204, 21, 0.18)');
+    chaosGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = chaosGlow;
+    ctx.fillRect(x, y, w, h);
+
+    // Jagged unstable crimson/gold/cyan paradox arcs
+    for (let arc = 0; arc < 5; arc += 1) {
+      ctx.strokeStyle = arc % 2 === 0 ? 'rgba(251, 113, 133, 0.85)' : 'rgba(253, 224, 71, 0.85)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      const ang = (arc / 5) * Math.PI * 2 + t * 1.3;
+      ctx.moveTo(cx, cy);
+      for (let step = 1; step <= 4; step += 1) {
+        const dist = step * 28;
+        const jit = Math.sin(t * 14 + arc * 3 + step * 5) * 14;
+        ctx.lineTo(cx + Math.cos(ang) * dist + jit, cy + Math.sin(ang) * dist * 0.65 - jit);
+      }
+      ctx.stroke();
+    }
+
+    // Counter-rotating chaotic tesseract diamonds + floating shards
+    ctx.save();
+    ctx.translate(cx, cy);
+    for (let k = 0; k < 2; k += 1) {
+      ctx.save();
+      ctx.rotate(t * (k === 0 ? 1.4 : -1.9));
+      ctx.strokeStyle = k === 0 ? '#F43F5E' : '#FDE047';
+      ctx.lineWidth = 3;
+      const sz = k === 0 ? 44 : 26;
+      ctx.strokeRect(-sz, -sz, sz * 2, sz * 2);
+      ctx.restore();
+    }
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawElevatorShaft(
+    ctx: CanvasRenderingContext2D,
+    shaft: ElevatorShaft,
+    sim: GameSimulation,
+    _t: number,
+    cfg: TierLayoutConfig
+  ): void {
+    const x = shaft.col * cfg.tileW;
+    const topY = getFloorTopY(shaft.topFloor, cfg);
+    const botY = getFloorBaseY(shaft.bottomFloor, cfg);
     const h = botY - topY;
 
-    // Warm dark glass shaft backing
-    const sg = ctx.createLinearGradient(x, topY, x + TILE_W, topY);
+    const sg = ctx.createLinearGradient(x, topY, x + cfg.tileW, topY);
     sg.addColorStop(0, '#1B1610');
     sg.addColorStop(0.5, '#2C2214');
     sg.addColorStop(1, '#1B1610');
     ctx.fillStyle = sg;
-    ctx.fillRect(x + 2, topY, TILE_W - 4, h);
+    ctx.fillRect(x + 2, topY, cfg.tileW - 4, h);
 
-    // Subtle vertical brass glow rails
     ctx.fillStyle = 'rgba(234, 182, 86, 0.48)';
     ctx.fillRect(x + 5, topY, 2.5, h);
-    ctx.fillRect(x + TILE_W - 7.5, topY, 2.5, h);
+    ctx.fillRect(x + cfg.tileW - 7.5, topY, 2.5, h);
 
-    // Brass structural frame ribs at every floor
     for (let f = shaft.topFloor; f <= shaft.bottomFloor; f += 1) {
-      const fy = getFloorTopY(f);
+      const fy = getFloorTopY(f, cfg);
       ctx.fillStyle = '#9E7330';
-      ctx.fillRect(x, fy, TILE_W, 4);
+      ctx.fillRect(x, fy, cfg.tileW, 4);
       ctx.fillStyle = 'rgba(244, 198, 108, 0.28)';
-      ctx.fillRect(x + 8, fy + 4, TILE_W - 16, 2);
+      ctx.fillRect(x + 8, fy + 4, cfg.tileW - 16, 2);
 
-      // Waiting count indicator at floor landing
       const waiting = sim.agents.filter(
         (a) => a.elevatorId === shaft.id && a.state === 'waiting_elevator' && a.floor === f
       );
@@ -1572,20 +2572,18 @@ export class BaseRenderer {
         const maxWait = Math.max(...waiting.map((w) => w.waitTime));
         ctx.fillStyle = maxWait > 9 ? '#EF4444' : maxWait > 5 ? '#F59E0B' : '#2DD4BF';
         ctx.beginPath();
-        ctx.arc(x + TILE_W - 10, fy + 14, 4, 0, Math.PI * 2);
+        ctx.arc(x + cfg.tileW - 10, fy + 14, 4, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // Draw elevator cars (doubled scale!)
     for (const car of shaft.cars) {
-      const carH = 88;
-      const carW = TILE_W - 26;
+      const carH = cfg.tier === 2 ? 102 : 88;
+      const carW = cfg.tileW - 26;
       const cx = x + 13;
-      const floorBase = getFloorBaseY(Math.floor(car.floorPos)) + (car.floorPos - Math.floor(car.floorPos)) * FLOOR_H;
+      const floorBase = getFloorBaseY(Math.floor(car.floorPos), cfg) + (car.floorPos - Math.floor(car.floorPos)) * cfg.floorH;
       const cy = floorBase - carH;
 
-      // Glowing amber cabin interior with vertical depth gradient
       const cabGrad = ctx.createLinearGradient(cx, cy, cx + carW, cy);
       cabGrad.addColorStop(0, '#D49E44');
       cabGrad.addColorStop(0.5, '#FDE08B');
@@ -1593,57 +2591,72 @@ export class BaseRenderer {
       ctx.fillStyle = cabGrad;
       ctx.fillRect(cx, cy, carW, carH);
 
-      // 3D passenger silhouettes inside cabin
       const pCount = Math.min(4, car.passengerIds.length);
       for (let i = 0; i < pCount; i += 1) {
         ctx.fillStyle = '#1C1917';
-        ctx.fillRect(cx + 12 + i * 16, cy + 32, 10, 44);
+        ctx.fillRect(cx + 12 + i * 16, cy + 36, 10, 48);
         ctx.beginPath();
-        ctx.arc(cx + 17 + i * 16, cy + 25, 6, 0, Math.PI * 2);
+        ctx.arc(cx + 17 + i * 16, cy + 28, 6, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Sliding brass-tinted glass doors
       const doorHalf = (carW * 0.5) * (1 - car.doorOpen * 0.85);
       ctx.fillStyle = 'rgba(40, 32, 20, 0.45)';
       ctx.fillRect(cx, cy, doorHalf, carH);
       ctx.fillRect(cx + carW - doorHalf, cy, doorHalf, carH);
 
-      // Outer cabin brass trim
       ctx.strokeStyle = '#EAB656';
       ctx.lineWidth = 3.5;
       ctx.strokeRect(cx, cy, carW, carH);
     }
 
-    // Outer shaft border
     ctx.strokeStyle = 'rgba(212, 162, 78, 0.58)';
     ctx.lineWidth = 2.5;
-    ctx.strokeRect(x + 1, topY, TILE_W - 2, h);
+    ctx.strokeRect(x + 1, topY, cfg.tileW - 2, h);
   }
 
-  /**
-   * Upgraded 3D-shaded figures scaled cleanly for doubled floor height (216px).
-   * Features ground contact shadows, radial/cylindrical gradients, rim highlights,
-   * limb swing, emerge portal glow, and all 5 Bio-Lab alien morphotypes.
-   */
-  private drawAgent(ctx: CanvasRenderingContext2D, a: Agent, t: number): void {
-    const px = a.xCol * TILE_W;
-    const baseY = getFloorBaseY(a.floor);
-    const walking = a.state !== 'waiting_elevator';
-    const bob = walking ? Math.abs(Math.sin(a.walkPhase)) * 4.5 : 0;
-    const swing = walking ? Math.sin(a.walkPhase) * 6 : 0;
-    const y = baseY - bob;
+  private drawAgent(
+    ctx: CanvasRenderingContext2D,
+    a: Agent,
+    t: number,
+    cfg: TierLayoutConfig,
+    pose?: ActorPose
+  ): void {
+    const px = pose ? pose.x : a.xCol * cfg.tileW;
+    const baseY = pose ? pose.y : getFloorBaseY(a.floor, cfg);
+    const facing = pose ? pose.facing : a.facing;
+
+    if (pose?.kind === 'sleep') {
+      // Sleeping horizontally inside a bunk bed!
+      ctx.save();
+      ctx.translate(px, baseY);
+      ctx.fillStyle = pose.blanketColor ?? '#475569';
+      const breathe = Math.sin(t * 2.2 + a.walkPhase) * 1.2;
+      ctx.beginPath();
+      ctx.roundRect(-24, -10 + breathe * 0.3, 38, 10, 4);
+      ctx.fill();
+      // Head resting on right pillow
+      ctx.fillStyle = a.species === 'reptilian' || a.species === 'noble' ? '#658541' : a.species === 'grey' ? '#94A3B8' : '#E2B490';
+      ctx.beginPath();
+      ctx.arc(19, -6, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    const isWalking = pose ? pose.kind === 'walk' || pose.kind === 'queue' : a.state !== 'waiting_elevator';
+    const phase = pose && 'phase' in pose ? pose.phase : pose?.kind === 'queue' ? t * 4.5 : a.walkPhase;
+    const bob = isWalking ? Math.abs(Math.sin(phase)) * 4.5 : 0;
+    const swing = isWalking ? Math.sin(phase) * 6 : 0;
 
     ctx.save();
     ctx.translate(px, baseY);
 
-    // Grounded elliptical contact shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
     ctx.beginPath();
     ctx.ellipse(0, 1, 14, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Glowing emergence halo when freshly released from Bio-Printer tank
     if (a.emergeTimer > 0) {
       const alpha = Math.min(0.9, a.emergeTimer * 0.65);
       const portal = ctx.createRadialGradient(0, -28, 4, 0, -28, 36);
@@ -1657,10 +2670,9 @@ export class BaseRenderer {
 
     ctx.translate(0, -bob);
 
-    // Bio-Lab alien morphotypes take precedence for visually distinct specimens
     if (a.bioVariant && a.bioVariant !== 'standard') {
       if (a.bioVariant === 'jelly') {
-        const hover = Math.sin(t * 3.5 + a.walkPhase * 0.2) * 5;
+        const hover = Math.sin(t * 3.5 + phase * 0.2) * 5;
         ctx.translate(0, -14 + hover);
         const bellGrad = ctx.createRadialGradient(-4, -30, 2, 0, -24, 18);
         bellGrad.addColorStop(0, '#E0F2FE');
@@ -1680,29 +2692,28 @@ export class BaseRenderer {
           ctx.stroke();
         }
       } else if (a.bioVariant === 'serpent') {
-        const sway = Math.sin(t * 4 + a.walkPhase * 0.3) * 4;
+        const sway = Math.sin(t * 4 + phase * 0.3) * 4;
         ctx.lineWidth = 9;
         ctx.lineCap = 'round';
         ctx.strokeStyle = '#14532D';
         ctx.beginPath();
         ctx.moveTo(-4, -2);
-        ctx.bezierCurveTo(16 + sway, -14, -16 - sway, -28, 6 * a.facing, -46);
+        ctx.bezierCurveTo(16 + sway, -14, -16 - sway, -28, 6 * facing, -46);
         ctx.stroke();
         ctx.lineWidth = 5;
         ctx.strokeStyle = '#4ADE80';
         ctx.beginPath();
         ctx.moveTo(-3, -3);
-        ctx.bezierCurveTo(14 + sway, -15, -14 - sway, -29, 6 * a.facing, -46);
+        ctx.bezierCurveTo(14 + sway, -15, -14 - sway, -29, 6 * facing, -46);
         ctx.stroke();
-        // Glowing golden crest & eye
         ctx.fillStyle = '#FDE047';
         ctx.beginPath();
-        ctx.arc(6 * a.facing + a.facing * 2, -47, 2.6, 0, Math.PI * 2);
+        ctx.arc(6 * facing + facing * 2, -47, 2.6, 0, Math.PI * 2);
         ctx.fill();
       } else if (a.bioVariant === 'starburst') {
-        ctx.translate(0, -28 + Math.sin(t * 3.8 + a.walkPhase * 0.1) * 4);
+        ctx.translate(0, -28 + Math.sin(t * 3.8 + phase * 0.1) * 4);
         ctx.save();
-        ctx.rotate(t * 0.9 * a.facing);
+        ctx.rotate(t * 0.9 * facing);
         for (let k = 0; k < 8; k += 1) {
           const ang = (k / 8) * Math.PI * 2;
           ctx.strokeStyle = k % 2 === 0 ? '#FDE68A' : '#F59E0B';
@@ -1723,7 +2734,6 @@ export class BaseRenderer {
         ctx.fill();
       } else if (a.bioVariant === 'embryo') {
         ctx.translate(0, -8 + Math.sin(t * 2.6) * 4);
-        // Levitation halo ring
         ctx.strokeStyle = 'rgba(153, 246, 228, 0.72)';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -1746,7 +2756,6 @@ export class BaseRenderer {
         ctx.ellipse(4, -40, 2.5, 3.8, 0.25, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        // Insectoid Mantis Drone (armored bronze-teal)
         ctx.strokeStyle = '#134E4A';
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -1785,33 +2794,43 @@ export class BaseRenderer {
         ctx.lineTo(10, -60);
         ctx.stroke();
       }
-    } else if (a.species === 'operative') {
-      // 3D-shaded Men in Black agent (cylindrical suit shading, white shirt V, black tie, glossy sunglasses)
-      // Swinging legs
-      ctx.fillStyle = '#090C11';
+    } else if (a.species === 'operative' || a.species === 'worker') {
+      const isWorker = a.species === 'worker';
+      ctx.fillStyle = isWorker ? '#1E293B' : '#090C11';
       ctx.fillRect(-6 + swing * 0.4, -14, 5.2, 14);
       ctx.fillRect(0.8 - swing * 0.4, -14, 5.2, 14);
-      // Tailored suit torso with subtle shoulder specular
+
       const suitGrad = ctx.createLinearGradient(-9, -39, 9, -12);
-      suitGrad.addColorStop(0, '#27272A');
-      suitGrad.addColorStop(0.42, '#090C11');
-      suitGrad.addColorStop(1, '#020617');
+      if (isWorker) {
+        suitGrad.addColorStop(0, '#64748B');
+        suitGrad.addColorStop(0.5, '#334155');
+        suitGrad.addColorStop(1, '#1E293B');
+      } else {
+        suitGrad.addColorStop(0, '#27272A');
+        suitGrad.addColorStop(0.42, '#090C11');
+        suitGrad.addColorStop(1, '#020617');
+      }
       ctx.fillStyle = suitGrad;
       ctx.beginPath();
       ctx.roundRect(-8.5, -39, 17, 27, 4);
       ctx.fill();
-      // White shirt collar V
-      ctx.fillStyle = '#F8FAFC';
-      ctx.beginPath();
-      ctx.moveTo(-4, -39);
-      ctx.lineTo(4, -39);
-      ctx.lineTo(0, -27);
-      ctx.closePath();
-      ctx.fill();
-      // Black tie
-      ctx.fillStyle = '#020617';
-      ctx.fillRect(-1.2, -38, 2.4, 12);
-      // 3D head
+
+      if (!isWorker) {
+        ctx.fillStyle = '#F8FAFC';
+        ctx.beginPath();
+        ctx.moveTo(-4, -39);
+        ctx.lineTo(4, -39);
+        ctx.lineTo(0, -27);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(-1.2, -38, 2.4, 12);
+      } else {
+        // Reflective orange Snowpiercer caste harness strip
+        ctx.fillStyle = '#F59E0B';
+        ctx.fillRect(-7, -28, 14, 3);
+      }
+
       const headGrad = ctx.createRadialGradient(-2.5, -48, 1.5, 0, -45.5, 8);
       headGrad.addColorStop(0, '#F5D5BC');
       headGrad.addColorStop(0.7, '#D9AA85');
@@ -1820,17 +2839,23 @@ export class BaseRenderer {
       ctx.beginPath();
       ctx.arc(0, -45.5, 7.2, 0, Math.PI * 2);
       ctx.fill();
-      // Hair cap
-      ctx.fillStyle = '#18181B';
-      ctx.beginPath();
-      ctx.arc(0, -47, 7.1, Math.PI, Math.PI * 2);
-      ctx.fill();
-      // Glossy MIB sunglasses
-      ctx.fillStyle = '#020617';
-      ctx.fillRect(-6, -47.5, 12, 4);
-      ctx.fillStyle = 'rgba(186, 230, 253, 0.7)';
-      ctx.fillRect(-5, -47, 2.8, 1.4);
-      ctx.fillRect(1.8, -47, 2.8, 1.4);
+
+      if (isWorker) {
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.arc(0, -48, 7.8, Math.PI, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#18181B';
+        ctx.beginPath();
+        ctx.arc(0, -47, 7.1, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(-6, -47.5, 12, 4);
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.7)';
+        ctx.fillRect(-5, -47, 2.8, 1.4);
+        ctx.fillRect(1.8, -47, 2.8, 1.4);
+      }
     } else if (a.species === 'scientist') {
       ctx.fillStyle = '#334155';
       ctx.fillRect(-5.5 + swing * 0.4, -14, 4.8, 14);
@@ -1850,9 +2875,8 @@ export class BaseRenderer {
       ctx.beginPath();
       ctx.arc(0, -45.5, 7, 0, Math.PI * 2);
       ctx.fill();
-      // Glowing cyan tablet
       ctx.fillStyle = '#2DD4BF';
-      ctx.fillRect(a.facing * 8, -31, 5.5, 8);
+      ctx.fillRect(facing * 8, -31, 5.5, 8);
     } else if (a.species === 'grey') {
       ctx.fillStyle = '#475569';
       ctx.fillRect(-5 + swing * 0.35, -13, 4.2, 13);
@@ -1879,11 +2903,18 @@ export class BaseRenderer {
       ctx.ellipse(3.8, -46, 2.8, 4.2, 0.28, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // 3D Reptilian Dignitary in gilded burgundy robes
+      // Reptilian & Haute Inner Earth Noble
+      const isNoble = a.species === 'noble';
       const robeGrad = ctx.createLinearGradient(-12, -46, 12, 0);
-      robeGrad.addColorStop(0, '#9F1239');
-      robeGrad.addColorStop(0.45, '#6E1D24');
-      robeGrad.addColorStop(1, '#3B0A10');
+      if (isNoble) {
+        robeGrad.addColorStop(0, '#18181B');
+        robeGrad.addColorStop(0.5, '#27272A');
+        robeGrad.addColorStop(1, '#09090B');
+      } else {
+        robeGrad.addColorStop(0, '#9F1239');
+        robeGrad.addColorStop(0.45, '#6E1D24');
+        robeGrad.addColorStop(1, '#3B0A10');
+      }
       ctx.fillStyle = robeGrad;
       ctx.beginPath();
       ctx.moveTo(-12, 0);
@@ -1892,7 +2923,7 @@ export class BaseRenderer {
       ctx.lineTo(12, 0);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#EAB656';
+      ctx.fillStyle = isNoble ? '#FDE047' : '#EAB656';
       ctx.fillRect(-2, -42, 4, 39);
       const headGrad = ctx.createRadialGradient(-3, -55, 2, 0, -52, 10);
       headGrad.addColorStop(0, '#A3E635');
@@ -1903,11 +2934,29 @@ export class BaseRenderer {
       ctx.ellipse(0, -52, 8.8, 7.6, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#FDE047';
-      ctx.fillRect(a.facing * 3.2 - 1, -54, 3, 2.4);
+      ctx.fillRect(facing * 3.2 - 1, -54, 3, 2.4);
     }
 
-    // Impatience warning dot when waiting long at elevator
-    if (a.state === 'waiting_elevator' && a.waitTime > 6) {
+    // Pose props (cafeteria tray OR neuralyzer wand)
+    if (pose?.kind === 'queue') {
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(facing * 8, -26, 14, 3);
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(facing * 10, -29, 9, 3);
+    } else if (pose?.kind === 'flash_handler') {
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(facing * 6, -32);
+      ctx.lineTo(facing * 20, -40);
+      ctx.stroke();
+      ctx.fillStyle = pose.flashing ? '#FFFFFF' : '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(facing * 22, -41, pose.flashing ? 5.5 : 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (!pose && a.state === 'waiting_elevator' && a.waitTime > 6) {
       ctx.fillStyle = a.waitTime > 10 ? '#EF4444' : '#F59E0B';
       ctx.beginPath();
       ctx.arc(0, -68, 5, 0, Math.PI * 2);
@@ -1915,28 +2964,27 @@ export class BaseRenderer {
     }
 
     ctx.restore();
-    void y;
   }
 
-  private drawCrossSectionLips(ctx: CanvasRenderingContext2D, _sim: GameSimulation): void {
-    for (let f = 0; f <= MAX_FLOOR; f += 1) {
-      const y = getFloorBaseY(f);
-      ctx.fillStyle = '#231E1A';
-      ctx.fillRect(0, y, WORLD_WIDTH, FLOOR_SLAB_H);
+  private drawCrossSectionLips(ctx: CanvasRenderingContext2D, cfg: TierLayoutConfig, worldW: number): void {
+    for (let f = 0; f <= cfg.maxFloor; f += 1) {
+      const y = getFloorBaseY(f, cfg);
+      ctx.fillStyle = cfg.tier === 2 ? '#1B171D' : '#231E1A';
+      ctx.fillRect(0, y, worldW, cfg.floorSlabH);
       ctx.fillStyle = 'rgba(212, 162, 78, 0.28)';
-      ctx.fillRect(0, y, WORLD_WIDTH, 2.5);
+      ctx.fillRect(0, y, worldW, 2.5);
     }
   }
 
-  private drawSelection(ctx: CanvasRenderingContext2D, sim: GameSimulation, t: number): void {
+  private drawSelection(ctx: CanvasRenderingContext2D, sim: GameSimulation, t: number, cfg: TierLayoutConfig): void {
     const pulse = 0.75 + 0.25 * Math.sin(t * 5);
     if (sim.selectedRoomId) {
       const r = sim.rooms.find((rm) => rm.id === sim.selectedRoomId);
       if (r) {
-        const x = r.col * TILE_W;
-        const y = getFloorTopY(r.floor);
-        const w = r.width * TILE_W;
-        const h = FLOOR_H - FLOOR_SLAB_H;
+        const x = r.col * cfg.tileW;
+        const y = getFloorTopY(r.floor, cfg);
+        const w = r.width * cfg.tileW;
+        const h = cfg.floorH - cfg.floorSlabH;
         ctx.strokeStyle = `rgba(234, 182, 86, ${pulse})`;
         ctx.lineWidth = 4.5;
         ctx.strokeRect(x - 2, y - 2, w + 4, h + 4);
@@ -1944,12 +2992,12 @@ export class BaseRenderer {
     } else if (sim.selectedShaftId) {
       const s = sim.shafts.find((sh) => sh.id === sim.selectedShaftId);
       if (s) {
-        const x = s.col * TILE_W;
-        const topY = getFloorTopY(s.topFloor);
-        const h = getFloorBaseY(s.bottomFloor) - topY;
+        const x = s.col * cfg.tileW;
+        const topY = getFloorTopY(s.topFloor, cfg);
+        const h = getFloorBaseY(s.bottomFloor, cfg) - topY;
         ctx.strokeStyle = `rgba(234, 182, 86, ${pulse})`;
         ctx.lineWidth = 4.5;
-        ctx.strokeRect(x - 2, topY - 2, TILE_W + 4, h + 4);
+        ctx.strokeRect(x - 2, topY - 2, cfg.tileW + 4, h + 4);
       }
     }
   }
@@ -1958,18 +3006,19 @@ export class BaseRenderer {
     ctx: CanvasRenderingContext2D,
     sim: GameSimulation,
     tool: ToolType,
-    hover: HoverCell
+    hover: HoverCell,
+    cfg: TierLayoutConfig
   ): void {
-    const x = hover.col * TILE_W;
-    const y = getFloorTopY(hover.floor);
-    const h = FLOOR_H - FLOOR_SLAB_H;
+    const x = hover.col * cfg.tileW;
+    const y = getFloorTopY(hover.floor, cfg);
+    const h = cfg.floorH - cfg.floorSlabH;
 
     if (tool === 'demolish') {
       ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
       ctx.strokeStyle = '#EF4444';
       ctx.lineWidth = 3.5;
-      ctx.fillRect(x, y, TILE_W, h);
-      ctx.strokeRect(x, y, TILE_W, h);
+      ctx.fillRect(x, y, cfg.tileW, h);
+      ctx.strokeRect(x, y, cfg.tileW, h);
       return;
     }
 
@@ -1978,20 +3027,30 @@ export class BaseRenderer {
       ctx.fillStyle = check.ok ? 'rgba(234, 182, 86, 0.28)' : 'rgba(239, 68, 68, 0.24)';
       ctx.strokeStyle = check.ok ? '#EAB656' : '#EF4444';
       ctx.lineWidth = 3.5;
-      ctx.fillRect(x, y, TILE_W, h);
-      ctx.strokeRect(x, y, TILE_W, h);
+      ctx.fillRect(x, y, cfg.tileW, h);
+      ctx.strokeRect(x, y, cfg.tileW, h);
       ctx.fillStyle = check.ok ? '#FEF3C7' : '#FECACA';
       ctx.font = '700 18px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(check.ok ? `${check.cost}` : 'X', x + TILE_W / 2, y + h / 2);
+      ctx.fillText(check.ok ? `${check.cost}` : 'X', x + cfg.tileW / 2, y + h / 2);
       return;
     }
 
     const def = ROOM_CATALOG[tool as RoomType];
     if (!def) return;
     const check = sim.canPlaceRoom(def.type, hover.floor, hover.col);
-    const w = def.width * TILE_W;
-    ctx.fillStyle = check.ok ? 'rgba(45, 212, 191, 0.24)' : 'rgba(239, 68, 68, 0.24)';
+    const w = def.width * cfg.tileW;
+
+    // Show ghosted static placement preview image on hover when valid!
+    const staticPreview = this.getRoomImage(def.imagePath);
+    if (staticPreview && check.ok) {
+      ctx.save();
+      ctx.globalAlpha = 0.42;
+      this.drawCoverImage(ctx, staticPreview, x, y, w, h);
+      ctx.restore();
+    }
+
+    ctx.fillStyle = check.ok ? 'rgba(45, 212, 191, 0.22)' : 'rgba(239, 68, 68, 0.24)';
     ctx.strokeStyle = check.ok ? '#2DD4BF' : '#EF4444';
     ctx.lineWidth = 3.5;
     ctx.fillRect(x, y, w, h);
@@ -2001,21 +3060,21 @@ export class BaseRenderer {
     ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      check.ok ? `${def.shortName} · ${def.cost.toLocaleString()} CR` : (check.reason ?? 'Blocked'),
+      check.ok ? `${def.shortName} · ${def.cost.toLocaleString()} ${cfg.currencyLabel}` : (check.reason ?? 'Blocked'),
       x + w * 0.5,
       y + h * 0.5 + 8
     );
   }
 
-  private drawFloatingTexts(ctx: CanvasRenderingContext2D, sim: GameSimulation): void {
+  private drawFloatingTexts(ctx: CanvasRenderingContext2D, sim: GameSimulation, cfg: TierLayoutConfig): void {
     ctx.save();
     ctx.font = '700 21px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     for (const ft of sim.floatingTexts) {
       const progress = ft.life / ft.maxLife;
       const alpha = 1 - progress;
-      const px = ft.xCol * TILE_W;
-      const py = getFloorTopY(ft.floor) + 34 - progress * 48;
+      const px = ft.xCol * cfg.tileW;
+      const py = getFloorTopY(ft.floor, cfg) + 34 - progress * 48;
       ctx.globalAlpha = Math.max(0, alpha);
       ctx.fillStyle = '#090B0E';
       ctx.fillText(ft.text, px + 2, py + 2);

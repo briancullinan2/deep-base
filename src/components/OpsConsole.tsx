@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   CalendarCheck,
   CheckCircle2,
   ClipboardList,
@@ -15,11 +16,11 @@ import { GameSimulation } from '../game/simulation';
 import {
   AlienVariant,
   BasePolicies,
-  FLOOR_LABELS,
   GameSnapshot,
   OpsTab,
   ROOM_CATALOG,
   SpeciesType,
+  getTierConfig,
 } from '../game/types';
 
 interface OpsConsoleProps {
@@ -38,13 +39,22 @@ const SPECIES_META: Record<SpeciesType, { label: string; color: string }> = {
   scientist: { label: 'Scientist', color: '#5EEAD4' },
   grey: { label: 'Grey', color: '#94A3B8' },
   reptilian: { label: 'Reptilian', color: '#EAB656' },
+  worker: { label: 'Caste Crew', color: '#94A3B8' },
+  noble: { label: 'Archon Noble', color: '#FBBF24' },
 };
 
-const BIO_PRINT_OPTIONS: Array<{ species: SpeciesType; label: string; cost: number; note: string }> = [
+const TIER1_BIO_PRINT_OPTIONS: Array<{ species: SpeciesType; label: string; cost: number; note: string }> = [
   { species: 'operative', label: 'MIB Agent', cost: 320, note: 'Black-suit field & training' },
   { species: 'scientist', label: 'Scientist', cost: 420, note: 'Boosts Lab RP yield' },
   { species: 'grey', label: 'Grey Envoy', cost: 680, note: 'High Embassy & Lab fees' },
   { species: 'reptilian', label: 'Reptilian', cost: 950, note: 'Summit prestige & high CR' },
+];
+
+const TIER2_BIO_PRINT_OPTIONS: Array<{ species: SpeciesType; label: string; cost: number; note: string }> = [
+  { species: 'worker', label: 'Caste Crew', cost: 1100, note: 'Worm Nursery & Berths' },
+  { species: 'scientist', label: 'Atelier Tech', cost: 1100, note: 'Haute Science & Dark Wells' },
+  { species: 'reptilian', label: 'Reptilian', cost: 1750, note: 'Strategic Dais & Chaos' },
+  { species: 'noble', label: 'High Noble', cost: 2400, note: 'Orchids, Banquet & Conclave' },
 ];
 
 const VARIANT_OPTIONS: Array<{ id: AlienVariant; label: string }> = [
@@ -93,6 +103,11 @@ export function OpsConsole({
 
   if (!open) return null;
 
+  const cur = snapshot.currencyLabel;
+  const cfg = getTierConfig(snapshot.tier);
+  const floorLabels = cfg.floorLabels;
+  const isTier2 = snapshot.tier === 2;
+
   const tabs: Array<{ id: OpsTab; label: string; count?: number; icon: React.ReactNode }> = [
     { id: 'goals', label: 'Goals', count: snapshot.unclaimedGoals || undefined, icon: <ClipboardList className="w-3.5 h-3.5" /> },
     { id: 'accounting', label: 'Ledger', icon: <ReceiptText className="w-3.5 h-3.5" /> },
@@ -101,58 +116,56 @@ export function OpsConsole({
     { id: 'roster', label: 'Roster', icon: <Users className="w-3.5 h-3.5" /> },
   ];
 
-  const needRows = [
-    {
-      label: 'Lodging (Beds)',
-      cap: snapshot.needs.lodgingCap,
-      need: snapshot.needs.lodgingNeed,
-      fix: 'Build Quarters',
-    },
-    {
-      label: 'Rations (Dining)',
-      cap: snapshot.needs.rationCap,
-      need: snapshot.needs.rationNeed,
-      fix: 'Build Mess Hall',
-    },
-    {
-      label: 'Utilities / O₂',
-      cap: snapshot.needs.utilityCap,
-      need: snapshot.needs.utilityNeed,
-      fix: 'Build Utilities Bay',
-    },
-    {
-      label: 'Cover / Security',
-      cap: snapshot.needs.coverCap,
-      need: snapshot.needs.coverNeed,
-      fix: 'Build Command Center',
-    },
-  ];
+  const needRows = isTier2
+    ? [
+        { label: 'Berths & Suites', cap: snapshot.needs.lodgingCap, need: snapshot.needs.lodgingNeed, fix: 'Build Iron Berths or Silk Suites' },
+        { label: 'Canteen & Orchids', cap: snapshot.needs.rationCap, need: snapshot.needs.rationNeed, fix: 'Build Worm Nursery or Banquet' },
+        { label: 'Thermal & Scrubbers', cap: snapshot.needs.utilityCap, need: snapshot.needs.utilityNeed, fix: 'Build Thermal Vent Bay' },
+        { label: 'Dominion Veil', cap: snapshot.needs.coverCap, need: snapshot.needs.coverNeed, fix: 'Build Mind-Veil Salon or Dais' },
+      ]
+    : [
+        { label: 'Lodging (Beds)', cap: snapshot.needs.lodgingCap, need: snapshot.needs.lodgingNeed, fix: 'Build Quarters' },
+        { label: 'Rations (Dining)', cap: snapshot.needs.rationCap, need: snapshot.needs.rationNeed, fix: 'Build Mess Hall' },
+        { label: 'Utilities / O₂', cap: snapshot.needs.utilityCap, need: snapshot.needs.utilityNeed, fix: 'Build Utilities Bay' },
+        { label: 'Cover / Security', cap: snapshot.needs.coverCap, need: snapshot.needs.coverNeed, fix: 'Build Command Center' },
+      ];
 
   const surplusMw = Math.max(0, snapshot.powerProduced - snapshot.powerUsed);
-  const projectedGrant = sim.rooms.filter((r) => r.type === 'command' && r.powered).length * 420;
+  const cmdType = isTier2 ? 'ie_throne_ops' : 'command';
+  const cmdCount = sim.rooms.filter((r) => r.type === cmdType && r.powered).length;
+  const projectedGrant = cmdCount * (isTier2 ? 1200 : 420);
   const projectedGross =
     snapshot.dailyRoomRevenue +
     snapshot.dailyBookingRevenue +
     snapshot.dailyEnergyIncome +
     projectedGrant;
   const projectedNet = projectedGross - snapshot.dailyUpkeep;
-  const grantAmount = 1600 + sim.rooms.filter((r) => r.type === 'command' && r.powered).length * 500;
+  const grantAmount = isTier2 ? 4800 + cmdCount * 1600 : 1600 + cmdCount * 500;
   const grantCooldownSec = Math.max(0, Math.ceil(sim.grantCooldown));
 
   const ledgerDays = snapshot.ledger.slice(-8);
   const maxAbsNet = Math.max(500, ...ledgerDays.map((d) => Math.abs(d.net)));
 
   const roomRevenueRows = [...sim.rooms]
-    .filter((r) => r.type !== 'lobby' && r.type !== 'hallway')
+    .filter((r) => r.type !== 'lobby' && r.type !== 'hallway' && r.type !== 'ie_lobby' && r.type !== 'ie_corridor')
     .sort((a, b) => b.totalRevenue - a.totalRevenue);
 
   const pendingBookings = snapshot.bookings.filter((b) => b.status === 'pending');
   const activeBookings = snapshot.bookings.filter((b) => b.status !== 'pending');
 
+  const tierSpeciesOrder: SpeciesType[] = isTier2
+    ? ['worker', 'scientist', 'reptilian', 'noble']
+    : ['operative', 'scientist', 'grey', 'reptilian'];
+
+  const effectiveFilter =
+    rosterFilter === 'all' || tierSpeciesOrder.includes(rosterFilter) ? rosterFilter : 'all';
+
   const filteredAgents =
-    rosterFilter === 'all'
+    effectiveFilter === 'all'
       ? snapshot.agentsSummary
-      : snapshot.agentsSummary.filter((a) => a.species === rosterFilter);
+      : snapshot.agentsSummary.filter((a) => a.species === effectiveFilter);
+
+  const bioOptions = isTier2 ? TIER2_BIO_PRINT_OPTIONS : TIER1_BIO_PRINT_OPTIONS;
 
   const setPolicy = <K extends keyof BasePolicies>(key: K, value: BasePolicies[K]) => {
     sim.setPolicy(key, value);
@@ -168,7 +181,7 @@ export function OpsConsole({
       <div className="px-4 py-3 border-b border-[#D4A24E]/22 flex items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold tracking-wide text-[#EAB656]" style={{ fontFamily: 'var(--font-display)' }}>
-            Facility Management
+            {isTier2 ? 'Inner Earth Management' : 'Facility Management'}
           </h2>
           <p className="text-[11px] text-[#9C9486]">
             Day {snapshot.day} · {snapshot.population} on site · {snapshot.satisfaction}% satisfaction
@@ -214,11 +227,23 @@ export function OpsConsole({
         {tab === 'goals' && (
           <>
             <section className="space-y-1.5 pb-4 border-b border-[#D4A24E]/18">
-              <h3 className="text-xs font-semibold text-[#EAB656]">How to Make Credits & Energy</h3>
+              <h3 className="text-xs font-semibold text-[#EAB656]">
+                {isTier2 ? 'Inner Earth Economy & Power' : 'How to Make Credits & Energy'}
+              </h3>
               <ul className="space-y-1 text-[11px] text-[#BFB5A3] leading-relaxed">
-                <li>1. Visitors and accepted Bookings pay Credits (CR) when rooms are powered.</li>
-                <li>2. Build Power Cores for surplus MW — extra power exports CR every 5 seconds.</li>
-                <li>3. Bio Labs generate Research Points (RP) and print new alien residents.</li>
+                {isTier2 ? (
+                  <>
+                    <li>1. Base 1 passively remits simulated net income at a 10:1 {cur} exchange rate.</li>
+                    <li>2. Progress power from Free Energy to Dark Energy to the Paradox Rift Singularity.</li>
+                    <li>3. Balance lower-caste Worm Nurseries & Buffets with Armani Atelier Labs & Poison Orchids.</li>
+                  </>
+                ) : (
+                  <>
+                    <li>1. Visitors and accepted Bookings pay Credits (CR) when rooms are powered.</li>
+                    <li>2. Reach 1,000,000 CR to unlock the 1:10 Inner Earth Reptilian Descent.</li>
+                    <li>3. Bio Labs generate Research Points (RP) and print new alien residents.</li>
+                  </>
+                )}
               </ul>
             </section>
 
@@ -256,11 +281,11 @@ export function OpsConsole({
               </div>
               <div className="pt-3 border-t border-[#D4A24E]/15 grid grid-cols-4 gap-2 text-center font-mono tabular-nums">
                 <div className="p-1.5 rounded bg-[#14171D]">
-                  <div className="text-[10px] font-sans text-[#9C9486]">Food</div>
+                  <div className="text-[10px] font-sans text-[#9C9486]">{isTier2 ? 'Larvae' : 'Food'}</div>
                   <div className="text-xs font-semibold text-[#4ADE80]">{snapshot.supplies.food}</div>
                 </div>
                 <div className="p-1.5 rounded bg-[#14171D]">
-                  <div className="text-[10px] font-sans text-[#9C9486]">Snacks</div>
+                  <div className="text-[10px] font-sans text-[#9C9486]">{isTier2 ? 'Nectar' : 'Snacks'}</div>
                   <div className="text-xs font-semibold text-[#34D399]">{snapshot.supplies.snacks}</div>
                 </div>
                 <div className="p-1.5 rounded bg-[#14171D]">
@@ -313,7 +338,7 @@ export function OpsConsole({
 
                     <div className="flex items-center justify-between gap-2 text-[10px]">
                       <span className="font-mono tabular-nums text-[#9C9486]">
-                        Reward: +{goal.rewardCredits.toLocaleString()} CR · +{goal.rewardRp} RP
+                        Reward: +{goal.rewardCredits.toLocaleString()} {cur} · +{goal.rewardRp} RP
                       </span>
                       {goal.completed && !goal.claimed ? (
                         <button
@@ -338,24 +363,38 @@ export function OpsConsole({
 
         {tab === 'accounting' && (
           <>
+            {(isTier2 || snapshot.tier2Unlocked) && (
+              <section className="p-3 rounded bg-[#141922] border border-[#2DD4BF]/30 space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#5EEAD4]">Base 1 Passive Remittance (1:10)</span>
+                  <span className="font-mono tabular-nums text-[#EAB656]">
+                    +{snapshot.upperBaseRemittancePerDay.toLocaleString()} IE/day
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#9C9486] leading-snug">
+                  Simulated Base 1 net ({snapshot.upperBaseSimulatedDailyNet.toLocaleString()} CR/day) transfers passively with zero CPU overhead. Total remitted: <span className="font-mono text-[#EFE7D5]">{snapshot.upperBaseTotalRemitted.toLocaleString()} IE</span>.
+                </p>
+              </section>
+            )}
+
             <section className="space-y-2 pb-4 border-b border-[#D4A24E]/18">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold text-[#EFE7D5]">Day {snapshot.day} Cashflow</h3>
                 <span className="text-[11px] font-mono tabular-nums text-[#9C9486]">
-                  Balance: {snapshot.credits.toLocaleString()} CR
+                  Balance: {snapshot.credits.toLocaleString()} {cur}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-y-1.5 text-xs font-mono tabular-nums pt-1">
                 <span className="font-sans text-[#BFB5A3]">Room & Visit Revenue</span>
-                <span className="text-right text-[#EFE7D5]">+{snapshot.dailyRoomRevenue.toLocaleString()} CR</span>
+                <span className="text-right text-[#EFE7D5]">+{snapshot.dailyRoomRevenue.toLocaleString()} {cur}</span>
                 <span className="font-sans text-[#BFB5A3]">Bookings & Grants</span>
-                <span className="text-right text-[#2DD4BF]">+{snapshot.dailyBookingRevenue.toLocaleString()} CR</span>
+                <span className="text-right text-[#2DD4BF]">+{snapshot.dailyBookingRevenue.toLocaleString()} {cur}</span>
                 <span className="font-sans text-[#BFB5A3]">Energy Surplus Export</span>
-                <span className="text-right text-[#60A5FA]">+{snapshot.dailyEnergyIncome.toLocaleString()} CR</span>
+                <span className="text-right text-[#60A5FA]">+{snapshot.dailyEnergyIncome.toLocaleString()} {cur}</span>
                 <span className="font-sans text-[#BFB5A3]">Command Stipend (End Day)</span>
-                <span className="text-right text-[#EAB656]">+{projectedGrant.toLocaleString()} CR</span>
+                <span className="text-right text-[#EAB656]">+{projectedGrant.toLocaleString()} {cur}</span>
                 <span className="font-sans text-[#BFB5A3]">Daily Operating Upkeep</span>
-                <span className="text-right text-[#F87171]">-{snapshot.dailyUpkeep.toLocaleString()} CR</span>
+                <span className="text-right text-[#F87171]">-{snapshot.dailyUpkeep.toLocaleString()} {cur}</span>
                 <span className="font-sans font-semibold text-[#EFE7D5] pt-1.5 border-t border-[#D4A24E]/15">
                   Projected Net
                 </span>
@@ -365,7 +404,7 @@ export function OpsConsole({
                   }`}
                 >
                   {projectedNet >= 0 ? '+' : ''}
-                  {projectedNet.toLocaleString()} CR
+                  {projectedNet.toLocaleString()} {cur}
                 </span>
               </div>
 
@@ -385,7 +424,7 @@ export function OpsConsole({
                 <span>
                   {grantCooldownSec > 0
                     ? `Emergency Grant ready in ${grantCooldownSec}s`
-                    : `Request Command Grant (+${grantAmount.toLocaleString()} CR)`}
+                    : `Request Command Grant (+${grantAmount.toLocaleString()} ${cur})`}
                 </span>
               </button>
             </section>
@@ -447,11 +486,11 @@ export function OpsConsole({
                       <div className="min-w-0">
                         <div className="text-[#EFE7D5] truncate">{def.shortName}</div>
                         <div className="text-[10px] text-[#8E8678] font-mono tabular-nums">
-                          L{FLOOR_LABELS[r.floor]} · Tier {r.level} · {r.totalVisits} visits
+                          L{floorLabels[r.floor] ?? r.floor} · Tier {r.level} · {r.totalVisits} visits
                         </div>
                       </div>
                       <span className="font-mono tabular-nums text-[#EAB656] shrink-0">
-                        {r.totalRevenue.toLocaleString()} CR
+                        {r.totalRevenue.toLocaleString()} {cur}
                       </span>
                     </div>
                   );
@@ -463,6 +502,39 @@ export function OpsConsole({
 
         {tab === 'bookings' && (
           <>
+            {snapshot.activeCollision && (
+              <section className="p-3 rounded bg-[#271C10] border border-[#EAB656]/55 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#FDE68A]">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-[#EAB656]" />
+                  <span>Booking Collision: {ROOM_CATALOG[snapshot.activeCollision.roomType].shortName}</span>
+                </div>
+                <p className="text-[11px] text-[#D8CEBC]">
+                  Multiple bids are competing for the same chamber. Pick a winner below or close this console to use the popup.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      const best = [...snapshot.activeCollision!.candidates].sort((a, b) => b.payoutCredits - a.payoutCredits)[0];
+                      if (best) sim.resolveCollision(best.id);
+                      onSync();
+                    }}
+                    className="flex-1 py-1.5 px-2.5 rounded text-[11px] font-semibold bg-[#D4A24E] text-[#111317] hover:bg-[#EAB656] cursor-pointer"
+                  >
+                    Pick Highest Bidder
+                  </button>
+                  <button
+                    onClick={() => {
+                      sim.dismissCollision();
+                      onSync();
+                    }}
+                    className="px-2.5 py-1.5 rounded text-[11px] border border-[#D4A24E]/30 text-[#BFB5A3] hover:text-white cursor-pointer"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </section>
+            )}
+
             <section className="space-y-2.5 pb-4 border-b border-[#D4A24E]/18">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold text-[#EFE7D5]">Incoming Delegation Requests</h3>
@@ -484,6 +556,15 @@ export function OpsConsole({
                   className="mt-0.5 accent-[#2DD4BF] cursor-pointer"
                 />
                 <span>Automatically accept all new bookings if room availability exists</span>
+              </label>
+              <label className="flex items-start gap-2 p-2.5 rounded bg-[#151820] border border-[#EAB656]/30 cursor-pointer text-[11px] text-[#D8CEBC]">
+                <input
+                  type="checkbox"
+                  checked={snapshot.policies.autoPickHighestBidder}
+                  onChange={(e) => setPolicy('autoPickHighestBidder', e.target.checked)}
+                  className="mt-0.5 accent-[#EAB656] cursor-pointer"
+                />
+                <span>Automatically pick the highest bidder on booking collisions</span>
               </label>
               {pendingBookings.length === 0 ? (
                 <p className="text-xs text-[#9C9486]">No pending reservation requests right now.</p>
@@ -507,7 +588,7 @@ export function OpsConsole({
                         <div className="flex items-center justify-between text-[11px]">
                           <span className="text-[#BFB5A3]">Needs: {roomDef.shortName}</span>
                           <span className="font-mono tabular-nums text-[#2DD4BF]">
-                            +{b.payoutCredits.toLocaleString()} CR · +{b.payoutRp} RP
+                            +{b.payoutCredits.toLocaleString()} {cur} · +{b.payoutRp} RP
                           </span>
                         </div>
                         <div className="flex items-center gap-2 pt-1">
@@ -588,7 +669,7 @@ export function OpsConsole({
                 { id: 'standard', label: 'Standard' },
                 { id: 'premium', label: 'Premium' },
               ]}
-              note="Discount boosts alien satisfaction (+6%) at -20% fees. Premium increases room revenue by +34% (-6% satisfaction)."
+              note="Discount boosts satisfaction (+6%) at -20% fees. Premium increases room revenue by +34% (-6% satisfaction)."
               onSelect={(v) => setPolicy('tariffMode', v)}
             />
 
@@ -600,21 +681,34 @@ export function OpsConsole({
                 { id: 'night', label: 'Night' },
                 { id: 'continuous', label: '24h Ops' },
               ]}
-              note="Day cuts operating upkeep by 8%. Night draws more alien envoys. 24h Ops keeps full staffing (+8% upkeep)."
+              note="Day cuts operating upkeep by 8%. Night draws more high-house envoys. 24h Ops keeps full staffing (+8% upkeep)."
               onSelect={(v) => setPolicy('shiftMode', v)}
             />
 
             <PolicyGroup
-              title="Maglev & Shuttle Cadence"
+              title={isTier2 ? 'Spine Rail Dispatch Cadence' : 'Maglev & Shuttle Cadence'}
               value={snapshot.policies.shuttleMode}
               options={[
                 { id: 'economy', label: 'Economy' },
                 { id: 'standard', label: 'Standard' },
                 { id: 'express', label: 'Express' },
               ]}
-              note="Express speeds up visitor waves by 35% for faster room turnover (+160 CR/day dispatch fee)."
+              note={`Express speeds up rail waves by 35% for faster room turnover (+${isTier2 ? '420 IE' : '160 CR'}/day dispatch fee).`}
               onSelect={(v) => setPolicy('shuttleMode', v)}
             />
+
+            <div className="pt-2 border-t border-[#D4A24E]/18 space-y-2">
+              <div className="text-[11px] font-semibold text-[#EFE7D5]">Security & Dispatch Automation</div>
+              <label className="flex items-start gap-2 p-2.5 rounded bg-[#151820] border border-[#EAB656]/28 cursor-pointer text-[11px] text-[#D8CEBC]">
+                <input
+                  type="checkbox"
+                  checked={snapshot.policies.autoResolveDispatches}
+                  onChange={(e) => setPolicy('autoResolveDispatches', e.target.checked)}
+                  className="mt-0.5 accent-[#EAB656] cursor-pointer"
+                />
+                <span>Automatically select the best affordable response on incoming security & sector dispatches</span>
+              </label>
+            </div>
           </div>
         )}
 
@@ -622,24 +716,27 @@ export function OpsConsole({
           <>
             <section className="space-y-2 pb-4 border-b border-[#D4A24E]/18">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums text-[#BFB5A3]">
-                <span>MIB Agents {snapshot.speciesCounts.operative}</span>
-                <span>·</span>
-                <span className="text-[#5EEAD4]">Scientists {snapshot.speciesCounts.scientist}</span>
-                <span>·</span>
-                <span className="text-[#CBD5E1]">Greys {snapshot.speciesCounts.grey}</span>
-                <span>·</span>
-                <span className="text-[#EAB656]">Reptilians {snapshot.speciesCounts.reptilian}</span>
+                {tierSpeciesOrder.map((sp, i) => (
+                  <React.Fragment key={sp}>
+                    {i > 0 && <span>·</span>}
+                    <span style={{ color: SPECIES_META[sp].color }}>
+                      {SPECIES_META[sp].label} {snapshot.speciesCounts[sp]}
+                    </span>
+                  </React.Fragment>
+                ))}
               </div>
 
               <div className="pt-2 space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-[#EFE7D5] flex items-center gap-1.5">
                     <FlaskConical className="w-3.5 h-3.5 text-[#2DD4BF]" />
-                    Bio Lab: Print New Life
+                    {isTier2 ? 'Atelier Tank: Print Resident' : 'Bio Lab: Print New Life'}
                   </span>
                   <span className="text-[10px] font-mono tabular-nums text-[#9C9486]">
                     {snapshot.bioLabCount === 0
-                      ? 'Needs Bio Lab'
+                      ? isTier2
+                        ? 'Needs Atelier Lab'
+                        : 'Needs Bio Lab'
                       : snapshot.bioPrintCooldown > 0
                         ? `Cooling ${snapshot.bioPrintCooldown}s`
                         : 'Ready'}
@@ -662,7 +759,7 @@ export function OpsConsole({
                   ))}
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {BIO_PRINT_OPTIONS.map((opt) => {
+                  {bioOptions.map((opt) => {
                     const disabled =
                       snapshot.bioLabCount === 0 ||
                       snapshot.bioPrintCooldown > 0 ||
@@ -673,7 +770,9 @@ export function OpsConsole({
                         onClick={() => {
                           sim.bioPrintAgent(
                             opt.species,
-                            opt.species === 'grey' || opt.species === 'reptilian' ? selectedVariant : 'standard'
+                            opt.species === 'grey' || opt.species === 'reptilian' || opt.species === 'noble'
+                              ? selectedVariant
+                              : 'standard'
                           );
                           onSync();
                         }}
@@ -686,7 +785,7 @@ export function OpsConsole({
                       >
                         <div className="flex items-center justify-between text-[11px] font-medium">
                           <span>{opt.label}</span>
-                          <span className="font-mono tabular-nums text-[#EAB656]">{opt.cost}</span>
+                          <span className="font-mono tabular-nums text-[#EAB656]">{opt.cost.toLocaleString()}</span>
                         </div>
                         <div className="text-[10px] text-[#9C9486] mt-0.5">{opt.note}</div>
                       </button>
@@ -698,12 +797,12 @@ export function OpsConsole({
 
             <section className="space-y-2.5">
               <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-                {(['all', 'operative', 'scientist', 'grey', 'reptilian'] as const).map((sp) => (
+                {(['all', ...tierSpeciesOrder] as const).map((sp) => (
                   <button
                     key={sp}
                     onClick={() => setRosterFilter(sp)}
                     className={`px-2 py-1 rounded text-[11px] whitespace-nowrap cursor-pointer border transition-colors ${
-                      rosterFilter === sp
+                      effectiveFilter === sp
                         ? 'bg-[#D4A24E]/20 border-[#D4A24E] text-[#F5CC70]'
                         : 'bg-[#161920] border-transparent text-[#9C9486] hover:text-white'
                     }`}
@@ -727,7 +826,7 @@ export function OpsConsole({
                           </span>
                         </div>
                         <div className="text-[10px] text-[#9C9486] truncate">
-                          {agent.roleTitle} · L{FLOOR_LABELS[agent.floor]} · {agent.currentNeed} · {formatActivity(agent.state)}
+                          {agent.roleTitle} · L{floorLabels[agent.floor] ?? agent.floor} · {agent.currentNeed} · {formatActivity(agent.state)}
                         </div>
                         <div className="text-[10px] font-mono tabular-nums text-[#60A5FA]/90 truncate">
                           Q3 {agent.aiScore} · {agent.aiGoalReason}
@@ -744,7 +843,7 @@ export function OpsConsole({
                         <button
                           onClick={() => onFocusFloor(agent.floor)}
                           className="p-1 rounded bg-[#181C24] border border-[#D4A24E]/25 text-[#D8CEBC] hover:text-[#EAB656] cursor-pointer"
-                          title={`Center view on Level ${FLOOR_LABELS[agent.floor]}`}
+                          title={`Center view on Level ${floorLabels[agent.floor] ?? agent.floor}`}
                         >
                           <MapPin className="w-3.5 h-3.5" />
                         </button>
