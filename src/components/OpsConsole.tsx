@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   CalendarCheck,
   CheckCircle2,
   ClipboardList,
@@ -17,6 +18,7 @@ import {
   AlienVariant,
   BasePolicies,
   GameSnapshot,
+  LORE_ENTRIES,
   OpsTab,
   ROOM_CATALOG,
   SpeciesType,
@@ -41,6 +43,10 @@ const SPECIES_META: Record<SpeciesType, { label: string; color: string }> = {
   reptilian: { label: 'Reptilian', color: '#EAB656' },
   worker: { label: 'Caste Crew', color: '#94A3B8' },
   noble: { label: 'Archon Noble', color: '#FBBF24' },
+  tall_white: { label: 'Tall White', color: '#F8FAFC' },
+  atlantean: { label: 'Atlantean', color: '#2DD4BF' },
+  crystalline: { label: 'Crystalline', color: '#38BDF8' },
+  mycelian: { label: 'Mycelian', color: '#F472B6' },
 };
 
 const TIER1_BIO_PRINT_OPTIONS: Array<{ species: SpeciesType; label: string; cost: number; note: string }> = [
@@ -51,10 +57,13 @@ const TIER1_BIO_PRINT_OPTIONS: Array<{ species: SpeciesType; label: string; cost
 ];
 
 const TIER2_BIO_PRINT_OPTIONS: Array<{ species: SpeciesType; label: string; cost: number; note: string }> = [
-  { species: 'worker', label: 'Caste Crew', cost: 1100, note: 'Worm Nursery & Berths' },
-  { species: 'scientist', label: 'Atelier Tech', cost: 1100, note: 'Haute Science & Dark Wells' },
-  { species: 'reptilian', label: 'Reptilian', cost: 1750, note: 'Strategic Dais & Chaos' },
-  { species: 'noble', label: 'High Noble', cost: 2400, note: 'Orchids, Banquet & Conclave' },
+  { species: 'worker', label: 'Caste Crew', cost: 1150, note: 'Worm Nursery & Berths' },
+  { species: 'mycelian', label: 'Mycelian', cost: 1150, note: '2X Hydro Dome & Orchids' },
+  { species: 'reptilian', label: 'Reptilian', cost: 1750, note: 'Compact Arena & Dais' },
+  { species: 'crystalline', label: 'Crystalline', cost: 1750, note: '5D Photonic Storage' },
+  { species: 'tall_white', label: 'Tall White', cost: 2100, note: 'Tall Optical Med & Sim' },
+  { species: 'noble', label: 'Archon Noble', cost: 2400, note: 'Banquet, Silk & Conclave' },
+  { species: 'atlantean', label: 'Atlantean', cost: 3200, note: 'Giant Sea-Gate Envoy' },
 ];
 
 const VARIANT_OPTIONS: Array<{ id: AlienVariant; label: string }> = [
@@ -63,6 +72,11 @@ const VARIANT_OPTIONS: Array<{ id: AlienVariant; label: string }> = [
   { id: 'starburst', label: 'Star' },
   { id: 'embryo', label: 'Psi-Pod' },
   { id: 'insectoid', label: 'Mantis' },
+  { id: 'nautilus', label: 'Nautilus' },
+  { id: 'monolith', label: 'Monolith' },
+  { id: 'hydra', label: 'Hydra' },
+  { id: 'cyber_orb', label: 'Cyber Orb' },
+  { id: 'spore_drifter', label: 'Spore' },
 ];
 
 function formatActivity(state: string): string {
@@ -114,6 +128,7 @@ export function OpsConsole({
     { id: 'bookings', label: 'Bookings', count: snapshot.pendingBookings || undefined, icon: <CalendarCheck className="w-3.5 h-3.5" /> },
     { id: 'schedule', label: 'Schedule', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
     { id: 'roster', label: 'Roster', icon: <Users className="w-3.5 h-3.5" /> },
+    { id: 'lore', label: 'Lore', icon: <BookOpen className="w-3.5 h-3.5" /> },
   ];
 
   const needRows = isTier2
@@ -154,7 +169,7 @@ export function OpsConsole({
   const activeBookings = snapshot.bookings.filter((b) => b.status !== 'pending');
 
   const tierSpeciesOrder: SpeciesType[] = isTier2
-    ? ['worker', 'scientist', 'reptilian', 'noble']
+    ? ['worker', 'grey', 'reptilian', 'tall_white', 'atlantean', 'noble', 'crystalline', 'mycelian']
     : ['operative', 'scientist', 'grey', 'reptilian'];
 
   const effectiveFilter =
@@ -197,7 +212,7 @@ export function OpsConsole({
       </div>
 
       {/* Tab Bar */}
-      <nav className="grid grid-cols-5 border-b border-[#D4A24E]/22 bg-[#0C0E12]">
+      <nav className="grid grid-cols-6 border-b border-[#D4A24E]/22 bg-[#0C0E12]">
         {tabs.map((item) => {
           const active = tab === item.id;
           return (
@@ -768,12 +783,8 @@ export function OpsConsole({
                       <button
                         key={opt.species}
                         onClick={() => {
-                          sim.bioPrintAgent(
-                            opt.species,
-                            opt.species === 'grey' || opt.species === 'reptilian' || opt.species === 'noble'
-                              ? selectedVariant
-                              : 'standard'
-                          );
+                          const isHumanoid = opt.species === 'operative' || opt.species === 'scientist' || opt.species === 'worker';
+                          sim.bioPrintAgent(opt.species, isHumanoid ? 'standard' : selectedVariant);
                           onSync();
                         }}
                         disabled={disabled}
@@ -854,6 +865,52 @@ export function OpsConsole({
               </div>
             </section>
           </>
+        )}
+
+        {tab === 'lore' && (
+          <div className="space-y-3">
+            <div className="pb-2 border-b border-[#D4A24E]/18">
+              <h3 className="text-xs font-semibold text-[#EAB656]">
+                {isTier2 ? 'Inner Earth Diplomatic & Optical Archives' : 'Surface & Mantle Chronicles'}
+              </h3>
+              <p className="text-[11px] text-[#9C9486] mt-0.5">
+                Classified field dossiers on Atlantean Sea-Gates, Tall White photonic labs, and Inner Crust castes.
+              </p>
+            </div>
+            <div className="space-y-3">
+              {LORE_ENTRIES.filter((entry) => entry.tier <= snapshot.tier).map((entry) => {
+                const roomBuilt = entry.unlockRoom ? sim.rooms.some((r) => r.type === entry.unlockRoom) : false;
+                const roomName = entry.unlockRoom ? ROOM_CATALOG[entry.unlockRoom].shortName : null;
+                return (
+                  <article
+                    key={entry.id}
+                    className="p-3 rounded bg-[#14171D] border border-[#D4A24E]/22 space-y-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wider text-[#2DD4BF] font-mono">
+                          {entry.subtitle}
+                        </div>
+                        <h4 className="text-xs font-semibold text-[#EFE7D5] mt-0.5">{entry.title}</h4>
+                      </div>
+                      {roomName && (
+                        <span
+                          className={`text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0 ${
+                            roomBuilt
+                              ? 'bg-[#2DD4BF]/15 text-[#5EEAD4] border border-[#2DD4BF]/40'
+                              : 'bg-[#1D212B] text-[#9C9486]'
+                          }`}
+                        >
+                          {roomBuilt ? `${roomName} Active` : `Build ${roomName}`}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#CFC4B0] leading-relaxed">{entry.body}</p>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
         )}
       </div>
     </aside>

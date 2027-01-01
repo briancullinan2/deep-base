@@ -12,8 +12,10 @@ import {
   ChevronRight,
   ClipboardList,
   Coffee,
+  Cpu,
   Crosshair,
   Crown,
+  Droplets,
   EyeOff,
   FastForward,
   Flame,
@@ -21,6 +23,7 @@ import {
   Flower2,
   Globe2,
   Hammer,
+  HeartPulse,
   Image as ImageIcon,
   Layers,
   Lock,
@@ -63,6 +66,7 @@ import {
   RoomCategory,
   RoomType,
   STAR_THRESHOLDS,
+  SpeciesType,
   TIER1_BUILDABLE_ORDER,
   TIER1_CATEGORIES,
   TIER1_DESCENT_GOAL_CR,
@@ -117,6 +121,7 @@ function getRoomIcon(type: RoomType) {
     case 'breakroom':
       return <Coffee className="w-4 h-4" />;
     case 'hydrofarm':
+    case 'ie_hydro_dome':
       return <Sprout className="w-4 h-4" />;
     case 'ie_worm_nursery':
       return <Bug className="w-4 h-4" />;
@@ -129,6 +134,10 @@ function getRoomIcon(type: RoomType) {
     case 'ie_armani_lab':
     case 'ie_venom_foundry':
       return <FlaskConical className="w-4 h-4" />;
+    case 'ie_med_bay':
+      return <HeartPulse className="w-4 h-4" />;
+    case 'ie_photonic_sim':
+      return <Cpu className="w-4 h-4" />;
     case 'transit':
     case 'ie_rail':
       return <TrainFront className="w-4 h-4" />;
@@ -143,20 +152,26 @@ function getRoomIcon(type: RoomType) {
     case 'ie_chaos_reactor':
       return <Flame className="w-4 h-4" />;
     case 'training':
+    case 'ie_training_arena':
       return <Crosshair className="w-4 h-4" />;
     case 'armory':
+    case 'ie_armory_vault':
       return <ShieldCheck className="w-4 h-4" />;
     case 'memory':
     case 'ie_neuro_salon':
       return <EyeOff className="w-4 h-4" />;
     case 'hangar':
+    case 'ie_interceptor_bay':
       return <Plane className="w-4 h-4" />;
     case 'embassy':
       return <Building2 className="w-4 h-4" />;
+    case 'ie_atlantean_embassy':
+      return <Droplets className="w-4 h-4" />;
     case 'reptilian':
     case 'ie_high_conclave':
       return <Crown className="w-4 h-4" />;
     case 'vault':
+    case 'ie_cryo_vault':
       return <Sparkles className="w-4 h-4" />;
     default:
       return <Building2 className="w-4 h-4" />;
@@ -221,6 +236,7 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<GameSnapshot>(() => simRef.current!.getSnapshot());
   const [hoveredTool, setHoveredTool] = useState<ToolType | null>(null);
   const [printVariant, setPrintVariant] = useState<AlienVariant>('jelly');
+  const [printSpeciesState, setPrintSpeciesState] = useState<SpeciesType>('atlantean');
   const pinchRef = useRef<{ active: boolean; startDist: number; startZoom: number; midX: number; midY: number; camX: number; camY: number }>({
     active: false,
     startDist: 0,
@@ -291,7 +307,7 @@ export default function App() {
     const { width } = getWorldDimensions(sim.tier);
     const sideOffset = mobile ? 24 : 280;
     const targetZoom = Math.max(
-      sim.tier === 2 ? 0.16 : 0.24,
+      sim.tier === 2 ? 0.11 : 0.24,
       Math.min(0.54, (viewW - sideOffset) / (width * (sim.tier === 2 ? 0.68 : 0.72)))
     );
     camRef.current = {
@@ -431,7 +447,7 @@ export default function App() {
   const adjustZoom = (delta: number) => {
     const cam = camRef.current;
     const oldZoom = cam.zoom;
-    const minZoom = simRef.current?.tier === 2 ? 0.14 : 0.2;
+    const minZoom = simRef.current?.tier === 2 ? 0.1 : 0.2;
     const newZoom = Math.max(minZoom, Math.min(1.15, Number((oldZoom + delta * 0.6).toFixed(2))));
     const cx = window.innerWidth * 0.5;
     const cy = window.innerHeight * 0.5;
@@ -519,7 +535,7 @@ export default function App() {
     const delta = e.deltaY < 0 ? 0.06 : -0.06;
     const cam = camRef.current;
     const oldZoom = cam.zoom;
-    const minZoom = simRef.current?.tier === 2 ? 0.14 : 0.2;
+    const minZoom = simRef.current?.tier === 2 ? 0.1 : 0.2;
     const newZoom = Math.max(minZoom, Math.min(1.15, Number((oldZoom + delta).toFixed(2))));
     const rect = e.currentTarget.getBoundingClientRect();
     const mx = e.clientX - rect.left;
@@ -559,7 +575,7 @@ export default function App() {
     const midX = (t0.clientX + t1.clientX) * 0.5;
     const midY = (t0.clientY + t1.clientY) * 0.5;
     const scale = dist / pinchRef.current.startDist;
-    const minZoom = simRef.current?.tier === 2 ? 0.14 : 0.2;
+    const minZoom = simRef.current?.tier === 2 ? 0.1 : 0.2;
     const newZoom = Math.max(minZoom, Math.min(1.25, pinchRef.current.startZoom * scale));
     const cam = camRef.current;
     const worldMidX = (pinchRef.current.midX - pinchRef.current.camX) / pinchRef.current.startZoom;
@@ -1190,7 +1206,7 @@ export default function App() {
                                     </span>
                                   </div>
                                   <div className="text-[10px] text-[#8E8678] flex items-center gap-1.5 font-mono tabular-nums">
-                                    <span>{def.width}w</span>
+                                    <span>{def.width}w{def.height && def.height > 1 ? `×${def.height}h` : ''}</span>
                                     <span>·</span>
                                     <span>L{def.minFloor}–{def.maxFloor}</span>
                                     <span>·</span>
@@ -1348,15 +1364,28 @@ export default function App() {
                 const cap = def.capacity + (selectedRoom.level - 1) * 2;
                 const isLobby = selectedRoom.type === 'lobby' || selectedRoom.type === 'ie_lobby';
                 const isHall = selectedRoom.type === 'hallway' || selectedRoom.type === 'ie_corridor';
-                const printSpecies = snapshot.tier === 2 ? 'noble' : 'grey';
-                const printCost = snapshot.tier === 2 ? 2400 : 680;
+                const printSpecies: SpeciesType = snapshot.tier === 2 ? printSpeciesState : 'grey';
+                const printCost =
+                  snapshot.tier === 2
+                    ? printSpecies === 'atlantean'
+                      ? 3200
+                      : printSpecies === 'noble'
+                        ? 2400
+                        : printSpecies === 'tall_white'
+                          ? 2100
+                          : printSpecies === 'reptilian' || printSpecies === 'crystalline'
+                            ? 1750
+                            : 1150
+                    : 680;
+                const hFloors = selectedRoom.height ?? def.height ?? 1;
                 return (
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="text-sm font-semibold text-[#EFE7D5]">{def.name}</div>
                         <div className="text-[11px] text-[#9C9486]">
-                          Level {cfg.floorLabels[selectedRoom.floor] ?? selectedRoom.floor} · Tier {selectedRoom.level}
+                          Level {cfg.floorLabels[selectedRoom.floor] ?? selectedRoom.floor}
+                          {hFloors > 1 ? ` · ${hFloors}X Tall` : ''} · Tier {selectedRoom.level}
                         </div>
                       </div>
                       <button
@@ -1454,18 +1483,55 @@ export default function App() {
                             />
                           </div>
                         )}
+                        {snapshot.tier === 2 && (
+                          <div className="grid grid-cols-3 gap-1">
+                            {([
+                              { id: 'atlantean', label: 'Atlantean' },
+                              { id: 'tall_white', label: 'Tall White' },
+                              { id: 'noble', label: 'Noble' },
+                              { id: 'reptilian', label: 'Reptilian' },
+                              { id: 'crystalline', label: 'Crystal' },
+                              { id: 'mycelian', label: 'Mycelian' },
+                            ] as Array<{ id: SpeciesType; label: string }>).map((sp) => (
+                              <button
+                                key={sp.id}
+                                onClick={() => setPrintSpeciesState(sp.id)}
+                                className={`py-1 rounded text-[9px] font-medium border cursor-pointer ${
+                                  printSpeciesState === sp.id
+                                    ? 'bg-[#EAB656]/25 border-[#EAB656] text-[#FEF3C7]'
+                                    : 'bg-[#091316] border-transparent text-[#94A3B8] hover:text-white'
+                                }`}
+                              >
+                                {sp.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                         <div className="grid grid-cols-5 gap-1">
-                          {(['jelly', 'serpent', 'starburst', 'embryo', 'insectoid'] as AlienVariant[]).map((v) => (
+                          {(
+                            [
+                              { id: 'jelly', label: 'Jelly' },
+                              { id: 'serpent', label: 'Serp' },
+                              { id: 'starburst', label: 'Star' },
+                              { id: 'embryo', label: 'Pod' },
+                              { id: 'insectoid', label: 'Mantis' },
+                              { id: 'nautilus', label: 'Naut' },
+                              { id: 'monolith', label: 'Mono' },
+                              { id: 'hydra', label: 'Hydra' },
+                              { id: 'cyber_orb', label: 'Orb' },
+                              { id: 'spore_drifter', label: 'Spore' },
+                            ] as Array<{ id: AlienVariant; label: string }>
+                          ).map((v) => (
                             <button
-                              key={v}
-                              onClick={() => setPrintVariant(v)}
+                              key={v.id}
+                              onClick={() => setPrintVariant(v.id)}
                               className={`py-1 rounded text-[9px] font-medium border cursor-pointer ${
-                                printVariant === v
+                                printVariant === v.id
                                   ? 'bg-[#2DD4BF]/25 border-[#5EEAD4] text-white'
                                   : 'bg-[#091316] border-transparent text-[#94A3B8] hover:text-white'
                               }`}
                             >
-                              {v === 'starburst' ? 'Star' : v === 'insectoid' ? 'Mantis' : v === 'embryo' ? 'Pod' : v === 'serpent' ? 'Serp' : 'Jelly'}
+                              {v.label}
                             </button>
                           ))}
                         </div>

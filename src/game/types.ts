@@ -2,7 +2,17 @@ export type GamePhase = 'TITLE_MENU' | 'PLAYING' | 'VICTORY';
 
 export type BaseTier = 1 | 2;
 
-export type SpeciesType = 'operative' | 'scientist' | 'grey' | 'reptilian' | 'worker' | 'noble';
+export type SpeciesType =
+  | 'operative'
+  | 'scientist'
+  | 'grey'
+  | 'reptilian'
+  | 'worker'
+  | 'noble'
+  | 'tall_white'
+  | 'atlantean'
+  | 'crystalline'
+  | 'mycelian';
 
 export type RoomType =
   // Tier 1: Earth Surface / MIB Underground Base
@@ -26,7 +36,7 @@ export type RoomType =
   | 'vault'
   | 'zeropoint'
   | 'aether'
-  // Tier 2: Inner Earth Reptilian Dominion (2X bigger chambers, Snowpiercer low vs Armani high + Exotic Power)
+  // Tier 2: Inner Earth Metropolis (2X taller floors + 2X×2X heritage megachambers + Atlantean / Med / Photonic Universe)
   | 'ie_lobby'
   | 'ie_corridor'
   | 'ie_rail'
@@ -34,19 +44,38 @@ export type RoomType =
   | 'ie_bunks'
   | 'ie_canteen'
   | 'ie_worm_nursery'
+  | 'ie_hydro_dome'
   | 'ie_orchid_house'
   | 'ie_banquet'
   | 'ie_penthouse'
   | 'ie_armani_lab'
+  | 'ie_med_bay'
+  | 'ie_photonic_sim'
   | 'ie_neuro_salon'
   | 'ie_venom_foundry'
+  | 'ie_armory_vault'
+  | 'ie_cryo_vault'
+  | 'ie_training_arena'
+  | 'ie_interceptor_bay'
   | 'ie_throne_ops'
   | 'ie_high_conclave'
+  | 'ie_atlantean_embassy'
   | 'ie_free_energy'
   | 'ie_dark_energy'
   | 'ie_chaos_reactor';
 
-export type AlienVariant = 'standard' | 'jelly' | 'serpent' | 'starburst' | 'embryo' | 'insectoid';
+export type AlienVariant =
+  | 'standard'
+  | 'jelly'
+  | 'serpent'
+  | 'starburst'
+  | 'embryo'
+  | 'insectoid'
+  | 'nautilus'
+  | 'monolith'
+  | 'hydra'
+  | 'cyber_orb'
+  | 'spore_drifter';
 
 export type SupplyKey = 'food' | 'snacks' | 'parts';
 
@@ -59,12 +88,12 @@ export type RoomCategory =
   | 'science'
   | 'diplomacy'
   | 'power'
-  // Tier 2 Inner Earth categories (clears alien/MIB groups)
+  // Tier 2 Inner Earth categories
   | 'lower'
   | 'flora'
   | 'dominion';
 
-export type OpsTab = 'goals' | 'accounting' | 'bookings' | 'schedule' | 'roster';
+export type OpsTab = 'goals' | 'accounting' | 'bookings' | 'schedule' | 'roster' | 'lore';
 
 export interface TierLayoutConfig {
   tier: BaseTier;
@@ -109,16 +138,16 @@ export const TIER_CONFIGS: Record<BaseTier, TierLayoutConfig> = {
   },
   2: {
     tier: 2,
-    name: 'Inner Earth · Reptilian Dominion',
-    subtitle: 'Hollow Crust Metropolis · 2X Scale · 1:10 Exchange',
+    name: 'Inner Earth · Atlantean & Reptilian Abyss',
+    subtitle: 'Hollow Crust Metropolis · 2X Tall Floors · 1:10 Exchange',
     currencyLabel: 'IE',
-    gridCols: 44, // Much wider horizontal space
-    maxFloor: 15, // Expanded vertical depth (Terrace 00 + S01..S15)
+    gridCols: 44,
+    maxFloor: 15,
     tileW: 108,
-    floorH: 256, // Taller grand cavern floors
-    floorSlabH: 34,
-    elevatorCostPerFloor: 950,
-    elevatorCarCost: 1900,
+    floorH: 432, // 2X vertically compared to Tier 1 (216 -> 432)
+    floorSlabH: 42,
+    elevatorCostPerFloor: 1100,
+    elevatorCarCost: 2200,
     floorLabels: {
       0: 'Cavern',
       1: 'S1',
@@ -144,7 +173,7 @@ export function getTierConfig(tier: BaseTier): TierLayoutConfig {
   return TIER_CONFIGS[tier];
 }
 
-// Legacy exports kept for backward compatibility (reflecting Tier 1 defaults)
+// Legacy exports kept for backward compatibility
 export const GRID_COLS = TIER_CONFIGS[1].gridCols;
 export const MAX_FLOOR = TIER_CONFIGS[1].maxFloor;
 export const TILE_W = TIER_CONFIGS[1].tileW;
@@ -166,6 +195,7 @@ export interface RoomDefinition {
   plateLabel: string;
   category: RoomCategory;
   width: number; // in grid tiles
+  height?: number; // in vertical floors (default 1, or 2 for 2X-tall megachambers)
   cost: number;
   upkeepPerDay: number;
   powerDraw: number; // negative means generates power
@@ -184,7 +214,7 @@ export interface RoomDefinition {
   outputSummary: string;
   accentHex: string;
   imagePath?: string; // Static placement preview image
-  placedPlatePath?: string; // Empty interior image (when using generated empty artwork)
+  placedPlatePath?: string; // Clean unpopulated interior image
 }
 
 export const TIER1_EMPTY_ART = {
@@ -203,6 +233,12 @@ export const TIER2_ART = {
   wormNursery: '/src/assets/images/ie_worm_nursery_empty_1798771135686.jpg',
   darkChaoticPower: '/src/assets/images/ie_dark_chaotic_power_empty_1798771135340.jpg',
   banquetHall: '/src/assets/images/ie_reptilian_banquet_empty_1798771135678.jpg',
+  atlanteanAtrium: '/src/assets/images/ie_atlantean_atrium_empty_1798774303424.jpg',
+  photonicSim: '/src/assets/images/ie_photonic_sim_empty_1798774305121.jpg',
+  medBay: '/src/assets/images/ie_med_bay_empty_1798774304157.jpg',
+  hydroDome: '/src/assets/images/ie_hydro_dome_empty_1798774306052.jpg',
+  abyssalHangar: '/src/assets/images/ie_abyssal_hangar_empty_1798774304050.jpg',
+  tacticalArena: '/src/assets/images/ie_tactical_arena_empty_1798774306834.jpg',
 };
 
 export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
@@ -764,7 +800,7 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     placedPlatePath: '/assets/rooms/freeenergy.jpg',
   },
 
-  // ================= TIER 2: INNER EARTH REPTILIAN DOMINION (2X BIGGER & MORE EXPENSIVE) =================
+  // ================= TIER 2: INNER EARTH METROPOLIS (2X TALL FLOORS & 2X×2X MEGACHAMBERS) =================
   ie_lobby: {
     type: 'ie_lobby',
     tier: 2,
@@ -780,15 +816,15 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     rpPerCycle: 0,
     lodgingCap: 0,
     rationCap: 0,
-    utilityCap: 22,
-    coverCap: 24,
+    utilityCap: 24,
+    coverCap: 28,
     capacity: 16,
     unlockRp: 0,
     minFloor: 0,
     maxFloor: 0,
-    preferredSpecies: ['reptilian', 'worker', 'noble'],
-    description: 'Obsidian gatehouse connecting the Hollow Earth promenade to your 15-level subterranean descent shafts.',
-    outputSummary: 'Gatehouse · +24 Cover',
+    preferredSpecies: ['reptilian', 'worker', 'noble', 'tall_white', 'atlantean'],
+    description: 'Obsidian gatehouse connecting the luminous Hollow Earth promenade to your 2X-tall subterranean descent shafts.',
+    outputSummary: 'Gatehouse · +28 Cover',
     accentHex: '#EAB656',
     imagePath: TIER2_ART.innerEarthSky,
   },
@@ -799,7 +835,7 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     shortName: 'Basalt Tunnel',
     plateLabel: '',
     category: 'infra',
-    width: 4, // 2X wider than Tier 1 hallway (2 -> 4)
+    width: 4,
     cost: 420,
     upkeepPerDay: 24,
     powerDraw: 2,
@@ -814,7 +850,7 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     minFloor: 1,
     maxFloor: 15,
     preferredSpecies: [],
-    description: 'Double-span carved basalt arterial tunnel bridging deep Inner Earth vaults.',
+    description: 'Double-span carved basalt arterial gallery bridging grand Inner Earth chambers.',
     outputSummary: '4w Link Tunnel',
     accentHex: '#94A3B8',
   },
@@ -825,26 +861,55 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     shortName: 'Spine Train',
     plateLabel: 'SPINE TRAIN',
     category: 'infra',
-    width: 16, // 2X wider than Tier 1 transit (8 -> 16)
+    width: 16,
     cost: 7800,
     upkeepPerDay: 480,
     powerDraw: 36,
-    incomePerVisit: 420,
+    incomePerVisit: 460,
     rpPerCycle: 0,
     lodgingCap: 0,
     rationCap: 0,
     utilityCap: 14,
     coverCap: 14,
-    capacity: 16,
+    capacity: 18,
     unlockRp: 0,
     minFloor: 2,
     maxFloor: 15,
-    preferredSpecies: ['worker', 'reptilian', 'noble', 'scientist'],
-    description: 'Snowpiercer-armored subterranean rail express ferrying labor castes and noble Reptilian houses.',
+    preferredSpecies: ['worker', 'reptilian', 'noble', 'tall_white', 'grey'],
+    description: 'Snowpiercer-armored subterranean rail express ferrying labor castes, diminutive Greys & Tall White observers.',
     outputSummary: 'Castes & VIP Waves',
     accentHex: '#38BDF8',
     imagePath: '/assets/rooms/transit.jpg',
     placedPlatePath: TIER1_EMPTY_ART.transitEmpty,
+  },
+  ie_interceptor_bay: {
+    type: 'ie_interceptor_bay',
+    tier: 2,
+    name: 'Abyssal Interceptor Hangar',
+    shortName: 'Abyssal Hangar',
+    plateLabel: 'ABYSSAL HANGAR',
+    category: 'infra',
+    width: 16, // 2X Base 1 hangar width (8 -> 16)
+    height: 2, // 2X vertical floor span!
+    cost: 15400,
+    upkeepPerDay: 640,
+    powerDraw: 44,
+    incomePerVisit: 1380,
+    rpPerCycle: 8.4,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 16,
+    coverCap: 52,
+    capacity: 16,
+    unlockRp: 18,
+    minFloor: 2,
+    maxFloor: 14,
+    preferredSpecies: ['atlantean', 'tall_white', 'reptilian', 'operative'],
+    description: 'Colossal two-story cavern hangar returned from Base 1 at 2X×2X scale. Cloaked sub-crust craft deliver Atlanteans & Tall Whites.',
+    outputSummary: '2X×2X · Envoy Waves · +++IE',
+    accentHex: '#60A5FA',
+    imagePath: TIER2_ART.abyssalHangar,
+    placedPlatePath: TIER2_ART.abyssalHangar,
   },
   ie_geothermal: {
     type: 'ie_geothermal',
@@ -853,7 +918,7 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     shortName: 'Thermal Vent',
     plateLabel: 'THERMAL VENT',
     category: 'infra',
-    width: 8, // 2X Tier 1 utilities (4 -> 8)
+    width: 8,
     cost: 3400,
     upkeepPerDay: 140,
     powerDraw: 14,
@@ -861,15 +926,15 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     rpPerCycle: 0.8,
     lodgingCap: 0,
     rationCap: 0,
-    utilityCap: 46,
+    utilityCap: 48,
     coverCap: 8,
     capacity: 6,
     unlockRp: 0,
     minFloor: 1,
     maxFloor: 15,
-    preferredSpecies: ['worker', 'scientist'],
-    description: 'Pressurized magma-steam scrubbers & industrial alloy fabricators keeping deep levels breathable.',
-    outputSummary: '+46 Utilities · Parts',
+    preferredSpecies: ['worker', 'scientist', 'mycelian'],
+    description: 'Pressurized magma-steam scrubbers & industrial alloy fabricators keeping deep strata breathable.',
+    outputSummary: '+48 Utilities · Parts',
     accentHex: '#67E8F9',
     imagePath: TIER2_ART.wormNursery,
     placedPlatePath: '/assets/rooms/power.jpg',
@@ -881,23 +946,23 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     shortName: 'Iron Berths',
     plateLabel: 'IRON BERTHS',
     category: 'lower',
-    width: 8, // 2X Tier 1 quarters (4 -> 8)
+    width: 8,
     cost: 2600,
     upkeepPerDay: 130,
     powerDraw: 8,
     incomePerVisit: 240,
     rpPerCycle: 0,
-    lodgingCap: 22,
+    lodgingCap: 24,
     rationCap: 0,
     utilityCap: 0,
     coverCap: 0,
-    capacity: 10,
+    capacity: 12,
     unlockRp: 0,
     minFloor: 1,
     maxFloor: 15,
-    preferredSpecies: ['worker', 'reptilian'],
-    description: 'Snowpiercer-style riveted multi-tier iron sleeping berths crammed along steam pipes.',
-    outputSummary: '+22 Berths · Caste Housing',
+    preferredSpecies: ['worker', 'reptilian', 'grey'],
+    description: 'Snowpiercer-style riveted multi-tier iron sleeping berths stacked high inside the 2X cavern floor.',
+    outputSummary: '+24 Berths · Caste Housing',
     accentHex: '#94A3B8',
     imagePath: '/assets/rooms/quarters.jpg',
     placedPlatePath: '/assets/rooms/quarters.jpg',
@@ -923,8 +988,8 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     unlockRp: 0,
     minFloor: 1,
     maxFloor: 15,
-    preferredSpecies: ['worker', 'reptilian'],
-    description: 'Heavy steel protein-gel buffet line and bolted mess benches serving lower-tier laborers.',
+    preferredSpecies: ['worker', 'reptilian', 'grey'],
+    description: 'Heavy steel protein-gel buffet line and bolted mess benches serving tail-car workers & small reptilians.',
     outputSummary: '+28 Rations · Buffet Line',
     accentHex: '#D97706',
     imagePath: '/assets/rooms/mess.jpg',
@@ -942,7 +1007,7 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     upkeepPerDay: 190,
     powerDraw: 16,
     incomePerVisit: 360,
-    rpPerCycle: 2.2,
+    rpPerCycle: 2.4,
     lodgingCap: 0,
     rationCap: 34,
     utilityCap: 10,
@@ -951,12 +1016,41 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     unlockRp: 0,
     minFloor: 1,
     maxFloor: 15,
-    preferredSpecies: ['worker', 'scientist', 'reptilian'],
+    preferredSpecies: ['worker', 'mycelian', 'reptilian'],
     description: 'Riveted glass terrariums cultivating giant chitinous worms & protein larvae for base rations.',
     outputSummary: '+Food & Larvae · +RP',
     accentHex: '#F59E0B',
     imagePath: TIER2_ART.wormNursery,
     placedPlatePath: TIER2_ART.wormNursery,
+  },
+  ie_hydro_dome: {
+    type: 'ie_hydro_dome',
+    tier: 2,
+    name: 'Hydro-Bio Dome',
+    shortName: 'Hydro Dome',
+    plateLabel: 'HYDRO DOME',
+    category: 'lower',
+    width: 12, // 2X Base 1 hydrofarm width (6 -> 12)
+    height: 2, // 2X vertical floor span!
+    cost: 6400,
+    upkeepPerDay: 240,
+    powerDraw: 22,
+    incomePerVisit: 440,
+    rpPerCycle: 4.8,
+    lodgingCap: 0,
+    rationCap: 42,
+    utilityCap: 16,
+    coverCap: 0,
+    capacity: 12,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 14,
+    preferredSpecies: ['mycelian', 'scientist', 'worker', 'grey'],
+    description: 'Two-story geodesic expansion of Base 1 Hydro-Farm—vertical fern towers, misting catwalks & endless crop feed.',
+    outputSummary: '2X×2X · +42 Rations · +RP',
+    accentHex: '#4ADE80',
+    imagePath: TIER2_ART.hydroDome,
+    placedPlatePath: TIER2_ART.hydroDome,
   },
   ie_orchid_house: {
     type: 'ie_orchid_house',
@@ -969,17 +1063,17 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     cost: 6800,
     upkeepPerDay: 290,
     powerDraw: 22,
-    incomePerVisit: 540,
+    incomePerVisit: 560,
     rpPerCycle: 4.8,
     lodgingCap: 0,
-    rationCap: 14,
+    rationCap: 16,
     utilityCap: 8,
     coverCap: 6,
     capacity: 8,
     unlockRp: 0,
     minFloor: 1,
     maxFloor: 15,
-    preferredSpecies: ['noble', 'scientist', 'reptilian'],
+    preferredSpecies: ['noble', 'mycelian', 'reptilian'],
     description: 'Dark botanical vault nurturing luminescent venomous black & crimson orchids for aristocratic toxins.',
     outputSummary: 'Exotic Spores · ++RP',
     accentHex: '#EC4899',
@@ -997,18 +1091,18 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     cost: 9600,
     upkeepPerDay: 420,
     powerDraw: 28,
-    incomePerVisit: 840,
-    rpPerCycle: 2.0,
+    incomePerVisit: 880,
+    rpPerCycle: 2.2,
     lodgingCap: 0,
-    rationCap: 24,
+    rationCap: 26,
     utilityCap: 0,
-    coverCap: 16,
+    coverCap: 18,
     capacity: 14,
     unlockRp: 12,
     minFloor: 2,
     maxFloor: 15,
-    preferredSpecies: ['noble', 'reptilian'],
-    description: 'Crystal-lit gilded buffet spread & velvet round banquet tables for high-house Reptilian elites.',
+    preferredSpecies: ['noble', 'atlantean', 'reptilian'],
+    description: 'Crystal-lit gilded buffet spread & velvet round banquet tables for Inner Earth nobles & Atlantean guests.',
     outputSummary: 'Luxury Buffet · Huge IE',
     accentHex: '#EAB656',
     imagePath: TIER2_ART.banquetHall,
@@ -1025,19 +1119,19 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     cost: 7400,
     upkeepPerDay: 310,
     powerDraw: 20,
-    incomePerVisit: 620,
+    incomePerVisit: 660,
     rpPerCycle: 0,
-    lodgingCap: 18,
+    lodgingCap: 22,
     rationCap: 0,
     utilityCap: 0,
-    coverCap: 12,
-    capacity: 8,
+    coverCap: 14,
+    capacity: 10,
     unlockRp: 8,
     minFloor: 1,
     maxFloor: 15,
-    preferredSpecies: ['noble', 'reptilian'],
-    description: 'Couture obsidian-and-silk slumbering suites with heated stone beds for visiting Inner Earth lords.',
-    outputSummary: '+18 Elite Beds · Luxury IE',
+    preferredSpecies: ['noble', 'tall_white', 'atlantean'],
+    description: 'Couture obsidian-and-silk slumbering suites sized from compact Tall White alcoves up to giant Atlantean baths.',
+    outputSummary: '+22 Elite Beds · Luxury IE',
     accentHex: '#F472B6',
     imagePath: TIER2_ART.banquetHall,
     placedPlatePath: TIER2_ART.banquetHall,
@@ -1063,12 +1157,69 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     unlockRp: 0,
     minFloor: 2,
     maxFloor: 15,
-    preferredSpecies: ['scientist', 'noble', 'reptilian'],
-    description: 'Armani-inspired haute-couture laboratory with brushed titanium vitrines, alabaster monoliths & holo-genetics.',
-    outputSummary: 'Sleek Tech · +++RP · Spawn',
+    preferredSpecies: ['scientist', 'tall_white', 'crystalline'],
+    description: 'Armani-inspired haute-couture laboratory with brushed titanium vitrines & 3D bio-print incubation pods.',
+    outputSummary: 'Sleek Tech · +++RP · 3D Print',
     accentHex: '#F8FAFC',
     imagePath: TIER2_ART.armaniLab,
     placedPlatePath: TIER2_ART.armaniLab,
+  },
+  ie_med_bay: {
+    type: 'ie_med_bay',
+    tier: 2,
+    name: 'Regenerative Med-Bay',
+    shortName: 'Med-Bay',
+    plateLabel: 'REGEN MED-BAY',
+    category: 'science',
+    width: 12,
+    cost: 9400,
+    upkeepPerDay: 360,
+    powerDraw: 28,
+    incomePerVisit: 920,
+    rpPerCycle: 6.8,
+    lodgingCap: 6,
+    rationCap: 0,
+    utilityCap: 18,
+    coverCap: 14,
+    capacity: 10,
+    unlockRp: 10,
+    minFloor: 1,
+    maxFloor: 15,
+    preferredSpecies: ['tall_white', 'scientist', 'atlantean', 'worker'],
+    description: 'Advanced Inner Earth medicine: telomere repair pods, nano-surgical autodoc arms & floating healing drones.',
+    outputSummary: '+Happiness · Regen Pods · ++RP',
+    accentHex: '#34D399',
+    imagePath: TIER2_ART.medBay,
+    placedPlatePath: TIER2_ART.medBay,
+  },
+  ie_photonic_sim: {
+    type: 'ie_photonic_sim',
+    tier: 2,
+    name: 'Photonic Universe Sim Lab',
+    shortName: 'Photonic Sim',
+    plateLabel: 'PHOTONIC UNIVERSE',
+    category: 'science',
+    width: 14,
+    height: 2, // Towering 2-story Laser & Photonic Universe Lab!
+    cost: 14800,
+    upkeepPerDay: 560,
+    powerDraw: 46,
+    incomePerVisit: 1420,
+    rpPerCycle: 14.5,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 10,
+    coverCap: 24,
+    capacity: 12,
+    unlockRp: 24,
+    minFloor: 2,
+    maxFloor: 14,
+    preferredSpecies: ['tall_white', 'crystalline', 'scientist', 'atlantean'],
+    description: 'Two-story laser-optic sanctuary housing a simulated pocket universe inside stacked diamond photonic memory crystals.',
+    outputSummary: '2X Tall · Laser Sim · ++++RP',
+    accentHex: '#22D3EE',
+    imagePath: TIER2_ART.photonicSim,
+    placedPlatePath: TIER2_ART.photonicSim,
   },
   ie_neuro_salon: {
     type: 'ie_neuro_salon',
@@ -1091,7 +1242,7 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     unlockRp: 15,
     minFloor: 1,
     maxFloor: 15,
-    preferredSpecies: ['noble', 'scientist', 'worker'],
+    preferredSpecies: ['noble', 'tall_white', 'worker'],
     description: 'Sleek obsidian optical conditioning chairs where guests undergo ceremonial memory-veil calibrations.',
     outputSummary: '+48 Cover · Salon IE',
     accentHex: '#E2E8F0',
@@ -1119,12 +1270,99 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     unlockRp: 32,
     minFloor: 3,
     maxFloor: 15,
-    preferredSpecies: ['scientist', 'noble'],
-    description: 'Designer crystal stills refining poisonous orchid nectar & chitin silk into priceless couture elixirs.',
-    outputSummary: 'Elite IE · ++++RP',
+    preferredSpecies: ['scientist', 'noble', 'mycelian'],
+    description: 'Designer crystal stills refining poisonous orchid nectar & fungal spores into couture bioweapons & serums.',
+    outputSummary: 'Elite IE · ++++RP · 3D Print',
     accentHex: '#A78BFA',
     imagePath: TIER2_ART.poisonOrchids,
     placedPlatePath: TIER2_ART.poisonOrchids,
+  },
+  ie_armory_vault: {
+    type: 'ie_armory_vault',
+    tier: 2,
+    name: 'Orichalcum Tech Vault',
+    shortName: 'Orichalcum Lab',
+    plateLabel: 'ORICHALCUM VAULT',
+    category: 'science',
+    width: 12, // 2X Base 1 armory width (6 -> 12)
+    height: 2, // 2X vertical floor span!
+    cost: 10400,
+    upkeepPerDay: 410,
+    powerDraw: 32,
+    incomePerVisit: 920,
+    rpPerCycle: 7.8,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 16,
+    coverCap: 40,
+    capacity: 10,
+    unlockRp: 14,
+    minFloor: 2,
+    maxFloor: 14,
+    preferredSpecies: ['operative', 'atlantean', 'scientist'],
+    description: 'Two-story upgrade of Base 1 Equipment Lab showcasing anti-gravity saucer drives & Atlantean bronze plasma blades.',
+    outputSummary: '2X×2X · Tech IE · +40 Cover',
+    accentHex: '#38BDF8',
+    imagePath: TIER2_ART.tacticalArena,
+    placedPlatePath: TIER2_ART.tacticalArena,
+  },
+  ie_cryo_vault: {
+    type: 'ie_cryo_vault',
+    tier: 2,
+    name: 'Abyssal Cryo Cathedral',
+    shortName: 'Cryo Cathedral',
+    plateLabel: 'CRYO CATHEDRAL',
+    category: 'science',
+    width: 12, // 2X Base 1 vault width (6 -> 12)
+    height: 2, // 2X vertical floor span!
+    cost: 13600,
+    upkeepPerDay: 490,
+    powerDraw: 40,
+    incomePerVisit: 1180,
+    rpPerCycle: 12.2,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 20,
+    coverCap: 0,
+    capacity: 10,
+    unlockRp: 36,
+    minFloor: 3,
+    maxFloor: 14,
+    preferredSpecies: ['tall_white', 'crystalline', 'scientist'],
+    description: 'Monumental 2X×2X return of Base 1 Bio-Stasis Vault—stacked cryogenic monoliths preserving ancient bloodlines & 3D prints.',
+    outputSummary: '2X×2X · ++++RP · 3D Print',
+    accentHex: '#14B8A6',
+    imagePath: '/assets/rooms/biolab.jpg',
+    placedPlatePath: '/assets/rooms/biolab.jpg',
+  },
+  ie_training_arena: {
+    type: 'ie_training_arena',
+    tier: 2,
+    name: 'Grand Tactical Arena',
+    shortName: 'Tactical Arena',
+    plateLabel: 'TACTICAL ARENA',
+    category: 'dominion',
+    width: 12, // 2X Base 1 training width (6 -> 12)
+    height: 2, // 2X vertical floor span!
+    cost: 8200,
+    upkeepPerDay: 340,
+    powerDraw: 26,
+    incomePerVisit: 680,
+    rpPerCycle: 5.4,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 0,
+    coverCap: 48,
+    capacity: 12,
+    unlockRp: 8,
+    minFloor: 1,
+    maxFloor: 14,
+    preferredSpecies: ['operative', 'reptilian', 'atlantean'],
+    description: 'Two-story evolution of Base 1 Training Lab with dual-level firing catwalks, holo-gauntlets & live plasma drills.',
+    outputSummary: '2X×2X · +48 Cover · ++RP',
+    accentHex: '#38BDF8',
+    imagePath: TIER2_ART.tacticalArena,
+    placedPlatePath: TIER2_ART.tacticalArena,
   },
   ie_throne_ops: {
     type: 'ie_throne_ops',
@@ -1133,7 +1371,7 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     shortName: 'Strategic Dais',
     plateLabel: 'STRATEGIC DAIS',
     category: 'dominion',
-    width: 16, // 2X Tier 1 command (8 -> 16)
+    width: 16,
     cost: 12500,
     upkeepPerDay: 520,
     powerDraw: 34,
@@ -1147,12 +1385,41 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     unlockRp: 0,
     minFloor: 1,
     maxFloor: 7,
-    preferredSpecies: ['reptilian', 'noble'],
-    description: 'Colossal mantle-projection war table where Inner Earth warlords coordinate tectonic fleets.',
+    preferredSpecies: ['reptilian', 'noble', 'tall_white'],
+    description: 'Colossal mantle-projection war table where Inner Earth warlords coordinate tectonic fleets & surface liaisons.',
     outputSummary: '+1,400 IE/day · +55 Cover',
     accentHex: '#38BDF8',
     imagePath: TIER2_ART.banquetHall,
     placedPlatePath: '/assets/rooms/command.jpg',
+  },
+  ie_atlantean_embassy: {
+    type: 'ie_atlantean_embassy',
+    tier: 2,
+    name: 'Atlantean Diplomacy Atrium',
+    shortName: 'Atlantean Gate',
+    plateLabel: 'ATLANTEAN GATE',
+    category: 'dominion',
+    width: 14,
+    height: 2, // Towering 2-story Orichalcum Sea-Gate Embassy!
+    cost: 16500,
+    upkeepPerDay: 680,
+    powerDraw: 38,
+    incomePerVisit: 1650,
+    rpPerCycle: 7.2,
+    lodgingCap: 6,
+    rationCap: 8,
+    utilityCap: 12,
+    coverCap: 44,
+    capacity: 16,
+    unlockRp: 16,
+    minFloor: 2,
+    maxFloor: 14,
+    preferredSpecies: ['atlantean', 'tall_white', 'noble'],
+    description: 'Flooded two-story orichalcum diplomacy hall—your official gateway for towering Atlantean ambassadors & sub-oceanic treaties.',
+    outputSummary: '2X Tall · Atlanteans · Huge IE',
+    accentHex: '#2DD4BF',
+    imagePath: TIER2_ART.atlanteanAtrium,
+    placedPlatePath: TIER2_ART.atlanteanAtrium,
   },
   ie_high_conclave: {
     type: 'ie_high_conclave',
@@ -1175,8 +1442,8 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     unlockRp: 45,
     minFloor: 4,
     maxFloor: 15,
-    preferredSpecies: ['noble', 'reptilian'],
-    description: 'The supreme golden Inner Earth parliament where bloodline houses convene around the grand council ring.',
+    preferredSpecies: ['noble', 'atlantean', 'tall_white', 'reptilian'],
+    description: 'The supreme golden Inner Earth parliament where Atlanteans, Tall Whites, and Archon houses ratify deep treaties.',
     outputSummary: 'Supreme Summit IE · Prestige',
     accentHex: '#FBBF24',
     imagePath: TIER2_ART.banquetHall,
@@ -1203,7 +1470,7 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     unlockRp: 0,
     minFloor: 2,
     maxFloor: 15,
-    preferredSpecies: ['scientist', 'reptilian'],
+    preferredSpecies: ['scientist', 'reptilian', 'crystalline'],
     description: 'Harmonic geomagnetic torus tapping limitless planetary spin energy with minimal upkeep.',
     outputSummary: '+420 MW FREE · Export IE',
     accentHex: '#C084FC',
@@ -1231,7 +1498,7 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     unlockRp: 22,
     minFloor: 5,
     maxFloor: 15,
-    preferredSpecies: ['scientist', 'noble'],
+    preferredSpecies: ['scientist', 'noble', 'tall_white'],
     description: 'Negative-pressure vacuum singularity warping gravitational light into 920 MW of deep indigo power.',
     outputSummary: '+920 MW · Deep Void IE',
     accentHex: '#818CF8',
@@ -1259,7 +1526,7 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     unlockRp: 55,
     minFloor: 8,
     maxFloor: 15,
-    preferredSpecies: ['noble', 'scientist', 'reptilian'],
+    preferredSpecies: ['noble', 'atlantean', 'crystalline', 'tall_white'],
     description: 'Volatile acausal tesseract beyond Dark Energy—bends local time & entropy to unleash 2,200 MW + massive RP.',
     outputSummary: '+2,200 MW CHAOS · ++++RP',
     accentHex: '#F43F5E',
@@ -1293,17 +1560,25 @@ export const TIER1_BUILDABLE_ORDER: RoomType[] = [
 export const TIER2_BUILDABLE_ORDER: RoomType[] = [
   'ie_corridor',
   'ie_rail',
+  'ie_interceptor_bay',
   'ie_geothermal',
   'ie_bunks',
   'ie_canteen',
   'ie_worm_nursery',
+  'ie_hydro_dome',
   'ie_orchid_house',
   'ie_banquet',
   'ie_penthouse',
   'ie_armani_lab',
+  'ie_med_bay',
+  'ie_photonic_sim',
   'ie_neuro_salon',
   'ie_venom_foundry',
+  'ie_armory_vault',
+  'ie_cryo_vault',
   'ie_throne_ops',
+  'ie_training_arena',
+  'ie_atlantean_embassy',
   'ie_high_conclave',
   'ie_free_energy',
   'ie_dark_energy',
@@ -1321,12 +1596,70 @@ export const TIER1_CATEGORIES: Array<{ id: RoomCategory; label: string; accent: 
 ];
 
 export const TIER2_CATEGORIES: Array<{ id: RoomCategory; label: string; accent: string }> = [
-  { id: 'lower', label: 'Lower Caste & Feed', accent: '#F59E0B' },
+  { id: 'lower', label: 'Lower Caste & Domes', accent: '#F59E0B' },
   { id: 'flora', label: 'Venom & Luxury', accent: '#EC4899' },
-  { id: 'science', label: 'Atelier Science', accent: '#F8FAFC' },
-  { id: 'dominion', label: 'Inner Council', accent: '#EAB656' },
-  { id: 'infra', label: 'Tunnels & Spine Rail', accent: '#38BDF8' },
+  { id: 'science', label: 'Atelier, Med & Photonic', accent: '#22D3EE' },
+  { id: 'dominion', label: 'Atlantean & Council', accent: '#2DD4BF' },
+  { id: 'infra', label: 'Spine Rail & 2X Hangars', accent: '#60A5FA' },
   { id: 'power', label: 'Exotic & Chaos Power', accent: '#F43F5E' },
+];
+
+export interface LoreEntry {
+  id: string;
+  tier: 1 | 2;
+  title: string;
+  subtitle: string;
+  body: string;
+  unlockRoom?: RoomType;
+}
+
+export const LORE_ENTRIES: LoreEntry[] = [
+  {
+    id: 'lore_mib_compacts',
+    tier: 1,
+    title: 'The Sub-Surface Treaty & Neuralyzer Protocol',
+    subtitle: 'Surface Sector · MIB Operations',
+    body: 'Constructed beneath a dormant radar installation, Base 1 processes off-world arrivals, wipes surface memory leaks in optical flash booths, and funds deep excavation through Free Energy resonance.',
+  },
+  {
+    id: 'lore_size_hierarchy',
+    tier: 2,
+    title: 'Scale & Morphology of the Deep Accord',
+    subtitle: 'Xenobiology · Morphological Records',
+    body: 'Diminutive Greys and compact Reptilian scouts move briskly through low basalt tunnels; towering, pencil-thin Tall White geneticists command the Photonic Labs; and massive, broad-shouldered Atlantean ambassadors tower over nearly every mortal envoy.',
+  },
+  {
+    id: 'lore_atlantean_gate',
+    tier: 2,
+    title: 'The Orichalcum Sea-Gates of Atlantis',
+    subtitle: 'Diplomacy · Mantle Conduits',
+    body: 'Submerged trenches beneath the Inner Crust link directly to flooded Atlantean cities. Building the two-story Diplomacy Atrium opens brackish portal channels for giant armored emissaries bearing abyssal patents and bullion.',
+    unlockRoom: 'ie_atlantean_embassy',
+  },
+  {
+    id: 'lore_photonic_sim',
+    tier: 2,
+    title: 'Photonic Crystal Storage & Simulation Universes',
+    subtitle: 'Quantum Optics · 5D Laser Archives',
+    body: 'Instead of fragile silicon, Inner Earth scientists etch femtosecond interference lattices into flawless diamond monoliths. A single crystal tower stores an entire laser-simulated pocket universe—yielding endless research insights as timelines branch inside.',
+    unlockRoom: 'ie_photonic_sim',
+  },
+  {
+    id: 'lore_regen_med',
+    tier: 2,
+    title: 'Telomere Regeneration & Auto-Doc Medicine',
+    subtitle: 'Advanced Medicine · Mantle Clinics',
+    body: 'Pressurized healing cylinders bathe tired workers, frail Greys, and ancient Atlanteans in synchronized biophotonic frequencies, reversing radiation fatigue and cellular decay within hours.',
+    unlockRoom: 'ie_med_bay',
+  },
+  {
+    id: 'lore_snowpiercer_armani',
+    tier: 2,
+    title: 'Tail-Car Chitin vs. Armani Archon Luxury',
+    subtitle: 'Inner Earth Society · Dichotomy',
+    body: 'Near the geothermal vents, riveted Spine Trains haul grub larvae for iron-berth crews. Above them, Armani-sleek titanium ateliers distill venomous black orchid perfumes and tap Paradox Rifts for timeless sovereign houses.',
+    unlockRoom: 'ie_orchid_house',
+  },
 ];
 
 export interface RoomInventory {
@@ -1355,6 +1688,7 @@ export interface PlacedRoom {
   floor: number;
   col: number;
   width: number;
+  height?: number; // vertical floors spanned (default 1, or 2 for 2X-tall chambers)
   level: number;
   occupantIds: string[];
   totalRevenue: number;
@@ -1435,7 +1769,7 @@ export interface SceneryActor {
   speed: number;
   facing: -1 | 1;
   walkPhase: number;
-  species: 'reptilian' | 'noble';
+  species: 'reptilian' | 'noble' | 'tall_white' | 'atlantean';
   pauseTimer: number;
 }
 

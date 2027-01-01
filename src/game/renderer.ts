@@ -234,8 +234,8 @@ export class BaseRenderer {
       this.drawAgent(ctx, agent, t, cfg);
     }
 
-    // 8. Cross-section floor slab lips
-    this.drawCrossSectionLips(ctx, cfg, worldW);
+    // 8. Cross-section floor slab lips (skip across 2X-tall multi-story chambers)
+    this.drawCrossSectionLips(ctx, cfg, worldW, sim.rooms);
 
     // 9. Selection highlight
     this.drawSelection(ctx, sim, t, cfg);
@@ -339,13 +339,62 @@ export class BaseRenderer {
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
     ctx.beginPath();
-    ctx.ellipse(0, 1, 13, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 1, actor.species === 'atlantean' ? 19 : 12, 4.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.translate(0, -bob);
 
-    if (actor.species === 'noble') {
-      // Tall Haute-Armani Inner Earth Noble in obsidian & champagne-gold cloak
+    if (actor.species === 'atlantean') {
+      // Towering, broad-shouldered Atlantean ambassador with Orichalcum mantle & trident
+      ctx.scale(1.42, 1.54);
+      const cloak = ctx.createLinearGradient(-13, -50, 13, 0);
+      cloak.addColorStop(0, '#0F766E');
+      cloak.addColorStop(0.55, '#115E59');
+      cloak.addColorStop(1, '#042F2E');
+      ctx.fillStyle = cloak;
+      ctx.beginPath();
+      ctx.moveTo(-12, 0);
+      ctx.lineTo(-10, -45);
+      ctx.lineTo(10, -45);
+      ctx.lineTo(12, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(-10, -46, 20, 6);
+      ctx.fillStyle = '#99F6E4';
+      ctx.beginPath();
+      ctx.ellipse(0, -55, 8.5, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#FBBF24';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(actor.facing * 12, 0);
+      ctx.lineTo(actor.facing * 12, -58);
+      ctx.stroke();
+    } else if (actor.species === 'tall_white') {
+      // Very tall & skinny Tall White scientist in luminous porcelain cloak
+      ctx.scale(0.72, 1.42);
+      const robe = ctx.createLinearGradient(-9, -48, 9, 0);
+      robe.addColorStop(0, '#F8FAFC');
+      robe.addColorStop(0.6, '#E2E8F0');
+      robe.addColorStop(1, '#94A3B8');
+      ctx.fillStyle = robe;
+      ctx.beginPath();
+      ctx.moveTo(-8, 0);
+      ctx.lineTo(-6, -48);
+      ctx.lineTo(6, -48);
+      ctx.lineTo(8, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#F8FAFC';
+      ctx.beginPath();
+      ctx.ellipse(0, -58, 7.5, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillRect(actor.facing * 2 - 2, -60, 4, 2);
+    } else if (actor.species === 'noble') {
+      // Haute-Armani Inner Earth Noble in obsidian & champagne-gold cloak
+      ctx.scale(1.06, 1.12);
       const cloak = ctx.createLinearGradient(-12, -50, 12, 0);
       cloak.addColorStop(0, '#18181B');
       cloak.addColorStop(0.55, '#27272A');
@@ -367,6 +416,8 @@ export class BaseRenderer {
       ctx.fillStyle = '#FACC15';
       ctx.fillRect(actor.facing * 3 - 1, -58, 3, 2);
     } else {
+      // Compact Reptilian Inner Earth scout
+      ctx.scale(0.84, 0.84);
       const robe = ctx.createLinearGradient(-11, -44, 11, 0);
       robe.addColorStop(0, '#9F1239');
       robe.addColorStop(0.5, '#6E1D24');
@@ -627,10 +678,12 @@ export class BaseRenderer {
     t: number,
     cfg: TierLayoutConfig
   ): void {
+    const def = ROOM_CATALOG[room.type];
+    const hFloors = room.height ?? def.height ?? 1;
     const x = room.col * cfg.tileW;
     const y = getFloorTopY(room.floor, cfg);
     const w = room.width * cfg.tileW;
-    const h = cfg.floorH - cfg.floorSlabH;
+    const h = hFloors * cfg.floorH - cfg.floorSlabH;
 
     ctx.save();
     ctx.beginPath();
@@ -640,15 +693,18 @@ export class BaseRenderer {
     ctx.fillStyle = '#121318';
     ctx.fillRect(x, y, w, h);
 
-    const def = ROOM_CATALOG[room.type];
     // IMPORTANT: Placed rooms NEVER render static baked-people plates (def.imagePath).
     // Only explicit unpopulated empty artwork (def.placedPlatePath) or clean empty procedural interiors render on canvas!
     const emptyPlate = this.getRoomImage(def.placedPlatePath);
 
     if (emptyPlate) {
-      const needsMarginCrop =
-        room.type === 'ie_armani_lab' || room.type === 'ie_dark_energy' || room.type === 'ie_chaos_reactor';
-      this.drawCoverImage(ctx, emptyPlate, x, y, w, h, needsMarginCrop ? 0.16 : 0);
+      const cropInset =
+        room.type === 'ie_armani_lab' || room.type === 'ie_dark_energy' || room.type === 'ie_chaos_reactor'
+          ? 0.16
+          : room.type === 'ie_photonic_sim'
+            ? 0.12
+            : 0;
+      this.drawCoverImage(ctx, emptyPlate, x, y, w, h, cropInset);
 
       // Subtle atmospheric mood tint so shared plates retain distinct caste/tier identity
       if (room.type === 'ie_bunks' || room.type === 'ie_canteen') {
@@ -666,13 +722,19 @@ export class BaseRenderer {
       } else if (room.type === 'ie_chaos_reactor') {
         ctx.fillStyle = 'rgba(136, 19, 55, 0.22)';
         ctx.fillRect(x, y, w, h);
+      } else if (room.type === 'ie_cryo_vault') {
+        ctx.fillStyle = 'rgba(8, 47, 73, 0.28)';
+        ctx.fillRect(x, y, w, h);
+      } else if (room.type === 'ie_armory_vault') {
+        ctx.fillStyle = 'rgba(120, 53, 15, 0.22)';
+        ctx.fillRect(x, y, w, h);
       }
 
-      const ground = ctx.createLinearGradient(0, y + h - 68, 0, y + h);
+      const ground = ctx.createLinearGradient(0, y + h - 84, 0, y + h);
       ground.addColorStop(0, 'rgba(8, 10, 14, 0)');
       ground.addColorStop(1, 'rgba(8, 10, 14, 0.65)');
       ctx.fillStyle = ground;
-      ctx.fillRect(x, y + h - 68, w, 68);
+      ctx.fillRect(x, y + h - 84, w, 84);
 
       // Animated moving parts & subtle equipment overlays over clean HD backgrounds
       this.drawEmptyRoomMechanisms(ctx, x, y, w, h, sim, room, t);
@@ -693,10 +755,13 @@ export class BaseRenderer {
           this.drawCommandCenter(ctx, x, y, w, h, room, t);
           break;
         case 'training':
+        case 'ie_training_arena':
           this.drawTrainingLab(ctx, x, y, w, h, room, t);
           break;
         case 'armory':
         case 'hangar':
+        case 'ie_armory_vault':
+        case 'ie_interceptor_bay':
           this.drawArmoryOrHangar(ctx, x, y, w, h, room, t);
           break;
         case 'memory':
@@ -723,9 +788,12 @@ export class BaseRenderer {
         case 'research':
         case 'ie_armani_lab':
         case 'ie_venom_foundry':
+        case 'ie_med_bay':
+        case 'ie_photonic_sim':
           this.drawResearchLab(ctx, x, y, w, h, room, t);
           break;
         case 'hydrofarm':
+        case 'ie_hydro_dome':
           this.drawHydroFarm(ctx, x, y, w, h, room, t);
           break;
         case 'transit':
@@ -733,12 +801,14 @@ export class BaseRenderer {
           this.drawTransitHub(ctx, x, y, w, h, sim, room, t);
           break;
         case 'reptilian':
+        case 'ie_atlantean_embassy':
           this.drawReptilianChambers(ctx, x, y, w, h, t);
           break;
         case 'embassy':
           this.drawGreyEmbassy(ctx, x, y, w, h, t);
           break;
         case 'vault':
+        case 'ie_cryo_vault':
           this.drawBioStasisVault(ctx, x, y, w, h, room, t);
           break;
         case 'zeropoint':
@@ -758,6 +828,15 @@ export class BaseRenderer {
           this.drawCommandCenter(ctx, x, y, w, h, room, t);
           break;
       }
+    }
+
+    // Upper mezzanine catwalk on 2X-tall megachambers
+    if (hFloors >= 2 && emptyPlate) {
+      const mezzY = y + Math.round(cfg.floorH * 0.92);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fillRect(x + 28, mezzY, w - 56, 6);
+      ctx.fillStyle = 'rgba(234, 182, 86, 0.35)';
+      ctx.fillRect(x + 28, mezzY, w - 56, 1.5);
     }
 
     // LIVE ANIMATED IN-ROOM ACTORS! (Sitting at meeting tables, filling bunks, queuing at buffet, getting neuralyzed!)
@@ -854,26 +933,143 @@ export class BaseRenderer {
       return;
     }
 
-    if (room.type === 'hangar') {
+    if (room.type === 'hangar' || room.type === 'ie_interceptor_bay') {
       // Little moving gantry arms, blinking weapon rack LEDs, & arriving stealth interceptor!
       this.drawArmoryMechanisms(ctx, x, y, w, h, t, powered, seed);
       this.drawInterceptorOverlay(ctx, x, y, w, h, sim, room, t);
       return;
     }
 
-    if (room.type === 'armory') {
+    if (room.type === 'armory' || room.type === 'ie_armory_vault') {
       this.drawArmoryMechanisms(ctx, x, y, w, h, t, powered, seed);
       return;
     }
 
-    if (room.bioPrinter && (room.type === 'research' || room.type === 'vault' || room.type === 'ie_armani_lab' || room.type === 'ie_venom_foundry')) {
+    if (room.type === 'ie_photonic_sim') {
+      // Laser beams & rotating simulated universe holographic galaxy + offset Bio-Printer!
+      const gx = x + w * 0.44;
+      const gy = y + h * 0.44;
+      if (powered) {
+        const sources = [
+          [x + w * 0.16, y + h * 0.28],
+          [x + w * 0.16, y + h * 0.68],
+          [x + w * 0.68, y + h * 0.26],
+          [x + w * 0.66, y + h * 0.72],
+        ];
+        for (let i = 0; i < sources.length; i += 1) {
+          const [sx, sy] = sources[i];
+          const beamAlpha = 0.35 + 0.35 * Math.sin(t * 6 + i * 1.4);
+          ctx.strokeStyle = i % 2 === 0 ? `rgba(34, 211, 238, ${beamAlpha})` : `rgba(192, 132, 252, ${beamAlpha})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(gx, gy);
+          ctx.stroke();
+        }
+        // Rotating simulated spiral universe orb
+        const uniGlow = ctx.createRadialGradient(gx, gy, 6, gx, gy, 92);
+        uniGlow.addColorStop(0, 'rgba(224, 242, 254, 0.72)');
+        uniGlow.addColorStop(0.4, 'rgba(56, 189, 248, 0.38)');
+        uniGlow.addColorStop(0.75, 'rgba(168, 85, 247, 0.22)');
+        uniGlow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = uniGlow;
+        ctx.beginPath();
+        ctx.arc(gx, gy, 92, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(gx, gy);
+        for (let r = 0; r < 3; r += 1) {
+          ctx.save();
+          ctx.rotate(t * (0.65 + r * 0.35) * (r % 2 === 0 ? 1 : -1) + r * 0.7);
+          ctx.strokeStyle = r === 0 ? 'rgba(165, 243, 252, 0.85)' : 'rgba(216, 180, 254, 0.65)';
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([10, 6]);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 56 - r * 12, 20 - r * 3, r * 0.4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+      if (room.bioPrinter) {
+        this.drawBioPrinterOverlay(ctx, x, y, w, h, room, t, 0.82);
+      }
+      return;
+    }
+
+    if (room.type === 'ie_med_bay') {
+      // Telomere regen pods, rising healing nanite bubbles, scanning autodoc arm, & EKG bar
+      if (powered) {
+        for (let i = 0; i < 12; i += 1) {
+          const bx = x + w * (0.14 + (i % 5) * 0.17) + Math.sin(t * 2 + i) * 6;
+          const by = y + h - 32 - ((t * 32 + i * 28) % Math.max(80, h - 70));
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(52, 211, 153, 0.7)' : 'rgba(103, 232, 249, 0.65)';
+          ctx.beginPath();
+          ctx.arc(bx, by, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const scanY = y + 48 + (Math.sin(t * 1.8 + seed) * 0.5 + 0.5) * (h - 108);
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.25, scanY);
+        ctx.lineTo(x + w * 0.75, scanY);
+        ctx.stroke();
+        // Floating orbiting autodoc drone
+        const dx = x + w * 0.5 + Math.cos(t * 1.5) * (w * 0.26);
+        const dy = y + h * 0.36 + Math.sin(t * 2.4) * 18;
+        ctx.fillStyle = '#E0F2FE';
+        ctx.beginPath();
+        ctx.arc(dx, dy, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#34D399';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(dx, dy, 11, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      return;
+    }
+
+    if (room.type === 'ie_atlantean_embassy') {
+      // Glowing orichalcum water-gate shimmer + lagoon floor ripples
+      const gx = x + w * 0.5;
+      const gy = y + h * 0.48;
+      if (powered) {
+        const portal = ctx.createRadialGradient(gx, gy, 10, gx, gy, 128);
+        portal.addColorStop(0, `rgba(45, 212, 191, ${0.32 + 0.14 * Math.sin(t * 2.6)})`);
+        portal.addColorStop(0.55, 'rgba(14, 165, 233, 0.2)');
+        portal.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = portal;
+        ctx.fillRect(x, y, w, h);
+        for (let r = 0; r < 4; r += 1) {
+          const rx = x + 60 + ((r * 190 + t * 28) % Math.max(120, w - 120));
+          ctx.strokeStyle = 'rgba(153, 246, 228, 0.42)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(rx, y + h - 18, 26 + (r % 2) * 10, 4, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      return;
+    }
+
+    if (
+      room.bioPrinter &&
+      (room.type === 'research' ||
+        room.type === 'vault' ||
+        room.type === 'ie_armani_lab' ||
+        room.type === 'ie_venom_foundry' ||
+        room.type === 'ie_cryo_vault')
+    ) {
       if (room.bioPrinter.phase !== 'idle') {
         this.drawBioPrinterOverlay(ctx, x, y, w, h, room, t);
       } else {
         // Rising stasis bubbles + scanning horizontal laser sweep across the center vitrine
         for (let i = 0; i < 8; i += 1) {
           const bx = x + w * (0.16 + i * 0.1) + Math.sin(t * 2.2 + i + seed) * 6;
-          const by = y + h - 22 - ((t * 28 + i * 29) % (h - 50));
+          const by = y + h - 22 - ((t * 28 + i * 29) % Math.max(60, h - 50));
           ctx.fillStyle = room.type === 'ie_venom_foundry' ? 'rgba(244, 114, 182, 0.55)' : 'rgba(153, 246, 228, 0.62)';
           ctx.beginPath();
           ctx.arc(bx, by, 2.2, 0, Math.PI * 2);
@@ -935,29 +1131,30 @@ export class BaseRenderer {
       return;
     }
 
-    if (room.type === 'hydrofarm') {
+    if (room.type === 'hydrofarm' || room.type === 'ie_hydro_dome') {
       // Spinning ceiling mist rotors + drifting irrigation spray & sap bubbles
+      const rotorCount = room.type === 'ie_hydro_dome' ? 5 : 3;
       if (powered) {
-        for (let i = 0; i < 3; i += 1) {
-          const mx = x + w * (0.28 + i * 0.22);
-          const my = y + 32;
+        for (let i = 0; i < rotorCount; i += 1) {
+          const mx = x + w * (0.16 + i * (0.68 / Math.max(1, rotorCount - 1)));
+          const my = y + 34;
           ctx.save();
           ctx.translate(mx, my);
           ctx.rotate(t * 5 + i);
           ctx.strokeStyle = 'rgba(234, 182, 86, 0.72)';
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.moveTo(-7, 0);
-          ctx.lineTo(7, 0);
+          ctx.moveTo(-8, 0);
+          ctx.lineTo(8, 0);
           ctx.stroke();
           ctx.restore();
 
-          // Falling mist droplets
-          for (let d = 0; d < 3; d += 1) {
-            const dy = my + 12 + ((t * 38 + d * 18 + i * 13) % 52);
-            ctx.fillStyle = 'rgba(186, 230, 253, 0.42)';
+          // Falling mist droplets across chamber height
+          for (let d = 0; d < 4; d += 1) {
+            const dy = my + 14 + ((t * 44 + d * 24 + i * 17) % Math.max(54, h - 80));
+            ctx.fillStyle = room.type === 'ie_hydro_dome' ? 'rgba(110, 231, 183, 0.45)' : 'rgba(186, 230, 253, 0.42)';
             ctx.beginPath();
-            ctx.arc(mx + (d - 1) * 7 + Math.sin(t * 2 + d) * 3, dy, 1.8, 0, Math.PI * 2);
+            ctx.arc(mx + (d - 1.5) * 8 + Math.sin(t * 2 + d) * 4, dy, 2, 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -1105,22 +1302,22 @@ export class BaseRenderer {
       return;
     }
 
-    if (room.type === 'training') {
+    if (room.type === 'training' || room.type === 'ie_training_arena') {
       // Shimmering laser hurdle bars & moving holographic targets + periodic firing pulse
       const pulse = 0.45 + 0.4 * Math.sin(t * 6);
       ctx.strokeStyle = `rgba(250, 204, 21, ${pulse})`;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(x + w * 0.38, y + h - 28);
-      ctx.lineTo(x + w * 0.62, y + h - 42);
+      ctx.moveTo(x + w * 0.36, y + h - 32);
+      ctx.lineTo(x + w * 0.64, y + h - 48);
       ctx.stroke();
 
       // Sliding holo aim reticle over the target booth
-      const targetX = x + 36 + ((Math.sin(t * 1.9 + seed) * 0.5 + 0.5) * 64);
-      ctx.strokeStyle = 'rgba(239, 68, 68, 0.78)';
-      ctx.lineWidth = 1.5;
+      const targetX = x + 48 + ((Math.sin(t * 1.9 + seed) * 0.5 + 0.5) * Math.min(220, w * 0.25));
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.8)';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(targetX, y + h * 0.48, 8, 0, Math.PI * 2);
+      ctx.arc(targetX, y + h * 0.48, 10, 0, Math.PI * 2);
       ctx.stroke();
 
       const cycle = (t * 2.1 + seed) % 1;
@@ -1319,26 +1516,15 @@ export class BaseRenderer {
     const inside = sim.agents.filter((a) => a.state === 'in_room' && a.targetRoomId === room.id);
     const floorY = y + h;
     const actors: Agent[] = [...inside];
+    const roomDef = ROOM_CATALOG[room.type];
+    const hFloors = room.height ?? roomDef.height ?? 1;
 
     // Add deterministic ambient working crew in powered rooms so every active chamber has lively back-and-forth movement!
-    if (room.powered && actors.length < 2) {
-      const crewCount = w >= 600 ? 2 : 1;
-      const roomDef = ROOM_CATALOG[room.type];
+    if (room.powered && actors.length < (hFloors >= 2 ? 3 : 2)) {
+      const crewCount = hFloors >= 2 ? 3 : w >= 600 ? 2 : 1;
+      const pref = roomDef.preferredSpecies;
       for (let k = actors.length; k < crewCount; k += 1) {
-        const sp: SpeciesType =
-          sim.tier === 2
-            ? k === 0
-              ? roomDef.category === 'lower'
-                ? 'worker'
-                : 'reptilian'
-              : roomDef.category === 'flora' || roomDef.category === 'dominion'
-                ? 'noble'
-                : 'scientist'
-            : k === 0
-              ? roomDef.category === 'science'
-                ? 'scientist'
-                : 'operative'
-              : 'grey';
+        const sp: SpeciesType = pref.length > 0 ? pref[k % pref.length] : sim.tier === 2 ? 'reptilian' : 'operative';
         actors.push({
           id: `ambient_${room.id}_${k}`,
           species: sp,
@@ -1371,6 +1557,22 @@ export class BaseRenderer {
     }
 
     if (actors.length === 0) return;
+
+    // Upper mezzanine worker patrolling 2-story chambers along upper catwalk
+    if (hFloors >= 2 && room.powered) {
+      const mezzY = y + Math.round(cfg.floorH * 0.92);
+      const mezzActor = actors[actors.length - 1];
+      const wave = 0.5 + 0.5 * Math.sin(t * 0.44 + room.specimenSeed + 1.3);
+      const dWave = Math.cos(t * 0.44 + room.specimenSeed + 1.3);
+      const mx = x + 64 + wave * Math.max(80, w - 128);
+      this.drawAgent(ctx, mezzActor, t, cfg, {
+        kind: 'walk',
+        x: mx,
+        y: mezzY,
+        facing: dWave >= 0 ? 1 : -1,
+        phase: t * 5.8,
+      });
+    }
 
     // 1. Neuralyzer Chambers (Subject in chair + Handler flashing optical device)
     if (room.type === 'memory' || room.type === 'ie_neuro_salon') {
@@ -1409,8 +1611,8 @@ export class BaseRenderer {
       return;
     }
 
-    // 2. Bunks & Suites (Fill lower and upper bunks + pacing attendant)
-    if (room.type === 'quarters' || room.type === 'ie_bunks' || room.type === 'ie_penthouse') {
+    // 2. Bunks, Suites & Regenerative Med-Bay (Fill sleepers/patients + pacing attendant/doctor)
+    if (room.type === 'quarters' || room.type === 'ie_bunks' || room.type === 'ie_penthouse' || room.type === 'ie_med_bay') {
       const cols = room.type === 'quarters' ? 2 : 3;
       const tiers = room.type === 'ie_bunks' ? 3 : 2;
       const spacing = (w - 48) / cols;
@@ -1421,7 +1623,15 @@ export class BaseRenderer {
         const bx = x + 24 + colIdx * spacing + spacing * 0.5;
         const tierStep = room.type === 'ie_bunks' ? 46 : 54;
         const by = floorY - 18 - tierIdx * tierStep;
-        if (idx < cols * tiers - 1 || actors.length === 1) {
+        if (idx === 0 && room.type === 'ie_med_bay') {
+          this.drawAgent(ctx, a, t, cfg, {
+            kind: 'sleep',
+            x: x + w * 0.35,
+            y: floorY - 38,
+            facing: 1,
+            blanketColor: '#0F766E',
+          });
+        } else if (room.type !== 'ie_med_bay' && (idx < cols * tiers - 1 || actors.length === 1)) {
           this.drawAgent(ctx, a, t, cfg, {
             kind: 'sleep',
             x: bx,
@@ -1439,10 +1649,17 @@ export class BaseRenderer {
       return;
     }
 
-    // 3. Meeting Tables & Conclaves (Delegates seated + 1 handler walking back & forth around consoles)
-    if (room.type === 'command' || room.type === 'embassy' || room.type === 'reptilian' || room.type === 'ie_throne_ops' || room.type === 'ie_high_conclave') {
+    // 3. Meeting Tables & Diplomacy (Delegates seated + 1 handler walking back & forth around consoles)
+    if (
+      room.type === 'command' ||
+      room.type === 'embassy' ||
+      room.type === 'reptilian' ||
+      room.type === 'ie_throne_ops' ||
+      room.type === 'ie_high_conclave' ||
+      room.type === 'ie_atlantean_embassy'
+    ) {
       const centerX = x + w * 0.5;
-      const tableSpread = Math.min(180, w * 0.24);
+      const tableSpread = Math.min(220, w * 0.25);
       actors.forEach((a, idx) => {
         if (idx === actors.length - 1 && actors.length >= 2) {
           const wave = 0.5 + 0.5 * Math.sin(t * 0.48 + room.specimenSeed);
@@ -1477,9 +1694,9 @@ export class BaseRenderer {
       return;
     }
 
-    // 5. All other rooms (Armory, Hangar, Training, Labs, Orchids, Worm Nursery, Power, Transit): smooth back & forth work pacing!
+    // 5. All other rooms (Armory, Hangar, Training, Photonic Sim, Hydro Dome, Orchids, Worm Nursery, Power, Transit): smooth back & forth work pacing!
     actors.forEach((a, idx) => {
-      const margin = 40;
+      const margin = 48;
       const span = Math.max(40, w - margin * 2);
       const wave = 0.5 + 0.5 * Math.sin(t * (0.52 + (idx % 3) * 0.16) + idx * 2.1 + room.specimenSeed);
       const dWave = Math.cos(t * (0.52 + (idx % 3) * 0.16) + idx * 2.1 + room.specimenSeed);
@@ -1501,15 +1718,16 @@ export class BaseRenderer {
     w: number,
     h: number,
     room: PlacedRoom,
-    t: number
+    t: number,
+    cxRatio = 0.5
   ): void {
     const bp = room.bioPrinter;
     if (!bp) return;
 
-    const tankW = 92;
-    const tankH = h - 34;
-    const tx = x + w * 0.5 - tankW * 0.5;
-    const ty = y + 18;
+    const tankW = 98;
+    const tankH = Math.min(248, h - 38);
+    const tx = x + w * cxRatio - tankW * 0.5;
+    const ty = y + h - tankH - 18;
     const cx = tx + tankW * 0.5;
     const cy = ty + tankH * 0.52;
 
@@ -1578,6 +1796,40 @@ export class BaseRenderer {
         ctx.moveTo(-10, 26);
         ctx.bezierCurveTo(22, 10, -22, -12, 8, -28);
         ctx.stroke();
+      } else if (bp.targetVariant === 'nautilus') {
+        ctx.beginPath();
+        ctx.arc(0, 0, 19, 0, Math.PI * 1.6);
+        ctx.lineTo(0, 0);
+        ctx.fill();
+        ctx.stroke();
+      } else if (bp.targetVariant === 'monolith') {
+        ctx.beginPath();
+        ctx.moveTo(0, -28);
+        ctx.lineTo(14, 0);
+        ctx.lineTo(0, 28);
+        ctx.lineTo(-14, 0);
+        ctx.closePath();
+        ctx.fill();
+      } else if (bp.targetVariant === 'hydra') {
+        for (let hIdx = -1; hIdx <= 1; hIdx += 1) {
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(0, 26);
+          ctx.quadraticCurveTo(hIdx * 24, -4, hIdx * 16, -24 + Math.abs(hIdx) * 4);
+          ctx.stroke();
+        }
+      } else if (bp.targetVariant === 'cyber_orb') {
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 26, 8, t * 0.6, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (bp.targetVariant === 'spore_drifter') {
+        ctx.beginPath();
+        ctx.ellipse(0, -14, 22, 12, 0, Math.PI, 0);
+        ctx.fill();
+        ctx.fillRect(-5, -14, 10, 34);
       } else {
         ctx.beginPath();
         ctx.ellipse(0, -12, 11, 14, 0, 0, Math.PI * 2);
@@ -2578,7 +2830,7 @@ export class BaseRenderer {
     }
 
     for (const car of shaft.cars) {
-      const carH = cfg.tier === 2 ? 102 : 88;
+      const carH = cfg.tier === 2 ? 156 : 88;
       const carW = cfg.tileW - 26;
       const cx = x + 13;
       const floorBase = getFloorBaseY(Math.floor(car.floorPos), cfg) + (car.floorPos - Math.floor(car.floorPos)) * cfg.floorH;
@@ -2627,7 +2879,7 @@ export class BaseRenderer {
     const facing = pose ? pose.facing : a.facing;
 
     if (pose?.kind === 'sleep') {
-      // Sleeping horizontally inside a bunk bed!
+      // Sleeping horizontally inside a bunk bed or regen pod!
       ctx.save();
       ctx.translate(px, baseY);
       ctx.fillStyle = pose.blanketColor ?? '#475569';
@@ -2635,10 +2887,18 @@ export class BaseRenderer {
       ctx.beginPath();
       ctx.roundRect(-24, -10 + breathe * 0.3, 38, 10, 4);
       ctx.fill();
-      // Head resting on right pillow
-      ctx.fillStyle = a.species === 'reptilian' || a.species === 'noble' ? '#658541' : a.species === 'grey' ? '#94A3B8' : '#E2B490';
+      ctx.fillStyle =
+        a.species === 'reptilian' || a.species === 'noble'
+          ? '#658541'
+          : a.species === 'atlantean'
+            ? '#5EEAD4'
+            : a.species === 'tall_white'
+              ? '#F8FAFC'
+              : a.species === 'grey'
+                ? '#94A3B8'
+                : '#E2B490';
       ctx.beginPath();
-      ctx.arc(19, -6, 6.2, 0, Math.PI * 2);
+      ctx.arc(19, -6, a.species === 'atlantean' ? 8 : 6.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       return;
@@ -2649,26 +2909,54 @@ export class BaseRenderer {
     const bob = isWalking ? Math.abs(Math.sin(phase)) * 4.5 : 0;
     const swing = isWalking ? Math.sin(phase) * 6 : 0;
 
+    // Distinct morphological scale ratios:
+    // Atlanteans are very big & broad; Tall Whites are very tall & skinny; Greys & Reptilians are smaller!
+    let sx = 1;
+    let sy = 1;
+    if (!a.bioVariant || a.bioVariant === 'standard') {
+      if (a.species === 'atlantean') {
+        sx = 1.44;
+        sy = 1.56;
+      } else if (a.species === 'tall_white') {
+        sx = 0.74;
+        sy = 1.42;
+      } else if (a.species === 'grey') {
+        sx = 0.76;
+        sy = 0.76;
+      } else if (a.species === 'reptilian') {
+        sx = 0.84;
+        sy = 0.84;
+      } else if (a.species === 'noble') {
+        sx = 1.06;
+        sy = 1.14;
+      } else if (a.species === 'crystalline') {
+        sx = 1.04;
+        sy = 1.18;
+      }
+    }
+
     ctx.save();
     ctx.translate(px, baseY);
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
     ctx.beginPath();
-    ctx.ellipse(0, 1, 14, 4.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 1, 14 * sx, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (a.emergeTimer > 0) {
       const alpha = Math.min(0.9, a.emergeTimer * 0.65);
-      const portal = ctx.createRadialGradient(0, -28, 4, 0, -28, 36);
+      const portal = ctx.createRadialGradient(0, -28 * sy, 4, 0, -28 * sy, 40 * Math.max(sx, sy));
       portal.addColorStop(0, `rgba(153, 246, 228, ${alpha})`);
       portal.addColorStop(1, 'rgba(45, 212, 191, 0)');
       ctx.fillStyle = portal;
       ctx.beginPath();
-      ctx.arc(0, -28, 36, 0, Math.PI * 2);
+      ctx.arc(0, -28 * sy, 40 * Math.max(sx, sy), 0, Math.PI * 2);
       ctx.fill();
     }
 
     ctx.translate(0, -bob);
+    ctx.save();
+    ctx.scale(sx, sy);
 
     if (a.bioVariant && a.bioVariant !== 'standard') {
       if (a.bioVariant === 'jelly') {
@@ -2755,6 +3043,88 @@ export class BaseRenderer {
         ctx.ellipse(-4, -40, 2.5, 3.8, -0.25, 0, Math.PI * 2);
         ctx.ellipse(4, -40, 2.5, 3.8, 0.25, 0, Math.PI * 2);
         ctx.fill();
+      } else if (a.bioVariant === 'nautilus') {
+        ctx.translate(0, -14 + Math.sin(t * 3) * 4);
+        const shell = ctx.createRadialGradient(-3, -16, 2, 0, -14, 16);
+        shell.addColorStop(0, '#FDE68A');
+        shell.addColorStop(0.6, '#D97706');
+        shell.addColorStop(1, '#78350F');
+        ctx.fillStyle = shell;
+        ctx.beginPath();
+        ctx.arc(0, -16, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#99F6E4';
+        ctx.lineWidth = 2.4;
+        for (let k = -6; k <= 6; k += 4) {
+          ctx.beginPath();
+          ctx.moveTo(k, -4);
+          ctx.quadraticCurveTo(k + Math.sin(t * 5 + k) * 4, 8, k * 1.3, 14);
+          ctx.stroke();
+        }
+      } else if (a.bioVariant === 'monolith') {
+        ctx.translate(0, -6 + Math.sin(t * 2.2) * 3);
+        const mg = ctx.createLinearGradient(-10, -54, 10, -4);
+        mg.addColorStop(0, '#38BDF8');
+        mg.addColorStop(0.5, '#1E1B4B');
+        mg.addColorStop(1, '#6D28D9');
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.moveTo(0, -56);
+        ctx.lineTo(12, -28);
+        ctx.lineTo(0, -4);
+        ctx.lineTo(-12, -28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#BAE6FD';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else if (a.bioVariant === 'hydra') {
+        ctx.fillStyle = '#065F46';
+        ctx.beginPath();
+        ctx.roundRect(-8, -22, 16, 22, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#34D399';
+        ctx.lineWidth = 4;
+        for (let hIdx = -1; hIdx <= 1; hIdx += 1) {
+          const sway = Math.sin(t * 4.5 + hIdx * 1.5) * 4;
+          ctx.beginPath();
+          ctx.moveTo(hIdx * 3, -20);
+          ctx.quadraticCurveTo(hIdx * 14 + sway, -36, hIdx * 12 + facing * 4, -50);
+          ctx.stroke();
+          ctx.fillStyle = '#FDE047';
+          ctx.beginPath();
+          ctx.arc(hIdx * 12 + facing * 4, -50, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (a.bioVariant === 'cyber_orb') {
+        ctx.translate(0, -28 + Math.sin(t * 4) * 4);
+        const cg = ctx.createRadialGradient(-3, -3, 2, 0, 0, 12);
+        cg.addColorStop(0, '#FFFFFF');
+        cg.addColorStop(0.6, '#38BDF8');
+        cg.addColorStop(1, '#1D4ED8');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(0, 0, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#67E8F9';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 20, 6, t * 0.8, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (a.bioVariant === 'spore_drifter') {
+        const hover = Math.sin(t * 2.8) * 3;
+        ctx.translate(0, hover);
+        ctx.fillStyle = '#86198F';
+        ctx.fillRect(-4, -30, 8, 28);
+        const cap = ctx.createRadialGradient(-4, -38, 2, 0, -34, 18);
+        cap.addColorStop(0, '#F5D0FE');
+        cap.addColorStop(0.6, '#EC4899');
+        cap.addColorStop(1, '#701A75');
+        ctx.fillStyle = cap;
+        ctx.beginPath();
+        ctx.ellipse(0, -32, 16, 9, 0, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
       } else {
         ctx.strokeStyle = '#134E4A';
         ctx.lineWidth = 3;
@@ -2794,6 +3164,130 @@ export class BaseRenderer {
         ctx.lineTo(10, -60);
         ctx.stroke();
       }
+    } else if (a.species === 'atlantean') {
+      // Very large broad-shouldered Atlantean Diplomat in Orichalcum armor & turquoise sea-cape
+      ctx.fillStyle = '#042F2E';
+      ctx.fillRect(-7 + swing * 0.4, -15, 6, 15);
+      ctx.fillRect(1 - swing * 0.4, -15, 6, 15);
+
+      const torso = ctx.createLinearGradient(-12, -44, 12, -12);
+      torso.addColorStop(0, '#14B8A6');
+      torso.addColorStop(0.55, '#0F766E');
+      torso.addColorStop(1, '#042F2E');
+      ctx.fillStyle = torso;
+      ctx.beginPath();
+      ctx.moveTo(-12, -42);
+      ctx.lineTo(12, -42);
+      ctx.lineTo(9, -12);
+      ctx.lineTo(-9, -12);
+      ctx.closePath();
+      ctx.fill();
+
+      // Golden Orichalcum shoulder pauldrons & chest trim
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(-13, -43, 26, 6);
+      ctx.fillRect(-2, -40, 4, 24);
+
+      const head = ctx.createRadialGradient(-2, -52, 2, 0, -50, 9);
+      head.addColorStop(0, '#99F6E4');
+      head.addColorStop(0.7, '#2DD4BF');
+      head.addColorStop(1, '#0F766E');
+      ctx.fillStyle = head;
+      ctx.beginPath();
+      ctx.arc(0, -50, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crown crest
+      ctx.fillStyle = '#FBBF24';
+      ctx.beginPath();
+      ctx.moveTo(-6, -56);
+      ctx.lineTo(0, -64);
+      ctx.lineTo(6, -56);
+      ctx.closePath();
+      ctx.fill();
+
+      // Orichalcum Trident
+      ctx.strokeStyle = '#FBBF24';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(facing * 12, 0);
+      ctx.lineTo(facing * 12, -58);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(facing * 12 - 4, -58);
+      ctx.lineTo(facing * 12 + 4, -58);
+      ctx.stroke();
+    } else if (a.species === 'tall_white') {
+      // Very tall & skinny Tall White Optic Scientist
+      ctx.fillStyle = '#CBD5E1';
+      ctx.fillRect(-4 + swing * 0.35, -14, 3.5, 14);
+      ctx.fillRect(0.5 - swing * 0.35, -14, 3.5, 14);
+
+      const robe = ctx.createLinearGradient(-7, -42, 7, -10);
+      robe.addColorStop(0, '#FFFFFF');
+      robe.addColorStop(0.65, '#E2E8F0');
+      robe.addColorStop(1, '#94A3B8');
+      ctx.fillStyle = robe;
+      ctx.beginPath();
+      ctx.roundRect(-7, -42, 14, 31, 3);
+      ctx.fill();
+
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillRect(-1.2, -41, 2.4, 24);
+
+      ctx.fillStyle = '#F8FAFC';
+      ctx.beginPath();
+      ctx.ellipse(0, -52, 6.8, 9.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#0EA5E9';
+      ctx.fillRect(facing * 2.5 - 1.5, -54, 3.5, 2.2);
+    } else if (a.species === 'crystalline') {
+      // Floating faceted photonic crystal scholar
+      ctx.translate(0, -8 + Math.sin(t * 2.8 + phase * 0.2) * 4);
+      const cg = ctx.createLinearGradient(-10, -48, 10, -6);
+      cg.addColorStop(0, '#E0F2FE');
+      cg.addColorStop(0.45, '#38BDF8');
+      cg.addColorStop(1, '#4338CA');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.moveTo(0, -52);
+      ctx.lineTo(11, -30);
+      ctx.lineTo(6, -6);
+      ctx.lineTo(-6, -6);
+      ctx.lineTo(-11, -30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#BAE6FD';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(0, -28, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (a.species === 'mycelian') {
+      // Bioluminescent mushroom scholar
+      ctx.fillStyle = '#D8B4FE';
+      ctx.fillRect(-5 + swing * 0.3, -12, 4, 12);
+      ctx.fillRect(1 - swing * 0.3, -12, 4, 12);
+      ctx.fillStyle = '#F5D0FE';
+      ctx.beginPath();
+      ctx.roundRect(-6, -34, 12, 24, 4);
+      ctx.fill();
+      const cap = ctx.createRadialGradient(-3, -44, 2, 0, -40, 16);
+      cap.addColorStop(0, '#F472B6');
+      cap.addColorStop(0.6, '#C026D3');
+      cap.addColorStop(1, '#701A75');
+      ctx.fillStyle = cap;
+      ctx.beginPath();
+      ctx.ellipse(0, -37, 14, 9, 0, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(-5, -42, 2, 0, Math.PI * 2);
+      ctx.arc(4, -40, 1.8, 0, Math.PI * 2);
+      ctx.fill();
     } else if (a.species === 'operative' || a.species === 'worker') {
       const isWorker = a.species === 'worker';
       ctx.fillStyle = isWorker ? '#1E293B' : '#090C11';
@@ -2956,23 +3450,48 @@ export class BaseRenderer {
       ctx.fill();
     }
 
+    ctx.restore(); // undo species scale before wait alert
+
     if (!pose && a.state === 'waiting_elevator' && a.waitTime > 6) {
       ctx.fillStyle = a.waitTime > 10 ? '#EF4444' : '#F59E0B';
       ctx.beginPath();
-      ctx.arc(0, -68, 5, 0, Math.PI * 2);
+      ctx.arc(0, -68 * sy, 5, 0, Math.PI * 2);
       ctx.fill();
     }
 
     ctx.restore();
   }
 
-  private drawCrossSectionLips(ctx: CanvasRenderingContext2D, cfg: TierLayoutConfig, worldW: number): void {
+  private drawCrossSectionLips(ctx: CanvasRenderingContext2D, cfg: TierLayoutConfig, worldW: number, rooms: PlacedRoom[]): void {
     for (let f = 0; f <= cfg.maxFloor; f += 1) {
       const y = getFloorBaseY(f, cfg);
-      ctx.fillStyle = cfg.tier === 2 ? '#1B171D' : '#231E1A';
-      ctx.fillRect(0, y, worldW, cfg.floorSlabH);
-      ctx.fillStyle = 'rgba(212, 162, 78, 0.28)';
-      ctx.fillRect(0, y, worldW, 2.5);
+      // Find any tall multi-story rooms spanning across the slab under floor `f`
+      const spans = rooms
+        .filter((r) => {
+          const hf = r.height ?? ROOM_CATALOG[r.type].height ?? 1;
+          return hf > 1 && f >= r.floor && f < r.floor + hf - 1;
+        })
+        .map((r) => ({ start: r.col * cfg.tileW, end: (r.col + r.width) * cfg.tileW }))
+        .sort((a, b) => a.start - b.start);
+
+      let cursorX = 0;
+      for (const s of spans) {
+        if (s.start > cursorX) {
+          const segW = s.start - cursorX;
+          ctx.fillStyle = cfg.tier === 2 ? '#1B171D' : '#231E1A';
+          ctx.fillRect(cursorX, y, segW, cfg.floorSlabH);
+          ctx.fillStyle = 'rgba(212, 162, 78, 0.28)';
+          ctx.fillRect(cursorX, y, segW, 2.5);
+        }
+        cursorX = Math.max(cursorX, s.end);
+      }
+      if (cursorX < worldW) {
+        const segW = worldW - cursorX;
+        ctx.fillStyle = cfg.tier === 2 ? '#1B171D' : '#231E1A';
+        ctx.fillRect(cursorX, y, segW, cfg.floorSlabH);
+        ctx.fillStyle = 'rgba(212, 162, 78, 0.28)';
+        ctx.fillRect(cursorX, y, segW, 2.5);
+      }
     }
   }
 
@@ -2981,10 +3500,11 @@ export class BaseRenderer {
     if (sim.selectedRoomId) {
       const r = sim.rooms.find((rm) => rm.id === sim.selectedRoomId);
       if (r) {
+        const hFloors = r.height ?? ROOM_CATALOG[r.type].height ?? 1;
         const x = r.col * cfg.tileW;
         const y = getFloorTopY(r.floor, cfg);
         const w = r.width * cfg.tileW;
-        const h = cfg.floorH - cfg.floorSlabH;
+        const h = hFloors * cfg.floorH - cfg.floorSlabH;
         ctx.strokeStyle = `rgba(234, 182, 86, ${pulse})`;
         ctx.lineWidth = 4.5;
         ctx.strokeRect(x - 2, y - 2, w + 4, h + 4);
@@ -3011,14 +3531,14 @@ export class BaseRenderer {
   ): void {
     const x = hover.col * cfg.tileW;
     const y = getFloorTopY(hover.floor, cfg);
-    const h = cfg.floorH - cfg.floorSlabH;
+    const singleH = cfg.floorH - cfg.floorSlabH;
 
     if (tool === 'demolish') {
       ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
       ctx.strokeStyle = '#EF4444';
       ctx.lineWidth = 3.5;
-      ctx.fillRect(x, y, cfg.tileW, h);
-      ctx.strokeRect(x, y, cfg.tileW, h);
+      ctx.fillRect(x, y, cfg.tileW, singleH);
+      ctx.strokeRect(x, y, cfg.tileW, singleH);
       return;
     }
 
@@ -3027,17 +3547,19 @@ export class BaseRenderer {
       ctx.fillStyle = check.ok ? 'rgba(234, 182, 86, 0.28)' : 'rgba(239, 68, 68, 0.24)';
       ctx.strokeStyle = check.ok ? '#EAB656' : '#EF4444';
       ctx.lineWidth = 3.5;
-      ctx.fillRect(x, y, cfg.tileW, h);
-      ctx.strokeRect(x, y, cfg.tileW, h);
+      ctx.fillRect(x, y, cfg.tileW, singleH);
+      ctx.strokeRect(x, y, cfg.tileW, singleH);
       ctx.fillStyle = check.ok ? '#FEF3C7' : '#FECACA';
       ctx.font = '700 18px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(check.ok ? `${check.cost}` : 'X', x + cfg.tileW / 2, y + h / 2);
+      ctx.fillText(check.ok ? `${check.cost}` : 'X', x + cfg.tileW / 2, y + singleH / 2);
       return;
     }
 
     const def = ROOM_CATALOG[tool as RoomType];
     if (!def) return;
+    const hFloors = def.height ?? 1;
+    const h = hFloors * cfg.floorH - cfg.floorSlabH;
     const check = sim.canPlaceRoom(def.type, hover.floor, hover.col);
     const w = def.width * cfg.tileW;
 
