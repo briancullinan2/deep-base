@@ -1,6 +1,6 @@
 export type GamePhase = 'TITLE_MENU' | 'PLAYING' | 'VICTORY';
 
-export type BaseTier = 1 | 2;
+export type BaseTier = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
 export type SpeciesType =
   | 'operative'
@@ -12,7 +12,20 @@ export type SpeciesType =
   | 'tall_white'
   | 'atlantean'
   | 'crystalline'
-  | 'mycelian';
+  | 'mycelian'
+  // Tier 3–10 Exotic, Geometric, Aqueous & Cosmic Beings
+  | 'ophanim'
+  | 'aqueous'
+  | 'foam_hominoid'
+  | 'vampiric_antimatter'
+  | 'star_weird'
+  | 'geometric_archon'
+  | 'chrono_spider'
+  | 'demon_scribe'
+  | 'living_river'
+  | 'living_scroll'
+  | 'living_star'
+  | 'synthesis_being';
 
 export type RoomType =
   // Tier 1: Earth Surface / MIB Underground Base
@@ -62,7 +75,35 @@ export type RoomType =
   | 'ie_atlantean_embassy'
   | 'ie_free_energy'
   | 'ie_dark_energy'
-  | 'ie_chaos_reactor';
+  | 'ie_chaos_reactor'
+  // Tier 3–10: Tropical Laser-Sun Garden, Geometric Simulation Marketplace, Aqueous Gateway, Neuro-Med & Cosmic Power
+  | 'd3_lobby'
+  | 'd3_corridor'
+  | 'd3_spaceport'
+  | 'd3_portal_gate'
+  | 'd3_star_rail'
+  | 'd3_kardashev_dock'
+  | 'd3_aqueous_habitat'
+  | 'd3_aqueous_suite'
+  | 'd3_sun_garden_cafe'
+  | 'd3_foam_quarters'
+  | 'd3_celestial_banquet'
+  | 'd3_dim_market'
+  | 'd3_universe_exchange'
+  | 'd3_stargate_bazaar'
+  | 'd3_esoteric_archive'
+  | 'd3_mri_suite'
+  | 'd3_bci_eeg_lab'
+  | 'd3_maid_pavilion'
+  | 'd3_lobotomy_clinic'
+  | 'd3_star_printer'
+  | 'd3_ophanim_sanctum'
+  | 'd3_theme_park'
+  | 'd3_paradox_theater'
+  | 'd3_singularity_core'
+  | 'd3_foam_reactor'
+  | 'd3_vampiric_antimatter'
+  | 'd3_dyson_kythera';
 
 export type AlienVariant =
   | 'standard'
@@ -75,9 +116,123 @@ export type AlienVariant =
   | 'monolith'
   | 'hydra'
   | 'cyber_orb'
-  | 'spore_drifter';
+  | 'spore_drifter'
+  // Tier 3–10 Sparkling Animated Universal Shapes & Cosmic Morphs
+  | 'tesseract'
+  | 'icosahedron'
+  | 'mobius'
+  | 'star_weird_morph'
+  | 'ophanim_wheel'
+  | 'singularity_orb'
+  | 'helix_loom'
+  | 'paradox_prism'
+  | 'void_crown'
+  | 'aurora_seraph';
 
-export type SupplyKey = 'food' | 'snacks' | 'parts';
+export type SupplyKey =
+  | 'food'
+  | 'snacks'
+  | 'parts'
+  | 'serums'
+  | 'crystals'
+  | 'exotics'
+  | 'coolant';
+
+export const SUPPLY_KEYS: SupplyKey[] = [
+  'food',
+  'snacks',
+  'parts',
+  'serums',
+  'crystals',
+  'exotics',
+  'coolant',
+];
+
+export interface SupplyProductDef {
+  key: SupplyKey;
+  label: string;
+  tier2Label: string;
+  tier3Label: string;
+  basePrice: number;
+  accentHex: string;
+  producedByHint: string;
+  neededByHint: string;
+}
+
+export const SUPPLY_CATALOG: Record<SupplyKey, SupplyProductDef> = {
+  food: {
+    key: 'food',
+    label: 'Rations',
+    tier2Label: 'Larvae & Crops',
+    tier3Label: 'Sun-Algae',
+    basePrice: 28,
+    accentHex: '#4ADE80',
+    producedByHint: 'Hydro-Farm, Worm Nursery, Hydro Dome, Sun Buffet',
+    neededByHint: 'Mess Hall, Canteen, Archon Feast',
+  },
+  snacks: {
+    key: 'snacks',
+    label: 'Snacks',
+    tier2Label: 'Orchid Nectar',
+    tier3Label: 'Ambrosia',
+    basePrice: 36,
+    accentHex: '#34D399',
+    producedByHint: 'Hydro-Farm, Orchid House, Sun Buffet',
+    neededByHint: 'Break Room, Quarters, Aqua Villas, Theme Park',
+  },
+  parts: {
+    key: 'parts',
+    label: 'Alloy Parts',
+    tier2Label: 'Orichalcum Parts',
+    tier3Label: 'Quantum Spares',
+    basePrice: 48,
+    accentHex: '#67E8F9',
+    producedByHint: 'Utilities, Geothermal, Foam Engine',
+    neededByHint: 'Armory, Training, Hangar, Prism Rail',
+  },
+  serums: {
+    key: 'serums',
+    label: 'Bio-Serums',
+    tier2Label: 'Telomere Serum',
+    tier3Label: 'Neural Elixir',
+    basePrice: 68,
+    accentHex: '#F472B6',
+    producedByHint: 'Bio Lab, Med-Bay, Venom Foundry, Star Printer, MRI',
+    neededByHint: 'Neuralyzer, Cryo Vault, Lobotomy Bay, MAID Suite',
+  },
+  crystals: {
+    key: 'crystals',
+    label: 'Power Crystals',
+    tier2Label: '5D Photon Shard',
+    tier3Label: 'Singularity Gem',
+    basePrice: 95,
+    accentHex: '#60A5FA',
+    producedByHint: 'Power Core, Photonic Sim, Singularity, Dyson-Kythera',
+    neededByHint: 'Artifact Vault, Neuro Salon, Stargate, BCI/EEG Lab',
+  },
+  exotics: {
+    key: 'exotics',
+    label: 'Alien Relics',
+    tier2Label: 'Treaty Artifacts',
+    tier3Label: 'Pocket Realities',
+    basePrice: 135,
+    accentHex: '#C084FC',
+    producedByHint: 'Alien Hall, Atlantean Gate, Dim Market, Logos Vault',
+    neededByHint: 'Embassy, Banquet, Universe Exchange, Paradox Stage',
+  },
+  coolant: {
+    key: 'coolant',
+    label: 'Cryo Coolant',
+    tier2Label: 'Abyssal Brine',
+    tier3Label: 'Void Coolant',
+    basePrice: 74,
+    accentHex: '#2DD4BF',
+    producedByHint: 'Utilities, Aqueous Basin, Foam & Antimatter Cores',
+    neededByHint: 'Transit Hubs, Spaceports, Chaos Reactor, Foam Pods',
+  },
+};
+
+export const MAX_TRAINS_PER_STATION = 4;
 
 export type ToolType = 'select' | 'demolish' | 'elevator' | RoomType;
 
@@ -91,9 +246,20 @@ export type RoomCategory =
   // Tier 2 Inner Earth categories
   | 'lower'
   | 'flora'
-  | 'dominion';
+  | 'dominion'
+  // Tier 3–10 reclassified categories
+  | 'market'
+  | 'aqueous'
+  | 'neuro_med'
+  | 'entertainment'
+  | 'cosmic_power'
+  | 'spaceport'
+  | 'fates'
+  | 'esoterism'
+  | 'bioware'
+  | 'paradox';
 
-export type OpsTab = 'goals' | 'accounting' | 'bookings' | 'schedule' | 'roster' | 'lore';
+export type OpsTab = 'goals' | 'supply' | 'accounting' | 'bookings' | 'schedule' | 'roster' | 'lore' | 'wiki';
 
 export interface TierLayoutConfig {
   tier: BaseTier;
@@ -108,6 +274,19 @@ export interface TierLayoutConfig {
   elevatorCostPerFloor: number;
   elevatorCarCost: number;
   floorLabels: Record<number, string>;
+  themeStyle: string;
+  skyFilter: string;
+  skyOverlay: string;
+  thumbnailPath: string;
+  descentGoal: number;
+  exchangeDivisor: number;
+  accentHex: string;
+}
+
+function makeFloorLabels(prefix: string, maxFloor: number, topLabel: string): Record<number, string> {
+  const out: Record<number, string> = { 0: topLabel };
+  for (let i = 1; i <= maxFloor; i++) out[i] = `${prefix}${i}`;
+  return out;
 }
 
 export const TIER_CONFIGS: Record<BaseTier, TierLayoutConfig> = {
@@ -123,18 +302,14 @@ export const TIER_CONFIGS: Record<BaseTier, TierLayoutConfig> = {
     floorSlabH: 30,
     elevatorCostPerFloor: 450,
     elevatorCarCost: 900,
-    floorLabels: {
-      0: 'Surface',
-      1: '01',
-      2: '02',
-      3: '03',
-      4: '04',
-      5: '05',
-      6: '06',
-      7: '07',
-      8: '08',
-      9: '09',
-    },
+    floorLabels: { 0: 'Surface', 1: '01', 2: '02', 3: '03', 4: '04', 5: '05', 6: '06', 7: '07', 8: '08', 9: '09' },
+    themeStyle: 'Retro-Classified MIB',
+    skyFilter: 'none',
+    skyOverlay: 'rgba(14,24,42,0.08)',
+    thumbnailPath: '/assets/rooms/command.jpg',
+    descentGoal: 1_000_000,
+    exchangeDivisor: 10,
+    accentHex: '#D4A24E',
   },
   2: {
     tier: 2,
@@ -144,33 +319,386 @@ export const TIER_CONFIGS: Record<BaseTier, TierLayoutConfig> = {
     gridCols: 44,
     maxFloor: 15,
     tileW: 108,
-    floorH: 432, // 2X vertically compared to Tier 1 (216 -> 432)
+    floorH: 432,
     floorSlabH: 42,
     elevatorCostPerFloor: 1100,
     elevatorCarCost: 2200,
-    floorLabels: {
-      0: 'Cavern',
-      1: 'S1',
-      2: 'S2',
-      3: 'S3',
-      4: 'S4',
-      5: 'S5',
-      6: 'S6',
-      7: 'S7',
-      8: 'S8',
-      9: 'S9',
-      10: 'S10',
-      11: 'S11',
-      12: 'S12',
-      13: 'S13',
-      14: 'S14',
-      15: 'S15',
-    },
+    floorLabels: makeFloorLabels('S', 15, 'Cavern'),
+    themeStyle: 'Tail-Car vs. Armani Archon',
+    skyFilter: 'none',
+    skyOverlay: 'rgba(16,12,24,0.06)',
+    thumbnailPath: '/src/assets/images/inner_earth_cavern_sky_1798771133758.jpg',
+    descentGoal: 2_000_000,
+    exchangeDivisor: 10,
+    accentHex: '#EAB656',
+  },
+  3: {
+    tier: 3,
+    name: 'Helios Garden · Geometric Marketplace',
+    subtitle: 'Laser-Sun Inner Earth · Ophanim, Aqueous & 10-Dimension Stargates',
+    currencyLabel: 'LX',
+    gridCols: 55,
+    maxFloor: 19,
+    tileW: 108,
+    floorH: 380,
+    floorSlabH: 38,
+    elevatorCostPerFloor: 2400,
+    elevatorCarCost: 4800,
+    floorLabels: makeFloorLabels('G', 19, 'Laser Sun'),
+    themeStyle: 'Tropical Geometric Market',
+    skyFilter: 'none',
+    skyOverlay: 'rgba(20,184,166,0.05)',
+    thumbnailPath: '/src/assets/images/l3_tropical_laser_sun_sky_1798804025714.jpg',
+    descentGoal: 5_000_000,
+    exchangeDivisor: 10,
+    accentHex: '#2DD4BF',
+  },
+  4: {
+    tier: 4,
+    name: 'Solaris Deep · Aqueous Cosmicism',
+    subtitle: 'Pandorum Sentient Oceans · Tide-Locked Sanctuary & Pelagic Cities',
+    currencyLabel: 'AQ',
+    gridCols: 69,
+    maxFloor: 24,
+    tileW: 108,
+    floorH: 380,
+    floorSlabH: 38,
+    elevatorCostPerFloor: 4200,
+    elevatorCarCost: 8400,
+    floorLabels: makeFloorLabels('A', 24, 'Solaris'),
+    themeStyle: 'Aqueous Cosmicism',
+    skyFilter: 'hue-rotate(18deg) saturate(1.35) brightness(0.84)',
+    skyOverlay: 'rgba(6,78,99,0.34)',
+    thumbnailPath: '/src/assets/images/l3_spaceport_aqueous_empty_1798804028113.jpg',
+    descentGoal: 12_000_000,
+    exchangeDivisor: 10,
+    accentHex: '#38BDF8',
+  },
+  5: {
+    tier: 5,
+    name: 'Seraphim Vault · Kardashev & Fate Market',
+    subtitle: 'Ophanim & Demons Trading Religious Fates · Galaxy Docks & Planck Tools',
+    currencyLabel: 'SF',
+    gridCols: 86,
+    maxFloor: 30,
+    tileW: 108,
+    floorH: 380,
+    floorSlabH: 38,
+    elevatorCostPerFloor: 7200,
+    elevatorCarCost: 14400,
+    floorLabels: makeFloorLabels('K', 30, 'Singularity'),
+    themeStyle: 'Ophanim & Demon Kardashev',
+    skyFilter: 'hue-rotate(-38deg) saturate(1.45) contrast(1.12) brightness(0.76)',
+    skyOverlay: 'rgba(120,28,28,0.28)',
+    thumbnailPath: '/src/assets/images/l3_dimension_market_empty_1798804027326.jpg',
+    descentGoal: 28_000_000,
+    exchangeDivisor: 10,
+    accentHex: '#F59E0B',
+  },
+  6: {
+    tier: 6,
+    name: 'Logos Nexus · Esoterisms & Missing Physics',
+    subtitle: 'Intelligent Universes, Time-Hopping Spiders & Wormhole Biowares',
+    currencyLabel: 'LG',
+    gridCols: 108,
+    maxFloor: 38,
+    tileW: 108,
+    floorH: 380,
+    floorSlabH: 38,
+    elevatorCostPerFloor: 11000,
+    elevatorCarCost: 22000,
+    floorLabels: makeFloorLabels('W', 38, 'Logos'),
+    themeStyle: 'Esoteric Missing Physics',
+    skyFilter: 'hue-rotate(110deg) saturate(1.4) contrast(1.1) brightness(0.8)',
+    skyOverlay: 'rgba(88,28,135,0.28)',
+    thumbnailPath: '/src/assets/images/ie_photonic_sim_empty_1798774305121.jpg',
+    descentGoal: 60_000_000,
+    exchangeDivisor: 10,
+    accentHex: '#A78BFA',
+  },
+  7: {
+    tier: 7,
+    name: 'Loom of Life · Sentient Biosphere',
+    subtitle: 'Planting Life Into Matter · Sentient Trees, Smart Walls & HD Reels',
+    currencyLabel: 'LM',
+    gridCols: 135,
+    maxFloor: 48,
+    tileW: 108,
+    floorH: 380,
+    floorSlabH: 38,
+    elevatorCostPerFloor: 16000,
+    elevatorCarCost: 32000,
+    floorLabels: makeFloorLabels('L', 48, 'Canopy'),
+    themeStyle: 'Living Loom & Smart Matter',
+    skyFilter: 'hue-rotate(-14deg) saturate(1.55) brightness(0.95)',
+    skyOverlay: 'rgba(16,185,129,0.22)',
+    thumbnailPath: '/src/assets/images/ie_hydro_dome_empty_1798774306052.jpg',
+    descentGoal: 120_000_000,
+    exchangeDivisor: 10,
+    accentHex: '#4ADE80',
+  },
+  8: {
+    tier: 8,
+    name: 'Paradox Gallery · Living Art Cosmology',
+    subtitle: 'Baroque, Dalí, Moroccan & Pastel Existential Paradoxes · Rivers, Scrolls & Stars',
+    currencyLabel: 'PX',
+    gridCols: 169,
+    maxFloor: 60,
+    tileW: 108,
+    floorH: 380,
+    floorSlabH: 38,
+    elevatorCostPerFloor: 22000,
+    elevatorCarCost: 44000,
+    floorLabels: makeFloorLabels('P', 60, 'Orrery'),
+    themeStyle: 'Baroque / Dalí / Moroccan / Pastel',
+    skyFilter: 'hue-rotate(142deg) saturate(1.25) brightness(1.02)',
+    skyOverlay: 'rgba(244,114,182,0.18)',
+    thumbnailPath: '/src/assets/images/l3_theme_park_med_empty_1798804027237.jpg',
+    descentGoal: 240_000_000,
+    exchangeDivisor: 10,
+    accentHex: '#F472B6',
+  },
+  9: {
+    tier: 9,
+    name: 'Erebus Inversion · Dark Cosmic Mirror',
+    subtitle: 'Inverted Reversal of Every Light Realm · Shadow Archons & Void Paradoxes',
+    currencyLabel: 'DK',
+    gridCols: 211,
+    maxFloor: 75,
+    tileW: 108,
+    floorH: 380,
+    floorSlabH: 38,
+    elevatorCostPerFloor: 32000,
+    elevatorCarCost: 64000,
+    floorLabels: makeFloorLabels('D', 75, 'Eclipse'),
+    themeStyle: 'Dark Cosmic Inversion',
+    skyFilter: 'invert(0.88) hue-rotate(180deg) saturate(1.3) brightness(0.72)',
+    skyOverlay: 'rgba(15,6,28,0.42)',
+    thumbnailPath: '/src/assets/images/ie_dark_chaotic_power_empty_1798771135340.jpg',
+    descentGoal: 500_000_000,
+    exchangeDivisor: 10,
+    accentHex: '#F43F5E',
+  },
+  10: {
+    tier: 10,
+    name: 'Synthesis Horizon · Twin-Arc Absolute',
+    subtitle: 'Union of Dark & Good · Dual-Arc Beings & Infinite Harmonic Architecture',
+    currencyLabel: 'SY',
+    gridCols: 264,
+    maxFloor: 94,
+    tileW: 108,
+    floorH: 380,
+    floorSlabH: 38,
+    elevatorCostPerFloor: 48000,
+    elevatorCarCost: 96000,
+    floorLabels: makeFloorLabels('Ω', 94, 'Horizon'),
+    themeStyle: 'Dark + Light Synthesis',
+    skyFilter: 'saturate(1.35) contrast(1.08) brightness(0.96)',
+    skyOverlay: 'rgba(250,204,21,0.12)',
+    thumbnailPath: '/src/assets/images/l3_tropical_laser_sun_sky_1798804025714.jpg',
+    descentGoal: 0,
+    exchangeDivisor: 10,
+    accentHex: '#FDE047',
   },
 };
 
 export function getTierConfig(tier: BaseTier): TierLayoutConfig {
-  return TIER_CONFIGS[tier];
+  return TIER_CONFIGS[tier] ?? TIER_CONFIGS[1];
+}
+
+export interface ElevatorTierStyle {
+  tier: BaseTier;
+  name: string;
+  propulsionLabel: string;
+  description: string;
+  speedFloorsPerSec: number;
+  accel: number;
+  shaftDarkHex: string;
+  shaftMidHex: string;
+  railHex: string;
+  beamHex: string;
+  cabTopHex: string;
+  cabMidHex: string;
+  cabBorderHex: string;
+  wikiTitle: string;
+  wikiUrl: string;
+}
+
+export const ELEVATOR_TIER_STYLES: Record<BaseTier, ElevatorTierStyle> = {
+  1: {
+    tier: 1,
+    name: 'Hydraulic Brass Lift',
+    propulsionLabel: '2.8 fl/s · Cable Hoist',
+    description: 'Riveted steel traction shaft with counterweight cables and warm brass passenger cages.',
+    speedFloorsPerSec: 2.8,
+    accel: 6.2,
+    shaftDarkHex: '#1B1610',
+    shaftMidHex: '#2C2214',
+    railHex: '#EAB656',
+    beamHex: '#D4A24E',
+    cabTopHex: '#D49E44',
+    cabMidHex: '#FDE08B',
+    cabBorderHex: '#EAB656',
+    wikiTitle: 'Traction elevator',
+    wikiUrl: 'https://en.wikipedia.org/wiki/Elevator#Traction_elevators',
+  },
+  2: {
+    tier: 2,
+    name: 'Obsidian Mag-Rail Spine',
+    propulsionLabel: '3.8 fl/s · Linear Induction',
+    description: 'Armani-obsidian linear maglev track with energized amber-emerald inductive coils across 2X floors.',
+    speedFloorsPerSec: 3.8,
+    accel: 8.5,
+    shaftDarkHex: '#11131A',
+    shaftMidHex: '#1F1B26',
+    railHex: '#F59E0B',
+    beamHex: '#2DD4BF',
+    cabTopHex: '#1E293B',
+    cabMidHex: '#EAB656',
+    cabBorderHex: '#FBBF24',
+    wikiTitle: 'Linear motor',
+    wikiUrl: 'https://en.wikipedia.org/wiki/Linear_motor',
+  },
+  3: {
+    tier: 3,
+    name: 'Photonic Prism Conduit',
+    propulsionLabel: '5.0 fl/s · Laser Lattice',
+    description: 'Translucent faceted glass column suspending diamond octahedral pods along synchronized laser beams.',
+    speedFloorsPerSec: 5.0,
+    accel: 12.0,
+    shaftDarkHex: '#0B1D24',
+    shaftMidHex: '#13313A',
+    railHex: '#2DD4BF',
+    beamHex: '#67E8F9',
+    cabTopHex: '#0F766E',
+    cabMidHex: '#A5F3FC',
+    cabBorderHex: '#5EEAD4',
+    wikiTitle: 'Optical tweezers',
+    wikiUrl: 'https://en.wikipedia.org/wiki/Optical_tweezers',
+  },
+  4: {
+    tier: 4,
+    name: 'Solaris Bathysphere Tube',
+    propulsionLabel: '6.2 fl/s · Magnetohydrodynamic',
+    description: 'Pressurized pelagic water column lined with brass porthole rings propelling spherical deep-sea pods.',
+    speedFloorsPerSec: 6.2,
+    accel: 15.0,
+    shaftDarkHex: '#061B2E',
+    shaftMidHex: '#0B3554',
+    railHex: '#38BDF8',
+    beamHex: '#7DD3FC',
+    cabTopHex: '#0369A1',
+    cabMidHex: '#BAE6FD',
+    cabBorderHex: '#38BDF8',
+    wikiTitle: 'Magnetohydrodynamic drive',
+    wikiUrl: 'https://en.wikipedia.org/wiki/Magnetohydrodynamic_drive',
+  },
+  5: {
+    tier: 5,
+    name: 'Seraphim Planck Chariot',
+    propulsionLabel: '7.8 fl/s · Kardashev Thrust',
+    description: 'Celestial gilded column ringed with miniature Kardashev halos launching winged Ophanim chariot cabs.',
+    speedFloorsPerSec: 7.8,
+    accel: 20.0,
+    shaftDarkHex: '#210E12',
+    shaftMidHex: '#3B181E',
+    railHex: '#FBBF24',
+    beamHex: '#FB7185',
+    cabTopHex: '#B45309',
+    cabMidHex: '#FDE68A',
+    cabBorderHex: '#F59E0B',
+    wikiTitle: 'Kardashev scale',
+    wikiUrl: 'https://en.wikipedia.org/wiki/Kardashev_scale',
+  },
+  6: {
+    tier: 6,
+    name: 'Logos Photonic Beam (c)',
+    propulsionLabel: '0.99c · Relativistic Logos',
+    description: 'Coherent speed-of-light photonic wave-guide that contracts riders into luminous relativistic streaks.',
+    speedFloorsPerSec: 10.5,
+    accel: 32.0,
+    shaftDarkHex: '#130D29',
+    shaftMidHex: '#23174D',
+    railHex: '#A78BFA',
+    beamHex: '#E0F2FE',
+    cabTopHex: '#6D28D9',
+    cabMidHex: '#F0F9FF',
+    cabBorderHex: '#C4B5FD',
+    wikiTitle: 'Relativistic beaming',
+    wikiUrl: 'https://en.wikipedia.org/wiki/Relativistic_beaming',
+  },
+  7: {
+    tier: 7,
+    name: 'Loom of Life Vine Conduit',
+    propulsionLabel: '11.4 fl/s · Living Synapse',
+    description: 'Symbiotic bioluminescent root-and-canopy shaft carrying living seed-pod capsules between floors.',
+    speedFloorsPerSec: 11.4,
+    accel: 34.0,
+    shaftDarkHex: '#0A2116',
+    shaftMidHex: '#133D29',
+    railHex: '#4ADE80',
+    beamHex: '#A3E635',
+    cabTopHex: '#15803D',
+    cabMidHex: '#DCFCE7',
+    cabBorderHex: '#4ADE80',
+    wikiTitle: 'Bioluminescence',
+    wikiUrl: 'https://en.wikipedia.org/wiki/Bioluminescence',
+  },
+  8: {
+    tier: 8,
+    name: 'Baroque Orrery Paradox Lift',
+    propulsionLabel: '12.6 fl/s · Clockwork Warp',
+    description: 'Ornate Dalí-Baroque spiral shaft with counter-rotating brass celestial rings and pastel mosaic gondolas.',
+    speedFloorsPerSec: 12.6,
+    accel: 38.0,
+    shaftDarkHex: '#25142B',
+    shaftMidHex: '#3E2142',
+    railHex: '#F472B6',
+    beamHex: '#FCD34D',
+    cabTopHex: '#BE185D',
+    cabMidHex: '#FCE7F3',
+    cabBorderHex: '#FBBF24',
+    wikiTitle: 'Orrery',
+    wikiUrl: 'https://en.wikipedia.org/wiki/Orrery',
+  },
+  9: {
+    tier: 9,
+    name: 'Erebus Antimatter Void Tube',
+    propulsionLabel: '-0.99c · Dark Inversion',
+    description: 'Inverted obsidian singularity well where upward-falling crimson antimatter filaments phase-shift shard cabs.',
+    speedFloorsPerSec: 13.8,
+    accel: 42.0,
+    shaftDarkHex: '#09040C',
+    shaftMidHex: '#1D0814',
+    railHex: '#F43F5E',
+    beamHex: '#FB7185',
+    cabTopHex: '#111827',
+    cabMidHex: '#9F1239',
+    cabBorderHex: '#F43F5E',
+    wikiTitle: 'Antimatter',
+    wikiUrl: 'https://en.wikipedia.org/wiki/Antimatter',
+  },
+  10: {
+    tier: 10,
+    name: 'Twin-Arc Synthesis Hyper-Halo',
+    propulsionLabel: '1.0c+ · Dual-Arc Singularity',
+    description: 'Intertwined gold light and violet dark twin helices accelerating crystalline halo pods across 95 floors.',
+    speedFloorsPerSec: 16.0,
+    accel: 50.0,
+    shaftDarkHex: '#12101D',
+    shaftMidHex: '#231D38',
+    railHex: '#FDE047',
+    beamHex: '#C084FC',
+    cabTopHex: '#7E22CE',
+    cabMidHex: '#FEF9C3',
+    cabBorderHex: '#FDE047',
+    wikiTitle: 'Planck units',
+    wikiUrl: 'https://en.wikipedia.org/wiki/Planck_units',
+  },
+};
+
+export function getElevatorStyle(tier: BaseTier): ElevatorTierStyle {
+  return ELEVATOR_TIER_STYLES[tier] ?? ELEVATOR_TIER_STYLES[1];
 }
 
 // Legacy exports kept for backward compatibility
@@ -183,6 +711,8 @@ export const ELEVATOR_COST_PER_FLOOR = TIER_CONFIGS[1].elevatorCostPerFloor;
 export const ELEVATOR_CAR_COST = TIER_CONFIGS[1].elevatorCarCost;
 export const MAX_CARS_PER_SHAFT = 3;
 export const TIER1_DESCENT_GOAL_CR = 1_000_000;
+export const TIER2_DESCENT_GOAL_IE = 2_000_000;
+export const TIER3_DESCENT_GOAL_LX = 5_000_000;
 export const TIER2_EXCHANGE_DIVISOR = 10;
 
 export const FLOOR_LABELS: Record<number, string> = TIER_CONFIGS[1].floorLabels;
@@ -240,6 +770,39 @@ export const TIER2_ART = {
   abyssalHangar: '/src/assets/images/ie_abyssal_hangar_empty_1798774304050.jpg',
   tacticalArena: '/src/assets/images/ie_tactical_arena_empty_1798774306834.jpg',
 };
+
+export const TIER3_ART = {
+  tropicalLaserSunSky: '/src/assets/images/l3_tropical_laser_sun_sky_1798804025714.jpg',
+  shipOphanim: '/src/assets/images/ship_ophanim_cruiser_1798804026795.jpg',
+  shipAqueous: '/src/assets/images/ship_aqueous_leviathan_1798804028276.jpg',
+  dimensionMarket: '/src/assets/images/l3_dimension_market_empty_1798804027326.jpg',
+  spaceportAqueous: '/src/assets/images/l3_spaceport_aqueous_empty_1798804028113.jpg',
+  themeParkMed: '/src/assets/images/l3_theme_park_med_empty_1798804027237.jpg',
+};
+
+export interface DimensionRealm {
+  id: number;
+  name: string;
+  subtitle: string;
+  primaryHex: string;
+  secondaryHex: string;
+  accentHex: string;
+  geometry: 'tesseract' | 'rings' | 'hex' | 'spiral' | 'prism' | 'orb' | 'waves' | 'grid' | 'star' | 'lotus';
+  payoutMult: number;
+}
+
+export const DIMENSION_REALMS: DimensionRealm[] = [
+  { id: 0, name: 'Prismatica-IX', subtitle: 'Refracted Glass Lattice', primaryHex: '#0F172A', secondaryHex: '#22D3EE', accentHex: '#F472B6', geometry: 'prism', payoutMult: 1.0 },
+  { id: 1, name: 'Ophanim Choir', subtitle: 'Concentric Brass Skies', primaryHex: '#1C140A', secondaryHex: '#FBBF24', accentHex: '#FEF08A', geometry: 'rings', payoutMult: 1.15 },
+  { id: 2, name: 'Pelagic Solaris', subtitle: 'Bioluminescent Ocean Mind', primaryHex: '#042F2E', secondaryHex: '#2DD4BF', accentHex: '#38BDF8', geometry: 'waves', payoutMult: 1.1 },
+  { id: 3, name: 'Tesseract Bazaar', subtitle: '4D Folding Hypercube', primaryHex: '#1E1B4B', secondaryHex: '#818CF8', accentHex: '#C084FC', geometry: 'tesseract', payoutMult: 1.25 },
+  { id: 4, name: 'Emerald Chronos', subtitle: 'Reverse-Entropy Helix', primaryHex: '#052E16', secondaryHex: '#4ADE80', accentHex: '#A3E635', geometry: 'spiral', payoutMult: 1.2 },
+  { id: 5, name: 'Crimson Paradox', subtitle: 'Acausal Mirror Horizon', primaryHex: '#3B0714', secondaryHex: '#F43F5E', accentHex: '#FB923C', geometry: 'star', payoutMult: 1.35 },
+  { id: 6, name: 'Moroccan Astral', subtitle: 'Infinite Tile Symmetry', primaryHex: '#1E293B', secondaryHex: '#14B8A6', accentHex: '#F59E0B', geometry: 'hex', payoutMult: 1.18 },
+  { id: 7, name: 'Pastel Dreamfold', subtitle: 'Soft Quantum Cotton', primaryHex: '#312E4F', secondaryHex: '#F9A8D4', accentHex: '#93C5FD', geometry: 'lotus', payoutMult: 1.22 },
+  { id: 8, name: 'Singularity Core', subtitle: 'Event-Horizon Accretion', primaryHex: '#090710', secondaryHex: '#A855F7', accentHex: '#FDE047', geometry: 'orb', payoutMult: 1.4 },
+  { id: 9, name: 'Planck Matrix', subtitle: 'Sub-Quantum Wireframe', primaryHex: '#0C1A24', secondaryHex: '#38BDF8', accentHex: '#34D399', geometry: 'grid', payoutMult: 1.3 },
+];
 
 export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
   // ================= TIER 1: SURFACE & MIB FACILITY =================
@@ -1533,6 +2096,789 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     imagePath: TIER2_ART.darkChaoticPower,
     placedPlatePath: TIER2_ART.darkChaoticPower,
   },
+
+  // ================= TIER 3–10: HELIOS GARDEN, GEOMETRIC MARKETPLACE, AQUEOUS & COSMIC POWER =================
+  d3_lobby: {
+    type: 'd3_lobby',
+    tier: 3,
+    name: 'Helios Garden Gatehouse',
+    shortName: 'Helios Gate',
+    plateLabel: 'HELIOS GATE',
+    category: 'spaceport',
+    width: 12,
+    height: 1,
+    cost: 0,
+    upkeepPerDay: 0,
+    powerDraw: 14,
+    incomePerVisit: 0,
+    rpPerCycle: 0,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 36,
+    coverCap: 40,
+    capacity: 20,
+    unlockRp: 0,
+    minFloor: 0,
+    maxFloor: 0,
+    preferredSpecies: ['ophanim', 'aqueous', 'geometric_archon', 'star_weird'],
+    description: 'Open-air tropical colonnade under the overhead laser sun connecting Space Ports to multi-floor mezzanine lifts.',
+    outputSummary: 'Gatehouse · Laser Sun',
+    accentHex: '#2DD4BF',
+    imagePath: TIER3_ART.tropicalLaserSunSky,
+    placedPlatePath: TIER3_ART.spaceportAqueous,
+  },
+  d3_corridor: {
+    type: 'd3_corridor',
+    tier: 3,
+    name: 'Prismatic Sky-Bridge',
+    shortName: 'Sky-Bridge',
+    plateLabel: '',
+    category: 'spaceport',
+    width: 4,
+    height: 1,
+    cost: 900,
+    upkeepPerDay: 45,
+    powerDraw: 3,
+    incomePerVisit: 0,
+    rpPerCycle: 0,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 0,
+    coverCap: 0,
+    capacity: 0,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 24,
+    preferredSpecies: [],
+    description: 'Translucent crystalline transit gallery spanning 2-to-4 floor thick cosmic chambers.',
+    outputSummary: '4w Link Bridge',
+    accentHex: '#2DD4BF',
+  },
+  d3_spaceport: {
+    type: 'd3_spaceport',
+    tier: 3,
+    name: 'Aqueous & Ophanim Spaceport',
+    shortName: 'Spaceport',
+    plateLabel: 'SPACEPORT',
+    category: 'spaceport',
+    width: 16,
+    height: 2,
+    cost: 28000,
+    upkeepPerDay: 920,
+    powerDraw: 48,
+    incomePerVisit: 3800,
+    rpPerCycle: 14,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 24,
+    coverCap: 60,
+    capacity: 22,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 22,
+    preferredSpecies: ['ophanim', 'aqueous', 'star_weird', 'geometric_archon'],
+    description: 'Sunlit canal spaceport welcoming flying Ophanim ring-cruisers and bioluminescent Aqueous manta vessels.',
+    outputSummary: 'Ship Waves · +++++LX',
+    accentHex: '#38BDF8',
+    imagePath: TIER3_ART.spaceportAqueous,
+    placedPlatePath: TIER3_ART.spaceportAqueous,
+  },
+  d3_portal_gate: {
+    type: 'd3_portal_gate',
+    tier: 3,
+    name: '10-Dimension Stargate Arch',
+    shortName: 'Stargate',
+    plateLabel: 'STARGATE',
+    category: 'market',
+    width: 14,
+    height: 3,
+    cost: 38000,
+    upkeepPerDay: 1150,
+    powerDraw: 64,
+    incomePerVisit: 5400,
+    rpPerCycle: 22,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 20,
+    coverCap: 55,
+    capacity: 20,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 21,
+    preferredSpecies: ['star_weird', 'ophanim', 'chrono_spider', 'geometric_archon'],
+    description: 'Active marketplace stargate cycling through 10 animated alien dimensions as beings pay tolls to cross.',
+    outputSummary: '3-Floor · 10 Dimensions · Tolls',
+    accentHex: '#C084FC',
+    imagePath: TIER3_ART.dimensionMarket,
+    placedPlatePath: TIER3_ART.dimensionMarket,
+  },
+  d3_star_rail: {
+    type: 'd3_star_rail',
+    tier: 3,
+    name: 'Garden Prism Rail Hub',
+    shortName: 'Prism Rail',
+    plateLabel: 'PRISM RAIL',
+    category: 'spaceport',
+    width: 16,
+    height: 2,
+    cost: 24000,
+    upkeepPerDay: 780,
+    powerDraw: 42,
+    incomePerVisit: 2950,
+    rpPerCycle: 6,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 20,
+    coverCap: 24,
+    capacity: 20,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 22,
+    preferredSpecies: ['aqueous', 'foam_hominoid', 'atlantean', 'tall_white'],
+    description: 'Elevated monorail through the sunlit subterranean garden ferrying high-value dimension shoppers.',
+    outputSummary: '2-Floor · Shopper Waves',
+    accentHex: '#22D3EE',
+    imagePath: TIER1_EMPTY_ART.transitEmpty,
+    placedPlatePath: TIER1_EMPTY_ART.transitEmpty,
+  },
+  d3_kardashev_dock: {
+    type: 'd3_kardashev_dock',
+    tier: 3,
+    name: 'Galaxy-Class Docking Bay',
+    shortName: 'Galaxy Dock',
+    plateLabel: 'GALAXY DOCK',
+    category: 'spaceport',
+    width: 20,
+    height: 4,
+    cost: 125000,
+    upkeepPerDay: 3100,
+    powerDraw: 140,
+    incomePerVisit: 14500,
+    rpPerCycle: 48,
+    lodgingCap: 12,
+    rationCap: 0,
+    utilityCap: 60,
+    coverCap: 120,
+    capacity: 30,
+    unlockRp: 80,
+    minFloor: 2,
+    maxFloor: 20,
+    preferredSpecies: ['ophanim', 'demon_scribe', 'synthesis_being', 'star_weird'],
+    description: 'Four-story hyper-dock compressed from solar-system and galaxy-scale architecture with Kardashev I–V slips.',
+    outputSummary: '4-Floor · Massive Ship Revenue',
+    accentHex: '#FBBF24',
+    imagePath: TIER3_ART.spaceportAqueous,
+    placedPlatePath: TIER3_ART.spaceportAqueous,
+  },
+  d3_aqueous_habitat: {
+    type: 'd3_aqueous_habitat',
+    tier: 3,
+    name: 'Aqueous Gateway Basin',
+    shortName: 'Aqueous Gate',
+    plateLabel: 'AQUEOUS GATE',
+    category: 'aqueous',
+    width: 14,
+    height: 2,
+    cost: 22000,
+    upkeepPerDay: 640,
+    powerDraw: 36,
+    incomePerVisit: 3100,
+    rpPerCycle: 10,
+    lodgingCap: 18,
+    rationCap: 24,
+    utilityCap: 34,
+    coverCap: 20,
+    capacity: 18,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 22,
+    preferredSpecies: ['aqueous', 'atlantean', 'living_river'],
+    description: 'Turquoise pressurized ocean dome hosting aquatic civilizations, tidal suites, and pelagic diplomatic pools.',
+    outputSummary: '2-Floor · +18 Aqua Beds · ++LX',
+    accentHex: '#06B6D4',
+    imagePath: TIER2_ART.atlanteanAtrium,
+    placedPlatePath: TIER2_ART.atlanteanAtrium,
+  },
+  d3_aqueous_suite: {
+    type: 'd3_aqueous_suite',
+    tier: 3,
+    name: 'Pelagic Glass Villas',
+    shortName: 'Aqua Villas',
+    plateLabel: 'AQUA VILLAS',
+    category: 'aqueous',
+    width: 12,
+    height: 2,
+    cost: 19500,
+    upkeepPerDay: 520,
+    powerDraw: 28,
+    incomePerVisit: 3600,
+    rpPerCycle: 4,
+    lodgingCap: 36,
+    rationCap: 0,
+    utilityCap: 16,
+    coverCap: 18,
+    capacity: 16,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 22,
+    preferredSpecies: ['aqueous', 'living_river', 'noble', 'atlantean'],
+    description: 'High-reward underwater hospitality villas with bioluminescent reefs and pressure-tuned bedding.',
+    outputSummary: '+36 Beds · High Hospitality',
+    accentHex: '#38BDF8',
+    imagePath: TIER3_ART.spaceportAqueous,
+    placedPlatePath: TIER3_ART.spaceportAqueous,
+  },
+  d3_sun_garden_cafe: {
+    type: 'd3_sun_garden_cafe',
+    tier: 3,
+    name: 'Solar-Sun Orchid Buffet',
+    shortName: 'Sun Buffet',
+    plateLabel: 'SUN BUFFET',
+    category: 'aqueous',
+    width: 12,
+    height: 1,
+    cost: 14500,
+    upkeepPerDay: 410,
+    powerDraw: 22,
+    incomePerVisit: 2450,
+    rpPerCycle: 3.5,
+    lodgingCap: 0,
+    rationCap: 54,
+    utilityCap: 12,
+    coverCap: 14,
+    capacity: 18,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 24,
+    preferredSpecies: ['aqueous', 'ophanim', 'foam_hominoid', 'star_weird'],
+    description: 'Lush sunlit botanical terrace serving exotic nectar, ambrosia snacks, and luminous algae buffets.',
+    outputSummary: '+54 Rations · Luxury Hospitality',
+    accentHex: '#4ADE80',
+    imagePath: TIER2_ART.hydroDome,
+    placedPlatePath: TIER2_ART.hydroDome,
+  },
+  d3_foam_quarters: {
+    type: 'd3_foam_quarters',
+    tier: 3,
+    name: 'Quantum Foam Living Pods',
+    shortName: 'Foam Pods',
+    plateLabel: 'FOAM PODS',
+    category: 'aqueous',
+    width: 10,
+    height: 1,
+    cost: 12800,
+    upkeepPerDay: 340,
+    powerDraw: 18,
+    incomePerVisit: 2200,
+    rpPerCycle: 2.0,
+    lodgingCap: 42,
+    rationCap: 0,
+    utilityCap: 10,
+    coverCap: 10,
+    capacity: 16,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 24,
+    preferredSpecies: ['foam_hominoid', 'grey', 'worker', 'chrono_spider'],
+    description: 'Multi-scale living quarters stretching from 0.75x compact nooks to 3x vaulted ceilings for varied beings.',
+    outputSummary: '+42 Beds · Scaled Sizes',
+    accentHex: '#67E8F9',
+    imagePath: '/assets/rooms/quarters.jpg',
+    placedPlatePath: '/assets/rooms/quarters.jpg',
+  },
+  d3_celestial_banquet: {
+    type: 'd3_celestial_banquet',
+    tier: 3,
+    name: 'Ophanim & Archon Grand Hall',
+    shortName: 'Archon Feast',
+    plateLabel: 'ARCHON FEAST',
+    category: 'aqueous',
+    width: 16,
+    height: 2,
+    cost: 34000,
+    upkeepPerDay: 890,
+    powerDraw: 44,
+    incomePerVisit: 5800,
+    rpPerCycle: 11,
+    lodgingCap: 10,
+    rationCap: 48,
+    utilityCap: 0,
+    coverCap: 42,
+    capacity: 22,
+    unlockRp: 14,
+    minFloor: 1,
+    maxFloor: 22,
+    preferredSpecies: ['ophanim', 'geometric_archon', 'noble', 'synthesis_being'],
+    description: 'Baroque-gold celestial banquet hall where colossal star-guests and ring-seraphs dine for extraordinary fees.',
+    outputSummary: '2-Floor · +++++Hospitality LX',
+    accentHex: '#FBBF24',
+    imagePath: TIER2_ART.banquetHall,
+    placedPlatePath: TIER2_ART.banquetHall,
+  },
+  d3_dim_market: {
+    type: 'd3_dim_market',
+    tier: 3,
+    name: 'Geometric Dimension Market',
+    shortName: 'Dim Market',
+    plateLabel: 'DIM MARKET',
+    category: 'market',
+    width: 16,
+    height: 2,
+    cost: 32000,
+    upkeepPerDay: 980,
+    powerDraw: 52,
+    incomePerVisit: 6200,
+    rpPerCycle: 20,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 14,
+    coverCap: 48,
+    capacity: 22,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 22,
+    preferredSpecies: ['geometric_archon', 'star_weird', 'ophanim', 'vampiric_antimatter'],
+    description: 'Floating bazaar vending pocket dimensions and custom physics laws—switches animated backdrops across 10 realities.',
+    outputSummary: '10 Realms · Sales +++++LX',
+    accentHex: '#A855F7',
+    imagePath: TIER3_ART.dimensionMarket,
+    placedPlatePath: TIER3_ART.dimensionMarket,
+  },
+  d3_universe_exchange: {
+    type: 'd3_universe_exchange',
+    tier: 3,
+    name: 'Whole-Universe Auction House',
+    shortName: 'Uni Exchange',
+    plateLabel: 'UNI EXCHANGE',
+    category: 'market',
+    width: 18,
+    height: 3,
+    cost: 68000,
+    upkeepPerDay: 1850,
+    powerDraw: 88,
+    incomePerVisit: 11800,
+    rpPerCycle: 36,
+    lodgingCap: 6,
+    rationCap: 0,
+    utilityCap: 20,
+    coverCap: 70,
+    capacity: 24,
+    unlockRp: 24,
+    minFloor: 1,
+    maxFloor: 21,
+    preferredSpecies: ['ophanim', 'demon_scribe', 'star_weird', 'living_star'],
+    description: 'Three-story cosmic trading floor auctioning bottled universes, religious fates, and custom cosmological constants.',
+    outputSummary: '3-Floor · 10 Realms · ++++++LX',
+    accentHex: '#F472B6',
+    imagePath: TIER3_ART.dimensionMarket,
+    placedPlatePath: TIER3_ART.dimensionMarket,
+  },
+  d3_stargate_bazaar: {
+    type: 'd3_stargate_bazaar',
+    tier: 3,
+    name: 'Wormhole & Portal Emporium',
+    shortName: 'Portal Shop',
+    plateLabel: 'PORTAL SHOP',
+    category: 'market',
+    width: 12,
+    height: 2,
+    cost: 29000,
+    upkeepPerDay: 820,
+    powerDraw: 46,
+    incomePerVisit: 5100,
+    rpPerCycle: 16,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 16,
+    coverCap: 34,
+    capacity: 18,
+    unlockRp: 10,
+    minFloor: 1,
+    maxFloor: 22,
+    preferredSpecies: ['chrono_spider', 'geometric_archon', 'aqueous', 'living_scroll'],
+    description: 'Retail gallery selling calibrated wormholes, backyard stargates, and folded-time expressways.',
+    outputSummary: '2-Floor · Portal Sales · ++RP',
+    accentHex: '#818CF8',
+    imagePath: TIER2_ART.photonicSim,
+    placedPlatePath: TIER2_ART.photonicSim,
+  },
+  d3_esoteric_archive: {
+    type: 'd3_esoteric_archive',
+    tier: 3,
+    name: 'Logos & Missing Physics Vault',
+    shortName: 'Logos Vault',
+    plateLabel: 'LOGOS VAULT',
+    category: 'market',
+    width: 14,
+    height: 2,
+    cost: 44000,
+    upkeepPerDay: 1120,
+    powerDraw: 58,
+    incomePerVisit: 6900,
+    rpPerCycle: 32,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 22,
+    coverCap: 50,
+    capacity: 16,
+    unlockRp: 32,
+    minFloor: 2,
+    maxFloor: 22,
+    preferredSpecies: ['living_scroll', 'demon_scribe', 'ophanim', 'tall_white'],
+    description: 'Scroll-cathedral preserving missing physical laws, esoteric grammars, and living mathematical manuscripts.',
+    outputSummary: '2-Floor · +++++RP · Logos LX',
+    accentHex: '#F59E0B',
+    imagePath: TIER2_ART.armaniLab,
+    placedPlatePath: TIER2_ART.armaniLab,
+  },
+  d3_mri_suite: {
+    type: 'd3_mri_suite',
+    tier: 3,
+    name: 'Hyper-Tesla MRI Sanctuary',
+    shortName: 'MRI Suite',
+    plateLabel: 'MRI SUITE',
+    category: 'neuro_med',
+    width: 12,
+    height: 1,
+    cost: 21500,
+    upkeepPerDay: 620,
+    powerDraw: 40,
+    incomePerVisit: 4100,
+    rpPerCycle: 14,
+    lodgingCap: 6,
+    rationCap: 0,
+    utilityCap: 24,
+    coverCap: 28,
+    capacity: 14,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 24,
+    preferredSpecies: ['aqueous', 'foam_hominoid', 'tall_white', 'operative'],
+    description: 'Superconducting toroidal MRI rings mapping quantum soul-spin and multidimensional tissue anomalies.',
+    outputSummary: 'Hospitality + Med · ++RP',
+    accentHex: '#34D399',
+    imagePath: TIER2_ART.medBay,
+    placedPlatePath: TIER2_ART.medBay,
+  },
+  d3_bci_eeg_lab: {
+    type: 'd3_bci_eeg_lab',
+    tier: 3,
+    name: 'BCI & EEG Synaptic Studio',
+    shortName: 'BCI / EEG',
+    plateLabel: 'BCI & EEG LAB',
+    category: 'neuro_med',
+    width: 12,
+    height: 2,
+    cost: 26500,
+    upkeepPerDay: 740,
+    powerDraw: 44,
+    incomePerVisit: 4800,
+    rpPerCycle: 20,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 18,
+    coverCap: 40,
+    capacity: 14,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 22,
+    preferredSpecies: ['geometric_archon', 'star_weird', 'tall_white', 'scientist'],
+    description: 'Brain-Computer Interface & high-density EEG helmets translating alien geometry directly into neural waveforms.',
+    outputSummary: '2-Floor · BCI Print · +++RP',
+    accentHex: '#22D3EE',
+    imagePath: TIER2_ART.photonicSim,
+    placedPlatePath: TIER2_ART.photonicSim,
+  },
+  d3_maid_pavilion: {
+    type: 'd3_maid_pavilion',
+    tier: 3,
+    name: 'MAID Serenity Pavilion',
+    shortName: 'MAID Suite',
+    plateLabel: 'MAID PAVILION',
+    category: 'neuro_med',
+    width: 10,
+    height: 1,
+    cost: 19000,
+    upkeepPerDay: 520,
+    powerDraw: 26,
+    incomePerVisit: 4400,
+    rpPerCycle: 9,
+    lodgingCap: 12,
+    rationCap: 0,
+    utilityCap: 28,
+    coverCap: 34,
+    capacity: 10,
+    unlockRp: 12,
+    minFloor: 1,
+    maxFloor: 24,
+    preferredSpecies: ['vampiric_antimatter', 'foam_hominoid', 'noble', 'living_star'],
+    description: 'Dignified quiet-light sanctuary offering voluntary consciousness transition, palliative calm & soul archiving.',
+    outputSummary: 'Serenity · High Hospitality',
+    accentHex: '#E2E8F0',
+    imagePath: TIER3_ART.themeParkMed,
+    placedPlatePath: TIER3_ART.themeParkMed,
+  },
+  d3_lobotomy_clinic: {
+    type: 'd3_lobotomy_clinic',
+    tier: 3,
+    name: 'Retro-Neural Lobotomy Annex',
+    shortName: 'Lobotomy Bay',
+    plateLabel: 'LOBOTOMY BAY',
+    category: 'neuro_med',
+    width: 10,
+    height: 1,
+    cost: 22500,
+    upkeepPerDay: 680,
+    powerDraw: 32,
+    incomePerVisit: 4650,
+    rpPerCycle: 16,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 14,
+    coverCap: 68,
+    capacity: 10,
+    unlockRp: 18,
+    minFloor: 1,
+    maxFloor: 24,
+    preferredSpecies: ['vampiric_antimatter', 'demon_scribe', 'operative', 'grey'],
+    description: 'Laser-precision prefrontal pruning suite erasing forbidden paradox memories before surface re-entry.',
+    outputSummary: '+68 Cover · +++++LX',
+    accentHex: '#F43F5E',
+    imagePath: TIER1_EMPTY_ART.memoryEmpty,
+    placedPlatePath: TIER1_EMPTY_ART.memoryEmpty,
+  },
+  d3_star_printer: {
+    type: 'd3_star_printer',
+    tier: 3,
+    name: 'Star-Weird Bio-Printer Array',
+    shortName: 'Star Printer',
+    plateLabel: 'STAR PRINTER',
+    category: 'neuro_med',
+    width: 14,
+    height: 2,
+    cost: 36000,
+    upkeepPerDay: 960,
+    powerDraw: 56,
+    incomePerVisit: 5500,
+    rpPerCycle: 28,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 18,
+    coverCap: 24,
+    capacity: 16,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 22,
+    preferredSpecies: ['star_weird', 'ophanim', 'chrono_spider', 'aqueous', 'living_star'],
+    description: 'Multi-chamber cosmic bio-printer synthesizing Star Weirds, Ophanim wheels, Tesseracts, and any Tier 1–10 species.',
+    outputSummary: '2-Floor · Prints ALL Beings',
+    accentHex: '#38BDF8',
+    imagePath: TIER2_ART.medBay,
+    placedPlatePath: TIER2_ART.medBay,
+  },
+  d3_ophanim_sanctum: {
+    type: 'd3_ophanim_sanctum',
+    tier: 3,
+    name: 'Ophanim Geometry Forge',
+    shortName: 'Ophanim Forge',
+    plateLabel: 'OPHANIM FORGE',
+    category: 'neuro_med',
+    width: 14,
+    height: 3,
+    cost: 52000,
+    upkeepPerDay: 1280,
+    powerDraw: 70,
+    incomePerVisit: 7600,
+    rpPerCycle: 38,
+    lodgingCap: 8,
+    rationCap: 0,
+    utilityCap: 24,
+    coverCap: 46,
+    capacity: 18,
+    unlockRp: 36,
+    minFloor: 2,
+    maxFloor: 21,
+    preferredSpecies: ['ophanim', 'geometric_archon', 'synthesis_being', 'demon_scribe'],
+    description: 'Three-story sacred-geometry foundry printing winged eye-rings, animated paradox prisms & living stars.',
+    outputSummary: '3-Floor · Prints Cosmic Morphs',
+    accentHex: '#FBBF24',
+    imagePath: TIER3_ART.dimensionMarket,
+    placedPlatePath: TIER3_ART.dimensionMarket,
+  },
+  d3_theme_park: {
+    type: 'd3_theme_park',
+    tier: 3,
+    name: 'Alien Mirage Theme Park',
+    shortName: 'Theme Park',
+    plateLabel: 'THEME PARK',
+    category: 'entertainment',
+    width: 18,
+    height: 3,
+    cost: 48000,
+    upkeepPerDay: 1250,
+    powerDraw: 64,
+    incomePerVisit: 8400,
+    rpPerCycle: 18,
+    lodgingCap: 12,
+    rationCap: 32,
+    utilityCap: 20,
+    coverCap: 30,
+    capacity: 28,
+    unlockRp: 0,
+    minFloor: 1,
+    maxFloor: 21,
+    preferredSpecies: ['star_weird', 'aqueous', 'ophanim', 'living_river', 'foam_hominoid'],
+    description: 'Pastel-coral baroque alien amusement park with anti-gravity carousels, nebula Ferris rings & joy surges.',
+    outputSummary: '3-Floor · +++Happiness · +++++LX',
+    accentHex: '#F472B6',
+    imagePath: TIER3_ART.themeParkMed,
+    placedPlatePath: TIER3_ART.themeParkMed,
+  },
+  d3_paradox_theater: {
+    type: 'd3_paradox_theater',
+    tier: 3,
+    name: 'Dalí & Baroque Paradox Amphitheater',
+    shortName: 'Paradox Stage',
+    plateLabel: 'PARADOX STAGE',
+    category: 'entertainment',
+    width: 16,
+    height: 2,
+    cost: 39000,
+    upkeepPerDay: 1020,
+    powerDraw: 48,
+    incomePerVisit: 7200,
+    rpPerCycle: 24,
+    lodgingCap: 0,
+    rationCap: 16,
+    utilityCap: 14,
+    coverCap: 42,
+    capacity: 24,
+    unlockRp: 16,
+    minFloor: 1,
+    maxFloor: 22,
+    preferredSpecies: ['living_scroll', 'living_star', 'ophanim', 'synthesis_being'],
+    description: 'Surreal rotating orrery stage performing impossible plays for visiting gods, fungi, rivers, and shoppers.',
+    outputSummary: '2-Floor · ++++Entertainment LX',
+    accentHex: '#FB923C',
+    imagePath: TIER3_ART.themeParkMed,
+    placedPlatePath: TIER3_ART.themeParkMed,
+  },
+  d3_singularity_core: {
+    type: 'd3_singularity_core',
+    tier: 3,
+    name: 'Penrose Singularity Tap',
+    shortName: 'Singularity',
+    plateLabel: 'SINGULARITY',
+    category: 'cosmic_power',
+    width: 14,
+    height: 2,
+    cost: 34000,
+    upkeepPerDay: 420,
+    powerDraw: -1600,
+    incomePerVisit: 3600,
+    rpPerCycle: 18,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 54,
+    coverCap: 24,
+    capacity: 10,
+    unlockRp: 0,
+    minFloor: 2,
+    maxFloor: 22,
+    preferredSpecies: ['ophanim', 'geometric_archon', 'scientist'],
+    description: 'Rotating Kerr black-hole dynamo harvesting frame-dragging energy via the Penrose process.',
+    outputSummary: '+1,600 MW · Export LX',
+    accentHex: '#818CF8',
+    imagePath: TIER2_ART.darkChaoticPower,
+    placedPlatePath: TIER2_ART.darkChaoticPower,
+  },
+  d3_foam_reactor: {
+    type: 'd3_foam_reactor',
+    tier: 3,
+    name: 'Foam-Hominoid Lattice Engine',
+    shortName: 'Foam Engine',
+    plateLabel: 'FOAM ENGINE',
+    category: 'cosmic_power',
+    width: 14,
+    height: 2,
+    cost: 49000,
+    upkeepPerDay: 640,
+    powerDraw: -3200,
+    incomePerVisit: 5400,
+    rpPerCycle: 28,
+    lodgingCap: 8,
+    rationCap: 0,
+    utilityCap: 68,
+    coverCap: 30,
+    capacity: 12,
+    unlockRp: 14,
+    minFloor: 3,
+    maxFloor: 22,
+    preferredSpecies: ['foam_hominoid', 'star_weird', 'aqueous'],
+    description: 'Quantum-foam bubbles embedded inside symbiotic hominoid husks discharging 3,200 MW of living vacuum power.',
+    outputSummary: '+3,200 MW · ++++RP',
+    accentHex: '#2DD4BF',
+    imagePath: TIER2_ART.photonicSim,
+    placedPlatePath: TIER2_ART.photonicSim,
+  },
+  d3_vampiric_antimatter: {
+    type: 'd3_vampiric_antimatter',
+    tier: 3,
+    name: 'Vampiric Antimatter Siphon',
+    shortName: 'Antimatter',
+    plateLabel: 'ANTIMATTER',
+    category: 'cosmic_power',
+    width: 16,
+    height: 3,
+    cost: 76000,
+    upkeepPerDay: 1120,
+    powerDraw: -6400,
+    incomePerVisit: 8900,
+    rpPerCycle: 42,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 90,
+    coverCap: 40,
+    capacity: 12,
+    unlockRp: 28,
+    minFloor: 4,
+    maxFloor: 21,
+    preferredSpecies: ['vampiric_antimatter', 'demon_scribe', 'chrono_spider'],
+    description: 'Crimson magnetic bottle siphoning entropy from nearby void pockets to yield 6,400 MW of annihilatory flux.',
+    outputSummary: '+6,400 MW · Vampiric Flux',
+    accentHex: '#F43F5E',
+    imagePath: TIER2_ART.darkChaoticPower,
+    placedPlatePath: TIER2_ART.darkChaoticPower,
+  },
+  d3_dyson_kythera: {
+    type: 'd3_dyson_kythera',
+    tier: 3,
+    name: 'Dyson-Kythera Orrery Generator',
+    shortName: 'Dyson-Kythera',
+    plateLabel: 'DYSON-KYTHERA',
+    category: 'cosmic_power',
+    width: 20,
+    height: 4,
+    cost: 145000,
+    upkeepPerDay: 1850,
+    powerDraw: -15000,
+    incomePerVisit: 16500,
+    rpPerCycle: 68,
+    lodgingCap: 10,
+    rationCap: 0,
+    utilityCap: 160,
+    coverCap: 80,
+    capacity: 18,
+    unlockRp: 48,
+    minFloor: 5,
+    maxFloor: 20,
+    preferredSpecies: ['ophanim', 'living_star', 'synthesis_being', 'geometric_archon'],
+    description: 'Four-story Antikythera-inspired brass Dyson clockwork enclosing a miniature star for 15,000 MW + supreme RP.',
+    outputSummary: '+15,000 MW · 4-Floor Legend',
+    accentHex: '#FDE047',
+    imagePath: TIER2_ART.darkChaoticPower,
+    placedPlatePath: TIER2_ART.darkChaoticPower,
+  },
 };
 
 export const TIER1_BUILDABLE_ORDER: RoomType[] = [
@@ -1585,6 +2931,35 @@ export const TIER2_BUILDABLE_ORDER: RoomType[] = [
   'ie_chaos_reactor',
 ];
 
+export const TIER3_BUILDABLE_ORDER: RoomType[] = [
+  'd3_corridor',
+  'd3_spaceport',
+  'd3_star_rail',
+  'd3_kardashev_dock',
+  'd3_dim_market',
+  'd3_portal_gate',
+  'd3_universe_exchange',
+  'd3_stargate_bazaar',
+  'd3_esoteric_archive',
+  'd3_aqueous_habitat',
+  'd3_aqueous_suite',
+  'd3_sun_garden_cafe',
+  'd3_foam_quarters',
+  'd3_celestial_banquet',
+  'd3_mri_suite',
+  'd3_bci_eeg_lab',
+  'd3_maid_pavilion',
+  'd3_lobotomy_clinic',
+  'd3_star_printer',
+  'd3_ophanim_sanctum',
+  'd3_theme_park',
+  'd3_paradox_theater',
+  'd3_singularity_core',
+  'd3_foam_reactor',
+  'd3_vampiric_antimatter',
+  'd3_dyson_kythera',
+];
+
 export const BUILDABLE_ORDER: RoomType[] = TIER1_BUILDABLE_ORDER;
 
 export const TIER1_CATEGORIES: Array<{ id: RoomCategory; label: string; accent: string }> = [
@@ -1604,9 +2979,470 @@ export const TIER2_CATEGORIES: Array<{ id: RoomCategory; label: string; accent: 
   { id: 'power', label: 'Exotic & Chaos Power', accent: '#F43F5E' },
 ];
 
+export const TIER3_CATEGORIES: Array<{ id: RoomCategory; label: string; accent: string }> = [
+  { id: 'market', label: 'Dimension & Fate Market', accent: '#C084FC' },
+  { id: 'aqueous', label: 'Aqueous & Hospitality', accent: '#38BDF8' },
+  { id: 'neuro_med', label: 'MRI, BCI, Print & Med', accent: '#34D399' },
+  { id: 'entertainment', label: 'Theme Parks & Stage', accent: '#F472B6' },
+  { id: 'spaceport', label: 'Spaceports & Docks', accent: '#22D3EE' },
+  { id: 'cosmic_power', label: 'Singularity & Dyson Power', accent: '#FDE047' },
+];
+
+export function getCategoriesForTier(tier: BaseTier): Array<{ id: RoomCategory; label: string; accent: string }> {
+  if (tier === 1) return TIER1_CATEGORIES;
+  if (tier === 2) return TIER2_CATEGORIES;
+  if (tier === 4) {
+    return [
+      { id: 'aqueous', label: 'Solaris Ocean Domes', accent: '#38BDF8' },
+      { id: 'market', label: 'Tidal Trade Portals', accent: '#2DD4BF' },
+      { id: 'neuro_med', label: 'Pandorum Med & Print', accent: '#67E8F9' },
+      { id: 'entertainment', label: 'Abyssal Mirage Parks', accent: '#818CF8' },
+      { id: 'spaceport', label: 'Sub-Sea Spaceports', accent: '#0EA5E9' },
+      { id: 'cosmic_power', label: 'Abyssal Singularities', accent: '#A855F7' },
+    ];
+  }
+  if (tier === 5) {
+    return [
+      { id: 'market', label: 'Religious Fate Markets', accent: '#FBBF24' },
+      { id: 'spaceport', label: 'Kardashev Galaxy Docks', accent: '#F59E0B' },
+      { id: 'neuro_med', label: 'Ophanim & Demon Forges', accent: '#F43F5E' },
+      { id: 'aqueous', label: 'Planck Sanctuaries', accent: '#2DD4BF' },
+      { id: 'entertainment', label: 'Choirs & Judgement', accent: '#FB923C' },
+      { id: 'cosmic_power', label: 'Dyson-Kythera & Void', accent: '#FDE047' },
+    ];
+  }
+  if (tier === 6) {
+    return [
+      { id: 'market', label: 'Esoterisms & Logos', accent: '#A78BFA' },
+      { id: 'neuro_med', label: 'Biowares & Templates', accent: '#34D399' },
+      { id: 'spaceport', label: 'Spider Wormhole Gates', accent: '#818CF8' },
+      { id: 'aqueous', label: 'Missing Physics Halls', accent: '#38BDF8' },
+      { id: 'entertainment', label: 'Intelligent Universes', accent: '#F472B6' },
+      { id: 'cosmic_power', label: 'Zero-Law Generators', accent: '#FDE047' },
+    ];
+  }
+  if (tier === 7) {
+    return [
+      { id: 'aqueous', label: 'Sentient Trees & Looms', accent: '#4ADE80' },
+      { id: 'neuro_med', label: 'Living Matter Printers', accent: '#2DD4BF' },
+      { id: 'market', label: 'Bio-System Exchanges', accent: '#A3E635' },
+      { id: 'entertainment', label: 'HD Reel Sanctuaries', accent: '#38BDF8' },
+      { id: 'spaceport', label: 'Canopy Vine Ports', accent: '#22C55E' },
+      { id: 'cosmic_power', label: 'Photosynthetic Dyson', accent: '#FDE047' },
+    ];
+  }
+  if (tier === 8) {
+    return [
+      { id: 'entertainment', label: 'Baroque & Dalí Stages', accent: '#F472B6' },
+      { id: 'market', label: 'Moroccan Paradox Bazaars', accent: '#F59E0B' },
+      { id: 'aqueous', label: 'Pastel River & Scroll Halls', accent: '#93C5FD' },
+      { id: 'neuro_med', label: 'Angel & Orrery Labs', accent: '#FDE047' },
+      { id: 'spaceport', label: 'Celestial Star Ports', accent: '#C084FC' },
+      { id: 'cosmic_power', label: 'Paradox Clockwork', accent: '#FB923C' },
+    ];
+  }
+  if (tier === 9) {
+    return [
+      { id: 'market', label: 'Inverted Void Markets', accent: '#F43F5E' },
+      { id: 'cosmic_power', label: 'Anti-Creation Engines', accent: '#E11D48' },
+      { id: 'neuro_med', label: 'Shadow Surgery & Print', accent: '#9F1239' },
+      { id: 'aqueous', label: 'Obsidian Abyss Suites', accent: '#818CF8' },
+      { id: 'entertainment', label: 'Eclipse Theater', accent: '#A855F7' },
+      { id: 'spaceport', label: 'Rift Interceptor Ports', accent: '#64748B' },
+    ];
+  }
+  if (tier === 10) {
+    return [
+      { id: 'market', label: 'Twin-Arc Fate Exchange', accent: '#FDE047' },
+      { id: 'cosmic_power', label: 'Harmonic Absolute Power', accent: '#38BDF8' },
+      { id: 'neuro_med', label: 'Synthesis Bio-Forges', accent: '#34D399' },
+      { id: 'aqueous', label: 'Light & Dark Sanctuaries', accent: '#C084FC' },
+      { id: 'entertainment', label: 'Dual-Horizon Parks', accent: '#F472B6' },
+      { id: 'spaceport', label: 'Omega Convergence Docks', accent: '#FBBF24' },
+    ];
+  }
+  return TIER3_CATEGORIES;
+}
+
+export function getBuildableOrderForTier(tier: BaseTier): RoomType[] {
+  if (tier === 1) return TIER1_BUILDABLE_ORDER;
+  if (tier === 2) return TIER2_BUILDABLE_ORDER;
+  return TIER3_BUILDABLE_ORDER;
+}
+
+const ART_STYLES_T8 = ['Baroque Gold', 'Dalí Surreal', 'Moroccan Mosaic', 'Pastel Cloud', 'Brass Orrery'];
+
+const TIER_NAME_PREFIX: Record<BaseTier, string> = {
+  1: '',
+  2: '',
+  3: '',
+  4: 'Solaris ',
+  5: 'Kardashev ',
+  6: 'Logos ',
+  7: 'Living ',
+  8: 'Paradox ',
+  9: 'Erebus ',
+  10: 'Twin-Arc ',
+};
+
+export function getThemedRoomDef(type: RoomType, tier: BaseTier): RoomDefinition {
+  const base = ROOM_CATALOG[type];
+  if (tier < 3 || !type.startsWith('d3_')) return base;
+  const cfg = TIER_CONFIGS[tier];
+  const h = base.height ?? 1;
+  const dynamicMaxFloor = Math.max(base.minFloor, cfg.maxFloor - (h - 1));
+  if (tier === 3) {
+    return {
+      ...base,
+      maxFloor: dynamicMaxFloor,
+    };
+  }
+  const scaleIdx = Math.max(0, tier - 3);
+  const costMult = Math.pow(1.65, scaleIdx);
+  const payMult = Math.pow(1.85, scaleIdx);
+  const rpMult = Math.pow(1.45, scaleIdx);
+  const prefix = TIER_NAME_PREFIX[tier] ?? '';
+  let name = base.name;
+  let shortName = base.shortName;
+  let plateLabel = base.plateLabel;
+  let accentHex = base.accentHex;
+  if (tier === 4 && type === 'd3_dim_market') { name = 'Solaris Ocean Exchange'; shortName = 'Ocean Market'; plateLabel = 'OCEAN MARKET'; }
+  else if (tier === 5 && type === 'd3_universe_exchange') { name = 'Religious Fate Singularity'; shortName = 'Fate Market'; plateLabel = 'FATE MARKET'; }
+  else if (tier === 5 && type === 'd3_dyson_kythera') { name = 'Kardashev V Planck Engine'; shortName = 'K-V Planck'; plateLabel = 'K-V PLANCK'; }
+  else if (tier === 6 && type === 'd3_portal_gate') { name = 'Time-Spider Wormhole Gate'; shortName = 'Wormhole Gate'; plateLabel = 'WORMHOLE'; }
+  else if (tier === 6 && type === 'd3_esoteric_archive') { name = 'Missing Physics & Bioware Vault'; shortName = 'Esoterism'; plateLabel = 'ESOTERISM'; }
+  else if (tier === 7 && type === 'd3_sun_garden_cafe') { name = 'Sentient Tree Canopy Loom'; shortName = 'Tree Loom'; plateLabel = 'TREE LOOM'; }
+  else if (tier === 7 && type === 'd3_star_printer') { name = 'Smart-Matter Life Loom'; shortName = 'Life Loom'; plateLabel = 'LIFE LOOM'; }
+  else if (tier === 8) {
+    const hash = type.split('').reduce((s, c) => s + c.charCodeAt(0), 0);
+    const st = ART_STYLES_T8[hash % ART_STYLES_T8.length];
+    name = `${st} ${base.shortName}`;
+    shortName = `${base.shortName}`;
+    accentHex = ['#FBBF24', '#F472B6', '#14B8A6', '#93C5FD', '#FB923C'][hash % 5];
+  } else if (tier === 9) {
+    name = `Dark ${base.name}`;
+    shortName = `Void ${base.shortName}`;
+    plateLabel = plateLabel ? `VOID ${plateLabel}` : '';
+    accentHex = '#F43F5E';
+  } else if (tier === 10) {
+    name = `Synthesis ${base.shortName}`;
+    shortName = `Sync ${base.shortName}`;
+    accentHex = '#FDE047';
+  } else if (prefix && !name.startsWith(prefix)) {
+    name = `${prefix}${base.shortName}`;
+  }
+  return {
+    ...base,
+    tier,
+    name,
+    shortName,
+    plateLabel,
+    accentHex,
+    maxFloor: dynamicMaxFloor,
+    cost: Math.round((base.cost * costMult) / 100) * 100,
+    upkeepPerDay: Math.round((base.upkeepPerDay * costMult * 0.85) / 10) * 10,
+    incomePerVisit: Math.round((base.incomePerVisit * payMult) / 10) * 10,
+    rpPerCycle: +(base.rpPerCycle * rpMult).toFixed(1),
+  };
+}
+
+export interface WikiArticle {
+  roomType: RoomType;
+  title: string;
+  field: string;
+  theorySummary: string;
+  alienTwist: string;
+  wikiTitle: string;
+  wikiUrl: string;
+}
+
+const WIKI_DEFAULT: WikiArticle = {
+  roomType: 'lobby',
+  title: 'Subterranean Megastructure Architecture',
+  field: 'Civil & Geotech Engineering',
+  theorySummary: 'Deep underground complexes utilize vaulted rock-bolt compression arches and pressurized elevator cores to isolate delicate scientific apparatuses from surface radiation and seismic interference.',
+  alienTwist: 'Deep Base extends this principle across ten nested dimensional strata connected by mezzanine lift shafts.',
+  wikiTitle: 'Underground city',
+  wikiUrl: 'https://en.wikipedia.org/wiki/Underground_city',
+};
+
+export const WIKI_ARTICLES: Partial<Record<RoomType, WikiArticle>> = {
+  lobby: WIKI_DEFAULT,
+  hallway: {
+    roomType: 'hallway', title: 'Excavated Access Tunnels', field: 'Structural Engineering',
+    theorySummary: 'Horizontal galleries distribute loads around cylindrical shafts using reinforced shotcrete and stress-relieving keystones.',
+    alienTwist: 'Maintains acoustic isolation between sensitive diplomatic enclaves and high-energy reactors.',
+    wikiTitle: 'Tunnel', wikiUrl: 'https://en.wikipedia.org/wiki/Tunnel',
+  },
+  command: {
+    roomType: 'command', title: 'C4ISR Command Center Theory', field: 'Systems Engineering',
+    theorySummary: 'Centralized operations rooms aggregate multi-spectrum telemetry onto shared situational displays to compress decision latency.',
+    alienTwist: 'Monitors both planetary orbital tracks and off-world treaty compliance in real time.',
+    wikiTitle: 'Command center', wikiUrl: 'https://en.wikipedia.org/wiki/Command_center',
+  },
+  quarters: {
+    roomType: 'quarters', title: 'Closed-Loop Habitation Modules', field: 'Space Architecture',
+    theorySummary: 'Compact sleeping berths optimize acoustic dampening, circadian lighting, and volumetric efficiency for rotating crews.',
+    alienTwist: 'Pressure-regulated pods adapt seamlessly to variable atmospheric blends.',
+    wikiTitle: 'Space habitat', wikiUrl: 'https://en.wikipedia.org/wiki/Space_habitat',
+  },
+  mess: {
+    roomType: 'mess', title: 'Communal Nutrition & Logistics', field: 'Food Systems',
+    theorySummary: 'Bulk cafeteria supply chains convert dense stored calories into balanced hot rations with minimal spoilage.',
+    alienTwist: 'Dual buffet lanes accommodate carbon-based operatives alongside exotic mineral-sipping delegates.',
+    wikiTitle: 'Cafeteria', wikiUrl: 'https://en.wikipedia.org/wiki/Cafeteria',
+  },
+  breakroom: {
+    roomType: 'breakroom', title: 'Crew Morale & Circadian Recovery', field: 'Environmental Psychology',
+    theorySummary: 'Restorative third-space lounges lower cortisol levels and sustain focus across long subterranean duty cycles.',
+    alienTwist: 'High-caffeine espresso blends prove surprisingly popular among diplomatic Greys.',
+    wikiTitle: 'Break room', wikiUrl: 'https://en.wikipedia.org/wiki/Break_room',
+  },
+  hydrofarm: {
+    roomType: 'hydrofarm', title: 'Controlled-Environment Hydroponics', field: 'Agricultural Science',
+    theorySummary: 'Hydroponics grows plants in mineral nutrient solutions without soil, increasing yield per square meter by up to 10x with closed water loops.',
+    alienTwist: 'Full-spectrum LED spires sustain subterranean food security indefinitely.',
+    wikiTitle: 'Hydroponics', wikiUrl: 'https://en.wikipedia.org/wiki/Hydroponics',
+  },
+  utilities: {
+    roomType: 'utilities', title: 'Environmental Control & Life Support', field: 'Chemical Engineering',
+    theorySummary: 'ECLSS scrubbers remove CO₂, reclaim potable water through vapor compression distillation, and balance cabin pressure.',
+    alienTwist: 'Modular scrubbing banks dynamically tune oxygen-argon ratios per floor.',
+    wikiTitle: 'Life support system', wikiUrl: 'https://en.wikipedia.org/wiki/Life_support_system',
+  },
+  research: {
+    roomType: 'research', title: 'Bioprinting & Tissue Engineering', field: 'Biotechnology',
+    theorySummary: '3D bioprinting deposits living cell-laden bio-inks layer by layer inside temperature-controlled sterile incubators.',
+    alienTwist: 'Our containment cylinders accelerate full-organism morphogenesis into active residents.',
+    wikiTitle: '3D bioprinting', wikiUrl: 'https://en.wikipedia.org/wiki/3D_bioprinting',
+  },
+  transit: {
+    roomType: 'transit', title: 'Magnetic Levitation Rail', field: 'Electromagnetism',
+    theorySummary: 'Maglev trains eliminate rolling friction via superconducting magnets, enabling silent high-speed transit through evacuated tunnels.',
+    alienTwist: 'Ferrys VIP envoys seamlessly between hidden tectonic stations.',
+    wikiTitle: 'Maglev', wikiUrl: 'https://en.wikipedia.org/wiki/Maglev',
+  },
+  power: {
+    roomType: 'power', title: 'Magnetic Confinement Fusion', field: 'Plasma Physics',
+    theorySummary: 'Tokamak reactors confine deuterium-tritium plasma above 100 million K inside toroidal magnetic fields to release clean binding energy.',
+    alienTwist: 'Stabilized with harmonic coils yielding continuous surplus megawatts.',
+    wikiTitle: 'Fusion power', wikiUrl: 'https://en.wikipedia.org/wiki/Fusion_power',
+  },
+  training: {
+    roomType: 'training', title: 'Holographic Tactical Simulation', field: 'Applied Optics',
+    theorySummary: 'Volumetric projection ranges allow risk-free muscle-memory drills and dynamic threat scoring.',
+    alienTwist: 'Simulates non-Euclidean cover patterns encountered in alien diplomacy.',
+    wikiTitle: 'Holography', wikiUrl: 'https://en.wikipedia.org/wiki/Holography',
+  },
+  armory: {
+    roomType: 'armory', title: 'Reverse-Engineered Propulsion Labs', field: 'Aerospace Physics',
+    theorySummary: 'Experimental testing bays evaluate high-voltage electrohydrodynamics, metamaterials, and exotic alloys under shielded instrumentation.',
+    alienTwist: 'Houses suspended craft prototypes with zero visible exhaust.',
+    wikiTitle: 'Black project', wikiUrl: 'https://en.wikipedia.org/wiki/Black_project',
+  },
+  memory: {
+    roomType: 'memory', title: 'Optogenetic Memory Modulation', field: 'Neuroscience',
+    theorySummary: 'Memory reconsolidation research demonstrates that recalled neural traces can be temporarily modified through targeted chemical or optical pulses.',
+    alienTwist: 'The optical flash chamber condenses hours of debriefing into one discreet wink.',
+    wikiTitle: 'Memory erasure', wikiUrl: 'https://en.wikipedia.org/wiki/Memory_erasure',
+  },
+  hangar: {
+    roomType: 'hangar', title: 'Low-Observable Craft Hangars', field: 'Stealth Aerospace',
+    theorySummary: 'Radar-absorbing faceted hulls and internal launch chutes conceal flight profiles from optical and microwave detection.',
+    alienTwist: 'Launches orbital interceptors carrying visiting dignitaries straight through mountain apertures.',
+    wikiTitle: 'Stealth aircraft', wikiUrl: 'https://en.wikipedia.org/wiki/Stealth_aircraft',
+  },
+  embassy: {
+    roomType: 'embassy', title: 'Extraterrestrial Diplomacy Protocols', field: 'Exopolitics & Semiotics',
+    theorySummary: 'Cross-cultural negotiation relies on neutral acoustic geometry, shared mathematical primes, and unambiguous gesture protocols.',
+    alienTwist: 'Grey delegations favor low-glare slate tables and harmonic silence.',
+    wikiTitle: 'Communication with extraterrestrial intelligence', wikiUrl: 'https://en.wikipedia.org/wiki/Communication_with_extraterrestrial_intelligence',
+  },
+  reptilian: {
+    roomType: 'reptilian', title: 'Ancient Hollow Earth Myths', field: 'Folklore & Speleology',
+    theorySummary: 'Historical legends from Tibetan Agartha to modern speculative geology imagined vast illuminated cavities beneath the crust.',
+    alienTwist: 'Serves as the gilded council hall mediating surface and subterranean houses.',
+    wikiTitle: 'Hollow Earth', wikiUrl: 'https://en.wikipedia.org/wiki/Hollow_Earth',
+  },
+  vault: {
+    roomType: 'vault', title: 'Cryopreservation & Vitrification', field: 'Cryobiology',
+    theorySummary: 'Rapid cooling with cryoprotectants prevents ice-crystal damage, suspending cellular metabolism for long-term storage.',
+    alienTwist: 'Multiplex stasis pods generate steady xenobiology research streams.',
+    wikiTitle: 'Cryonics', wikiUrl: 'https://en.wikipedia.org/wiki/Cryonics',
+  },
+  zeropoint: {
+    roomType: 'zeropoint', title: 'Zero-Point Energy & Casimir Effect', field: 'Quantum Field Theory',
+    theorySummary: 'Even a perfect vacuum retains ground-state quantum fluctuations, experimentally measurable as the tiny attractive Casimir force between parallel plates.',
+    alienTwist: 'Resonant cavities rectify ambient fluctuations into usable grid megawatts.',
+    wikiTitle: 'Zero-point energy', wikiUrl: 'https://en.wikipedia.org/wiki/Zero-point_energy',
+  },
+  aether: {
+    roomType: 'aether', title: 'Ambient Vacuum Energy Harvesting', field: 'Theoretical Physics',
+    theorySummary: 'Inspired by Nikola Tesla’s resonant wireless coils, toroidal fields explore low-loss electromagnetic coupling to ambient cavities.',
+    alienTwist: 'Provides near-zero-upkeep base-level power for deep expansion.',
+    wikiTitle: 'Tesla coil', wikiUrl: 'https://en.wikipedia.org/wiki/Tesla_coil',
+  },
+  ie_atlantean_embassy: {
+    roomType: 'ie_atlantean_embassy', title: 'Orichalcum & Atlantean Mythology', field: 'Classical History',
+    theorySummary: 'First described in Plato’s Critias, Atlantis featured concentric canals and gleaming metallic alloy called orichalcum.',
+    alienTwist: 'Our flooded 2-story atrium links Inner Earth to towering abyssal diplomats.',
+    wikiTitle: 'Atlantis', wikiUrl: 'https://en.wikipedia.org/wiki/Atlantis',
+  },
+  ie_photonic_sim: {
+    roomType: 'ie_photonic_sim', title: '5D Optical Crystal Data Storage', field: 'Quantum Optics',
+    theorySummary: 'Femtosecond lasers etch birefringent nanostructures inside fused quartz, storing hundreds of terabytes for billions of years.',
+    alienTwist: 'Stacked diamond monoliths execute live simulated pocket universes in pure light.',
+    wikiTitle: '5D optical data storage', wikiUrl: 'https://en.wikipedia.org/wiki/5D_optical_data_storage',
+  },
+  ie_med_bay: {
+    roomType: 'ie_med_bay', title: 'Regenerative Medicine & Telomeres', field: 'Biomedical Science',
+    theorySummary: 'Cellular senescence correlates with telomere shortening; stem-cell and photobiomodulation therapies investigate tissue renewal.',
+    alienTwist: 'Automated autodoc rings restore fatigue and boost happiness across species.',
+    wikiTitle: 'Regenerative medicine', wikiUrl: 'https://en.wikipedia.org/wiki/Regenerative_medicine',
+  },
+  ie_dark_energy: {
+    roomType: 'ie_dark_energy', title: 'Dark Energy & Cosmological Constant', field: 'Astrophysics',
+    theorySummary: 'Observations of distant supernovae reveal an unknown negative-pressure energy accelerating the expansion of the universe (~68% of cosmic density).',
+    alienTwist: 'Wells tap localized vacuum pressure differentials for 920 MW.',
+    wikiTitle: 'Dark energy', wikiUrl: 'https://en.wikipedia.org/wiki/Dark_energy',
+  },
+  ie_chaos_reactor: {
+    roomType: 'ie_chaos_reactor', title: 'Vacuum Instability & Paradox Rifts', field: 'Theoretical Cosmology',
+    theorySummary: 'Chaos theory studies extreme sensitivity to initial conditions while false-vacuum models examine metastable energy states.',
+    alienTwist: 'Controlled micro-rifts convert entropic instability into immense power.',
+    wikiTitle: 'Chaos theory', wikiUrl: 'https://en.wikipedia.org/wiki/Chaos_theory',
+  },
+  d3_spaceport: {
+    roomType: 'd3_spaceport', title: 'Orbital & Aquatic Spaceport Design', field: 'Aerospace Architecture',
+    theorySummary: 'Modern spaceports integrate launch exclusion zones, cryogenic fueling, and multi-modal passenger terminals for high-cadence craft.',
+    alienTwist: 'Dual-medium canals allow flying Ophanim cruisers and Aqueous manta craft to dock side by side.',
+    wikiTitle: 'Spaceport', wikiUrl: 'https://en.wikipedia.org/wiki/Spaceport',
+  },
+  d3_portal_gate: {
+    roomType: 'd3_portal_gate', title: 'Traversable Wormholes & Stargates', field: 'General Relativity',
+    theorySummary: 'Solutions to Einstein’s field equations permit Einstein-Rosen bridges connecting distant spacetime manifolds when stabilized by exotic negative energy.',
+    alienTwist: 'Each crossing cycles the market chamber across ten animated pocket dimensions.',
+    wikiTitle: 'Wormhole', wikiUrl: 'https://en.wikipedia.org/wiki/Wormhole',
+  },
+  d3_dim_market: {
+    roomType: 'd3_dim_market', title: 'Higher-Dimensional Geometry', field: 'Differential Geometry',
+    theorySummary: 'Hyper-dimensional spaces generalize Euclidean geometry into 4D tesseracts and Calabi-Yau manifolds used in string theory.',
+    alienTwist: 'Merchants package entire geometric simulations as retail real estate.',
+    wikiTitle: 'Calabi–Yau manifold', wikiUrl: 'https://en.wikipedia.org/wiki/Calabi%E2%80%93Yau_manifold',
+  },
+  d3_universe_exchange: {
+    roomType: 'd3_universe_exchange', title: 'Multiverse & Bubble Cosmologies', field: 'Cosmology',
+    theorySummary: 'Eternal inflation theory proposes that quantum fluctuations continuously nucleate distinct pocket universes with unique physical constants.',
+    alienTwist: 'Auctions entire sealed universes to the highest cosmic bidder.',
+    wikiTitle: 'Multiverse', wikiUrl: 'https://en.wikipedia.org/wiki/Multiverse',
+  },
+  d3_mri_suite: {
+    roomType: 'd3_mri_suite', title: 'Magnetic Resonance Imaging (MRI)', field: 'Medical Physics',
+    theorySummary: 'MRI aligns hydrogen nuclear spins in a powerful superconducting magnetic field and measures radio-frequency relaxation to image soft tissue without ionizing radiation.',
+    alienTwist: 'Tuned coils map non-local neural coherence in Star Weirds and Aqueous envoys.',
+    wikiTitle: 'Magnetic resonance imaging', wikiUrl: 'https://en.wikipedia.org/wiki/Magnetic_resonance_imaging',
+  },
+  d3_bci_eeg_lab: {
+    roomType: 'd3_bci_eeg_lab', title: 'Brain–Computer Interface & EEG', field: 'Neuroengineering',
+    theorySummary: 'Electroencephalography (EEG) records voltage fluctuations from ionic current within brain neurons; BCIs decode those signals to drive external machines.',
+    alienTwist: 'Streams geometric simulation worlds directly into visitor perception.',
+    wikiTitle: 'Brain–computer interface', wikiUrl: 'https://en.wikipedia.org/wiki/Brain%E2%80%93computer_interface',
+  },
+  d3_maid_pavilion: {
+    roomType: 'd3_maid_pavilion', title: 'Medical Aid in Dying & Palliative Ethics', field: 'Bioethics',
+    theorySummary: 'Palliative care and legal medical-aid-in-dying frameworks focus on dignity, autonomy, informed consent, and pain relief at end of life.',
+    alienTwist: 'Offers serene consciousness transition rooms alongside optional archival continuity.',
+    wikiTitle: 'Euthanasia', wikiUrl: 'https://en.wikipedia.org/wiki/Euthanasia',
+  },
+  d3_lobotomy_clinic: {
+    roomType: 'd3_lobotomy_clinic', title: 'History of Psychosurgery & Lobotomy', field: 'History of Medicine',
+    theorySummary: 'Mid-20th-century prefrontal lobotomy severed frontal lobe connections and was later abandoned in favor of modern pharmacology and targeted neurostimulation.',
+    alienTwist: 'Re-imagined as laser-guided selective pruning of classified paradox memories.',
+    wikiTitle: 'Lobotomy', wikiUrl: 'https://en.wikipedia.org/wiki/Lobotomy',
+  },
+  d3_star_printer: {
+    roomType: 'd3_star_printer', title: 'Synthetic Biology & Abiogenesis', field: 'Molecular Biology',
+    theorySummary: 'Synthetic biology constructs novel biological parts, artificial cells, and engineered genomes using programmable biochemical assembly lines.',
+    alienTwist: 'Synthesizes exotic Star Weirds, Ophanim wheels, and every lower-tier being from one modular chamber.',
+    wikiTitle: 'Synthetic biology', wikiUrl: 'https://en.wikipedia.org/wiki/Synthetic_biology',
+  },
+  d3_ophanim_sanctum: {
+    roomType: 'd3_ophanim_sanctum', title: 'Ophanim & Sacred Geometry', field: 'Comparative Mythology',
+    theorySummary: 'Described in the Book of Ezekiel as interlocking golden wheels lined with eyes, Ophanim have long symbolized celestial order and higher-dimensional vision.',
+    alienTwist: 'Engineered as living 4D gyroscopic beings guiding deep-tier diplomacy.',
+    wikiTitle: 'Ophanim', wikiUrl: 'https://en.wikipedia.org/wiki/Ophanim',
+  },
+  d3_singularity_core: {
+    roomType: 'd3_singularity_core', title: 'Penrose Process & Black Hole Energy', field: 'Relativistic Astrophysics',
+    theorySummary: 'Roger Penrose demonstrated that energy can be extracted from a rotating Kerr black hole’s ergosphere through frame-dragging momentum exchange.',
+    alienTwist: 'Supplies clean 1,600 MW continuous tap from a stabilized micro-singularity.',
+    wikiTitle: 'Penrose process', wikiUrl: 'https://en.wikipedia.org/wiki/Penrose_process',
+  },
+  d3_foam_reactor: {
+    roomType: 'd3_foam_reactor', title: 'Quantum Foam & Planck Scale', field: 'Quantum Gravity',
+    theorySummary: 'Coined by John Wheeler, quantum foam describes the turbulent, bubbling spacetime fluctuations predicted at the Planck length (1.6×10⁻³⁵ m).',
+    alienTwist: 'Symbiotic foam-embedded hominoids stabilize micro-bubbles for safe energy release.',
+    wikiTitle: 'Quantum foam', wikiUrl: 'https://en.wikipedia.org/wiki/Quantum_foam',
+  },
+  d3_vampiric_antimatter: {
+    roomType: 'd3_vampiric_antimatter', title: 'Matter–Antimatter Annihilation', field: 'Particle Physics',
+    theorySummary: 'When a particle meets its antiparticle, 100% of their rest mass converts to photons according to E = mc², offering the highest known energy density.',
+    alienTwist: 'Magnetic siphon bottles draw stray void pairs with dramatic crimson glow.',
+    wikiTitle: 'Antimatter', wikiUrl: 'https://en.wikipedia.org/wiki/Antimatter',
+  },
+  d3_dyson_kythera: {
+    roomType: 'd3_dyson_kythera', title: 'Dyson Spheres & Antikythera Clockwork', field: 'Megastructure Engineering',
+    theorySummary: 'Combining Freeman Dyson’s stellar energy shell with the ancient Greek Antikythera gear computer yields a celestial-scale mechanical energy calculator.',
+    alienTwist: 'Generates 15,000 MW while computing planetary alignments across ten dimensions.',
+    wikiTitle: 'Dyson sphere', wikiUrl: 'https://en.wikipedia.org/wiki/Dyson_sphere',
+  },
+  d3_kardashev_dock: {
+    roomType: 'd3_kardashev_dock', title: 'The Kardashev Scale (Types I–V)', field: 'Astrobiology & Futurology',
+    theorySummary: 'Nikolai Kardashev ranked civilizations by power consumption: planetary (I), stellar (II), galactic (III), extended to universal and multiverse scales.',
+    alienTwist: 'Compressed docking slips accommodate vessels from every Kardashev rank simultaneously.',
+    wikiTitle: 'Kardashev scale', wikiUrl: 'https://en.wikipedia.org/wiki/Kardashev_scale',
+  },
+  d3_theme_park: {
+    roomType: 'd3_theme_park', title: 'Kinetic Amusement Architecture', field: 'Mechanical Design',
+    theorySummary: 'Theme parks combine centripetal force rides, sightline storytelling, and biophilic landscaping to evoke awe and sustained delight.',
+    alienTwist: 'Pastel baroque carousels let giant and diminutive species ride zero-g rings together.',
+    wikiTitle: 'Amusement park', wikiUrl: 'https://en.wikipedia.org/wiki/Amusement_park',
+  },
+};
+
+export function getWikiArticle(roomType: RoomType): WikiArticle {
+  const exact = WIKI_ARTICLES[roomType];
+  if (exact) return exact;
+  if (roomType.startsWith('ie_')) {
+    const def = ROOM_CATALOG[roomType];
+    return {
+      roomType,
+      title: `${def.name} — Technical Dossier`,
+      field: 'Subterranean Megastructure',
+      theorySummary: def.description,
+      alienTwist: 'Constructed at 2X vertical scale in the Inner Earth metropolis connecting Atlantean, Tall White, and Reptilian technologies.',
+      wikiTitle: 'Hollow Earth',
+      wikiUrl: 'https://en.wikipedia.org/wiki/Hollow_Earth',
+    };
+  }
+  if (roomType.startsWith('d3_')) {
+    const def = ROOM_CATALOG[roomType];
+    return {
+      roomType,
+      title: `${def.name} — Theoretical Entry`,
+      field: 'Cosmic Simulation & Speculative Physics',
+      theorySummary: def.description,
+      alienTwist: 'Adapted across Levels 3–10 from tropical laser-sun gardens through Solaris oceans, Baroque paradox galleries, and Twin-Arc synthesis.',
+      wikiTitle: 'Simulation hypothesis',
+      wikiUrl: 'https://en.wikipedia.org/wiki/Simulation_hypothesis',
+    };
+  }
+  return WIKI_DEFAULT;
+}
+
 export interface LoreEntry {
   id: string;
-  tier: 1 | 2;
+  tier: BaseTier;
   title: string;
   subtitle: string;
   body: string;
@@ -1645,20 +3481,61 @@ export const LORE_ENTRIES: LoreEntry[] = [
     unlockRoom: 'ie_photonic_sim',
   },
   {
-    id: 'lore_regen_med',
-    tier: 2,
-    title: 'Telomere Regeneration & Auto-Doc Medicine',
-    subtitle: 'Advanced Medicine · Mantle Clinics',
-    body: 'Pressurized healing cylinders bathe tired workers, frail Greys, and ancient Atlanteans in synchronized biophotonic frequencies, reversing radiation fatigue and cellular decay within hours.',
-    unlockRoom: 'ie_med_bay',
+    id: 'lore_helios_laser_sun',
+    tier: 3,
+    title: 'The Artificial Laser Sun & Tropical Hollow Earth',
+    subtitle: 'Level 3 · Helios Garden',
+    body: 'Below the obsidian caverns lies a lush tropical biosphere illuminated by orbital-mirror lasers focusing a miniature sun overhead. Ophanim wheels, Aqueous travelers, and Star Weirds bargain over ten shifting pocket dimensions inside sunlit glass markets.',
+    unlockRoom: 'd3_portal_gate',
   },
   {
-    id: 'lore_snowpiercer_armani',
-    tier: 2,
-    title: 'Tail-Car Chitin vs. Armani Archon Luxury',
-    subtitle: 'Inner Earth Society · Dichotomy',
-    body: 'Near the geothermal vents, riveted Spine Trains haul grub larvae for iron-berth crews. Above them, Armani-sleek titanium ateliers distill venomous black orchid perfumes and tap Paradox Rifts for timeless sovereign houses.',
-    unlockRoom: 'ie_orchid_house',
+    id: 'lore_solaris_t4',
+    tier: 4,
+    title: 'Solaris Deep & Aqueous Cosmicism',
+    subtitle: 'Level 4 · Sentient Ocean',
+    body: 'A planetary ocean whispers memories back to visiting crews. Pandorum-style deep-pressure habitats shelter Aquatic civilizations trading tidal physics.',
+  },
+  {
+    id: 'lore_kardashev_t5',
+    tier: 5,
+    title: 'Ophanim, Demons & Religious Fate Markets',
+    subtitle: 'Level 5 · Kardashev I–V & Planck Scale',
+    body: 'Interlocking seraphic rings and demonic archivists broker destinies inside micro-singularities beside solar-system and galaxy-sized docking slips.',
+  },
+  {
+    id: 'lore_logos_t6',
+    tier: 6,
+    title: 'Esoterisms, Logos & Time-Hopping Spiders',
+    subtitle: 'Level 6 · Missing Physics',
+    body: 'Lost physical laws, intelligent universes, and silk-spinning chrono spiders bridge wormholes stitched with living biowares.',
+  },
+  {
+    id: 'lore_looms_t7',
+    tier: 7,
+    title: 'Looms of Life & Sentient Matter',
+    subtitle: 'Level 7 · Biosphere Weaving',
+    body: 'Every wall wakes up: sentient trees weave biological looms directly into architecture while HD specimen reels cycle endlessly.',
+  },
+  {
+    id: 'lore_paradox_t8',
+    tier: 8,
+    title: 'Baroque, Dalí, Moroccan & Pastel Paradoxes',
+    subtitle: 'Level 8 · Living Art Cosmology',
+    body: 'Constructibles wear distinct artistic eras—Baroque brass, melting Dalí horizons, Moroccan star-tilework, and pastel clouds—inhabited by living rivers, scrolls, stars, and fungi.',
+  },
+  {
+    id: 'lore_erebus_t9',
+    tier: 9,
+    title: 'Erebus Inversion: The Dark Mirror',
+    subtitle: 'Level 9 · Reversal',
+    body: 'Every blessing forged across Levels 1–8 flips into its stark shadow counterpart—testing equilibrium across the dark cosmic abyss.',
+  },
+  {
+    id: 'lore_synthesis_t10',
+    tier: 10,
+    title: 'Twin-Arc Synthesis Horizon',
+    subtitle: 'Level 10 · Finale',
+    body: 'Dark and luminous arcs merge into one balanced cosmology populated by dual-arc beings spanning every era before.',
   },
 ];
 
@@ -1671,6 +3548,8 @@ export interface RoomInventory {
   manualLabel: string;
   autoLabel: string;
   restockCost: number;
+  role?: 'producer' | 'consumer';
+  produces?: SupplyKey[];
 }
 
 export interface BioPrinterState {
@@ -1697,6 +3576,9 @@ export interface PlacedRoom {
   rpProgress: number;
   builtAtDay: number;
   specimenSeed: number;
+  dimensionIdx?: number; // 0..9 active random dimension for portal/market chambers
+  artStyle?: string; // Baroque / Dalí / Moroccan / Pastel tag in Tier 8+
+  trainCount?: number; // 1..4 active trains/vessels stationed in this transit/hangar hub
   inventory?: RoomInventory;
   bioPrinter?: BioPrinterState;
 }
@@ -1760,6 +3642,7 @@ export interface Agent {
   facing: -1 | 1;
   visitsRemaining: number;
   accentColor: string;
+  sizeScale?: number; // L3+: 0.75x to 2.8x natural model scale variation
 }
 
 export interface SceneryActor {
@@ -1769,7 +3652,18 @@ export interface SceneryActor {
   speed: number;
   facing: -1 | 1;
   walkPhase: number;
-  species: 'reptilian' | 'noble' | 'tall_white' | 'atlantean';
+  species:
+    | 'reptilian'
+    | 'noble'
+    | 'tall_white'
+    | 'atlantean'
+    | 'ophanim'
+    | 'aqueous'
+    | 'star_weird'
+    | 'living_river'
+    | 'living_scroll'
+    | 'living_star'
+    | 'synthesis_being';
   pauseTimer: number;
 }
 
@@ -1779,6 +3673,8 @@ export interface TrainState {
   xOffset: number;
   phase: 'approaching' | 'stopped' | 'departing' | 'away';
   timer: number;
+  laneIndex?: number;
+  direction?: 1 | -1;
 }
 
 export interface FloatingText {
@@ -1854,6 +3750,7 @@ export interface AccountingDay {
   roomRevenue: number;
   bookingRevenue: number;
   energySurplus: number;
+  supplyRevenue?: number;
   grantIncome: number;
   upkeepExpense: number;
   net: number;
@@ -1874,6 +3771,10 @@ export interface BaseSupplies {
   food: number;
   snacks: number;
   parts: number;
+  serums: number;
+  crystals: number;
+  exotics: number;
+  coolant: number;
   pairedCouples: number;
   pairProgress: number;
 }
@@ -1891,13 +3792,18 @@ export interface BaseNeeds {
 
 export interface GameSnapshot {
   tier: BaseTier;
+  highestUnlockedTier: BaseTier;
   tier2Unlocked: boolean;
   canDescendToTier2: boolean;
+  nextTier: BaseTier | null;
+  tierDescentGoal: number;
+  canDescendToNext: boolean;
   descendOfferDismissed: boolean;
   upperBaseCredits: number;
   upperBaseSimulatedDailyNet: number;
   upperBaseRemittancePerDay: number;
   upperBaseTotalRemitted: number;
+  tierSavedCredits: Partial<Record<BaseTier, number>>;
   currencyLabel: string;
   credits: number;
   research: number;
@@ -1915,9 +3821,11 @@ export interface GameSnapshot {
   dailyRoomRevenue: number;
   dailyBookingRevenue: number;
   dailyEnergyIncome: number;
+  dailySupplyRevenue: number;
   dailyUpkeep: number;
   roomCount: number;
   elevatorCount: number;
+  totalTrainsFleet: number;
   queuedCount: number;
   selectedRoomId: string | null;
   selectedShaftId: string | null;
@@ -1925,6 +3833,10 @@ export interface GameSnapshot {
   notifications: NotificationItem[];
   needs: BaseNeeds;
   supplies: BaseSupplies;
+  supplyMarketPrices: Record<SupplyKey, number>;
+  hotSupply: SupplyKey;
+  autoSellSupplies: Partial<Record<SupplyKey, boolean>>;
+  supplyUnitsSold: number;
   policies: BasePolicies;
   goals: GoalItem[];
   unclaimedGoals: number;
@@ -1968,6 +3880,9 @@ export interface SaveData {
   claimedGoalIds?: string[];
   acceptedBookingCount?: number;
   printedCount?: number;
+  supplyUnitsSold?: number;
+  dailySupplyRevenue?: number;
+  autoSellSupplies?: Partial<Record<SupplyKey, boolean>>;
   policies?: BasePolicies;
   supplies?: BaseSupplies;
   ledger?: AccountingDay[];
@@ -1975,10 +3890,13 @@ export interface SaveData {
 
 export interface MetaSaveState {
   activeTier: BaseTier;
+  highestUnlockedTier?: BaseTier;
   tier2Unlocked: boolean;
   tier1Credits: number;
   tier1SimulatedDailyNet: number;
   tier2TotalRemittedFromT1: number;
+  tierCreditsMap?: Partial<Record<BaseTier, number>>;
+  tierSimulatedNetMap?: Partial<Record<BaseTier, number>>;
 }
 
 export const STAR_THRESHOLDS = [

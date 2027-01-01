@@ -1,15 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  BookMarked,
   BookOpen,
   CalendarCheck,
   CheckCircle2,
   ClipboardList,
+  ExternalLink,
   FlaskConical,
   Landmark,
   MapPin,
+  Package,
   ReceiptText,
   SlidersHorizontal,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react';
@@ -21,8 +25,15 @@ import {
   LORE_ENTRIES,
   OpsTab,
   ROOM_CATALOG,
+  RoomType,
+  SUPPLY_CATALOG,
+  SUPPLY_KEYS,
   SpeciesType,
+  SupplyKey,
+  getBuildableOrderForTier,
+  getThemedRoomDef,
   getTierConfig,
+  getWikiArticle,
 } from '../game/types';
 
 interface OpsConsoleProps {
@@ -34,6 +45,9 @@ interface OpsConsoleProps {
   sim: GameSimulation;
   onSync: () => void;
   onFocusFloor: (floor: number) => void;
+  focusedWikiRoom?: RoomType | null;
+  onClearFocusedWiki?: () => void;
+  onRequestDescent?: () => void;
 }
 
 const SPECIES_META: Record<SpeciesType, { label: string; color: string }> = {
@@ -47,6 +61,18 @@ const SPECIES_META: Record<SpeciesType, { label: string; color: string }> = {
   atlantean: { label: 'Atlantean', color: '#2DD4BF' },
   crystalline: { label: 'Crystalline', color: '#38BDF8' },
   mycelian: { label: 'Mycelian', color: '#F472B6' },
+  ophanim: { label: 'Ophanim', color: '#FDE047' },
+  aqueous: { label: 'Aqueous', color: '#38BDF8' },
+  foam_hominoid: { label: 'Foam Hominoid', color: '#A5F3FC' },
+  vampiric_antimatter: { label: 'Vamp Antimatter', color: '#F43F5E' },
+  star_weird: { label: 'Star Weird', color: '#C084FC' },
+  geometric_archon: { label: 'Geo Archon', color: '#818CF8' },
+  chrono_spider: { label: 'Chrono Spider', color: '#A78BFA' },
+  demon_scribe: { label: 'Demon Scribe', color: '#FB7185' },
+  living_river: { label: 'Living River', color: '#0EA5E9' },
+  living_scroll: { label: 'Living Scroll', color: '#FCD34D' },
+  living_star: { label: 'Living Star', color: '#FEF08A' },
+  synthesis_being: { label: 'Synthesis', color: '#67E8F9' },
 };
 
 const TIER1_BIO_PRINT_OPTIONS: Array<{ species: SpeciesType; label: string; cost: number; note: string }> = [
@@ -58,12 +84,28 @@ const TIER1_BIO_PRINT_OPTIONS: Array<{ species: SpeciesType; label: string; cost
 
 const TIER2_BIO_PRINT_OPTIONS: Array<{ species: SpeciesType; label: string; cost: number; note: string }> = [
   { species: 'worker', label: 'Caste Crew', cost: 1150, note: 'Worm Nursery & Berths' },
+  { species: 'grey', label: 'Grey Envoy', cost: 1400, note: 'Optical & Neuro Clinics' },
   { species: 'mycelian', label: 'Mycelian', cost: 1150, note: '2X Hydro Dome & Orchids' },
   { species: 'reptilian', label: 'Reptilian', cost: 1750, note: 'Compact Arena & Dais' },
   { species: 'crystalline', label: 'Crystalline', cost: 1750, note: '5D Photonic Storage' },
   { species: 'tall_white', label: 'Tall White', cost: 2100, note: 'Tall Optical Med & Sim' },
   { species: 'noble', label: 'Archon Noble', cost: 2400, note: 'Banquet, Silk & Conclave' },
   { species: 'atlantean', label: 'Atlantean', cost: 3200, note: 'Giant Sea-Gate Envoy' },
+];
+
+const TIER3_BIO_PRINT_OPTIONS: Array<{ species: SpeciesType; label: string; cost: number; note: string }> = [
+  { species: 'aqueous', label: 'Aqueous Envoy', cost: 2800, note: 'Sub-sea suites & ports' },
+  { species: 'foam_hominoid', label: 'Foam Hominoid', cost: 3400, note: 'Zero-point foam reactors' },
+  { species: 'star_weird', label: 'Star Weird', cost: 4600, note: 'High-yield Dimension Market' },
+  { species: 'ophanim', label: 'Ophanim Wheel', cost: 5200, note: 'Sanctum & Universe Exchange' },
+  { species: 'geometric_archon', label: 'Geo Archon', cost: 4800, note: 'Stargate & MRI/BCI labs' },
+  { species: 'vampiric_antimatter', label: 'Vamp Antimatter', cost: 5600, note: 'Antimatter core & MAID' },
+  { species: 'chrono_spider', label: 'Chrono Spider', cost: 5900, note: 'Wormhole & Esoteric vault' },
+  { species: 'demon_scribe', label: 'Demon Scribe', cost: 6200, note: 'Fate contracts & Archives' },
+  { species: 'living_river', label: 'Living River', cost: 6400, note: 'Aqueous & Tree Loom flow' },
+  { species: 'living_scroll', label: 'Living Scroll', cost: 6400, note: 'Logos & Paradox Theater' },
+  { species: 'living_star', label: 'Living Star', cost: 6800, note: 'Dyson-Kythera resonance' },
+  { species: 'synthesis_being', label: 'Synthesis Being', cost: 8500, note: 'Twin-Arc peak payout' },
 ];
 
 const VARIANT_OPTIONS: Array<{ id: AlienVariant; label: string }> = [
@@ -77,6 +119,16 @@ const VARIANT_OPTIONS: Array<{ id: AlienVariant; label: string }> = [
   { id: 'hydra', label: 'Hydra' },
   { id: 'cyber_orb', label: 'Cyber Orb' },
   { id: 'spore_drifter', label: 'Spore' },
+  { id: 'tesseract', label: 'Tesseract' },
+  { id: 'icosahedron', label: 'Icosahedron' },
+  { id: 'mobius', label: 'Möbius' },
+  { id: 'star_weird_morph', label: 'Star Weird' },
+  { id: 'ophanim_wheel', label: 'Ophanim' },
+  { id: 'singularity_orb', label: 'Singularity' },
+  { id: 'helix_loom', label: 'Helix Loom' },
+  { id: 'paradox_prism', label: 'Paradox' },
+  { id: 'void_crown', label: 'Void Crown' },
+  { id: 'aurora_seraph', label: 'Seraph' },
 ];
 
 function formatActivity(state: string): string {
@@ -111,9 +163,19 @@ export function OpsConsole({
   sim,
   onSync,
   onFocusFloor,
+  focusedWikiRoom,
+  onClearFocusedWiki,
+  onRequestDescent,
 }: OpsConsoleProps) {
   const [rosterFilter, setRosterFilter] = useState<'all' | SpeciesType>('all');
-  const [selectedVariant, setSelectedVariant] = useState<AlienVariant>('jelly');
+  const [selectedVariant, setSelectedVariant] = useState<AlienVariant>(snapshot.tier >= 3 ? 'tesseract' : 'jelly');
+  const [wikiQuery, setWikiQuery] = useState('');
+
+  useEffect(() => {
+    if (snapshot.tier >= 3 && !VARIANT_OPTIONS.some((v) => v.id === selectedVariant)) {
+      setSelectedVariant('tesseract');
+    }
+  }, [snapshot.tier, selectedVariant]);
 
   if (!open) return null;
 
@@ -121,56 +183,82 @@ export function OpsConsole({
   const cfg = getTierConfig(snapshot.tier);
   const floorLabels = cfg.floorLabels;
   const isTier2 = snapshot.tier === 2;
+  const isCosmicTier = snapshot.tier >= 3;
 
   const tabs: Array<{ id: OpsTab; label: string; count?: number; icon: React.ReactNode }> = [
     { id: 'goals', label: 'Goals', count: snapshot.unclaimedGoals || undefined, icon: <ClipboardList className="w-3.5 h-3.5" /> },
+    { id: 'supply', label: 'Supply', icon: <Package className="w-3.5 h-3.5" /> },
     { id: 'accounting', label: 'Ledger', icon: <ReceiptText className="w-3.5 h-3.5" /> },
     { id: 'bookings', label: 'Bookings', count: snapshot.pendingBookings || undefined, icon: <CalendarCheck className="w-3.5 h-3.5" /> },
-    { id: 'schedule', label: 'Schedule', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
+    { id: 'schedule', label: 'Policy', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
     { id: 'roster', label: 'Roster', icon: <Users className="w-3.5 h-3.5" /> },
     { id: 'lore', label: 'Lore', icon: <BookOpen className="w-3.5 h-3.5" /> },
+    { id: 'wiki', label: 'Wiki', icon: <BookMarked className="w-3.5 h-3.5" /> },
   ];
 
-  const needRows = isTier2
+  const needRows = isCosmicTier
     ? [
-        { label: 'Berths & Suites', cap: snapshot.needs.lodgingCap, need: snapshot.needs.lodgingNeed, fix: 'Build Iron Berths or Silk Suites' },
-        { label: 'Canteen & Orchids', cap: snapshot.needs.rationCap, need: snapshot.needs.rationNeed, fix: 'Build Worm Nursery or Banquet' },
-        { label: 'Thermal & Scrubbers', cap: snapshot.needs.utilityCap, need: snapshot.needs.utilityNeed, fix: 'Build Thermal Vent Bay' },
-        { label: 'Dominion Veil', cap: snapshot.needs.coverCap, need: snapshot.needs.coverNeed, fix: 'Build Mind-Veil Salon or Dais' },
+        { label: 'Aqueous & Foam Lodging', cap: snapshot.needs.lodgingCap, need: snapshot.needs.lodgingNeed, fix: 'Build Aqueous Suites or Foam Berths' },
+        { label: 'Garden & Celestial Dining', cap: snapshot.needs.rationCap, need: snapshot.needs.rationNeed, fix: 'Build Sun Garden Cafe or Banquet' },
+        { label: 'Portals & Spaceport Ops', cap: snapshot.needs.utilityCap, need: snapshot.needs.utilityNeed, fix: 'Build Space Port or Star Rail' },
+        { label: 'Neuro-Med & Veil', cap: snapshot.needs.coverCap, need: snapshot.needs.coverNeed, fix: 'Build MRI Suite, BCI Lab or Sanctum' },
       ]
-    : [
-        { label: 'Lodging (Beds)', cap: snapshot.needs.lodgingCap, need: snapshot.needs.lodgingNeed, fix: 'Build Quarters' },
-        { label: 'Rations (Dining)', cap: snapshot.needs.rationCap, need: snapshot.needs.rationNeed, fix: 'Build Mess Hall' },
-        { label: 'Utilities / O₂', cap: snapshot.needs.utilityCap, need: snapshot.needs.utilityNeed, fix: 'Build Utilities Bay' },
-        { label: 'Cover / Security', cap: snapshot.needs.coverCap, need: snapshot.needs.coverNeed, fix: 'Build Command Center' },
-      ];
+    : isTier2
+      ? [
+          { label: 'Berths & Suites', cap: snapshot.needs.lodgingCap, need: snapshot.needs.lodgingNeed, fix: 'Build Iron Berths or Silk Suites' },
+          { label: 'Canteen & Orchids', cap: snapshot.needs.rationCap, need: snapshot.needs.rationNeed, fix: 'Build Worm Nursery or Banquet' },
+          { label: 'Thermal & Scrubbers', cap: snapshot.needs.utilityCap, need: snapshot.needs.utilityNeed, fix: 'Build Thermal Vent Bay' },
+          { label: 'Dominion Veil', cap: snapshot.needs.coverCap, need: snapshot.needs.coverNeed, fix: 'Build Mind-Veil Salon or Dais' },
+        ]
+      : [
+          { label: 'Lodging (Beds)', cap: snapshot.needs.lodgingCap, need: snapshot.needs.lodgingNeed, fix: 'Build Quarters' },
+          { label: 'Rations (Dining)', cap: snapshot.needs.rationCap, need: snapshot.needs.rationNeed, fix: 'Build Mess Hall' },
+          { label: 'Utilities / O₂', cap: snapshot.needs.utilityCap, need: snapshot.needs.utilityNeed, fix: 'Build Utilities Bay' },
+          { label: 'Cover / Security', cap: snapshot.needs.coverCap, need: snapshot.needs.coverNeed, fix: 'Build Command Center' },
+        ];
 
   const surplusMw = Math.max(0, snapshot.powerProduced - snapshot.powerUsed);
-  const cmdType = isTier2 ? 'ie_throne_ops' : 'command';
+  const cmdType: RoomType = isCosmicTier ? 'd3_ophanim_sanctum' : isTier2 ? 'ie_throne_ops' : 'command';
   const cmdCount = sim.rooms.filter((r) => r.type === cmdType && r.powered).length;
-  const projectedGrant = cmdCount * (isTier2 ? 1200 : 420);
+  const projectedGrant = cmdCount * (isCosmicTier ? 3200 : isTier2 ? 1200 : 420);
   const projectedGross =
     snapshot.dailyRoomRevenue +
     snapshot.dailyBookingRevenue +
     snapshot.dailyEnergyIncome +
+    snapshot.dailySupplyRevenue +
     projectedGrant;
   const projectedNet = projectedGross - snapshot.dailyUpkeep;
-  const grantAmount = isTier2 ? 4800 + cmdCount * 1600 : 1600 + cmdCount * 500;
+  const grantAmount = isCosmicTier ? 12000 + cmdCount * 4000 : isTier2 ? 4800 + cmdCount * 1600 : 1600 + cmdCount * 500;
   const grantCooldownSec = Math.max(0, Math.ceil(sim.grantCooldown));
 
   const ledgerDays = snapshot.ledger.slice(-8);
   const maxAbsNet = Math.max(500, ...ledgerDays.map((d) => Math.abs(d.net)));
 
   const roomRevenueRows = [...sim.rooms]
-    .filter((r) => r.type !== 'lobby' && r.type !== 'hallway' && r.type !== 'ie_lobby' && r.type !== 'ie_corridor')
+    .filter((r) => !['lobby', 'hallway', 'ie_lobby', 'ie_corridor', 'd3_lobby', 'd3_corridor'].includes(r.type))
     .sort((a, b) => b.totalRevenue - a.totalRevenue);
 
   const pendingBookings = snapshot.bookings.filter((b) => b.status === 'pending');
   const activeBookings = snapshot.bookings.filter((b) => b.status !== 'pending');
 
-  const tierSpeciesOrder: SpeciesType[] = isTier2
-    ? ['worker', 'grey', 'reptilian', 'tall_white', 'atlantean', 'noble', 'crystalline', 'mycelian']
-    : ['operative', 'scientist', 'grey', 'reptilian'];
+  const tierSpeciesOrder: SpeciesType[] = isCosmicTier
+    ? [
+        'aqueous',
+        'foam_hominoid',
+        'star_weird',
+        'ophanim',
+        'geometric_archon',
+        'vampiric_antimatter',
+        'chrono_spider',
+        'demon_scribe',
+        'living_river',
+        'living_scroll',
+        'living_star',
+        'synthesis_being',
+      ]
+    : isTier2
+      ? ['worker', 'grey', 'reptilian', 'tall_white', 'atlantean', 'noble', 'crystalline', 'mycelian']
+      : ['operative', 'scientist', 'grey', 'reptilian'];
 
   const effectiveFilter =
     rosterFilter === 'all' || tierSpeciesOrder.includes(rosterFilter) ? rosterFilter : 'all';
@@ -180,7 +268,25 @@ export function OpsConsole({
       ? snapshot.agentsSummary
       : snapshot.agentsSummary.filter((a) => a.species === effectiveFilter);
 
-  const bioOptions = isTier2 ? TIER2_BIO_PRINT_OPTIONS : TIER1_BIO_PRINT_OPTIONS;
+  const bioOptions = isCosmicTier
+    ? TIER3_BIO_PRINT_OPTIONS
+    : isTier2
+      ? TIER2_BIO_PRINT_OPTIONS
+      : TIER1_BIO_PRINT_OPTIONS;
+
+  const wikiRoomList = getBuildableOrderForTier(snapshot.tier);
+  const filteredWikiRooms = wikiRoomList.filter((rt) => {
+    if (!wikiQuery.trim()) return true;
+    const q = wikiQuery.toLowerCase();
+    const def = getThemedRoomDef(rt, snapshot.tier);
+    const art = getWikiArticle(rt);
+    return (
+      def.name.toLowerCase().includes(q) ||
+      art.title.toLowerCase().includes(q) ||
+      art.field.toLowerCase().includes(q) ||
+      art.theorySummary.toLowerCase().includes(q)
+    );
+  });
 
   const setPolicy = <K extends keyof BasePolicies>(key: K, value: BasePolicies[K]) => {
     sim.setPolicy(key, value);
@@ -189,17 +295,17 @@ export function OpsConsole({
 
   return (
     <aside
-      className="fixed top-13 bottom-0 right-0 z-30 w-full max-w-[390px] bg-[#101216]/96 backdrop-blur-md border-l border-[#D4A24E]/35 shadow-2xl flex flex-col text-[#EFE7D5] safe-pb safe-pr"
+      className="fixed top-13 bottom-0 right-0 z-30 w-full max-w-[420px] bg-[#101216]/96 backdrop-blur-md border-l border-[#D4A24E]/35 shadow-2xl flex flex-col text-[#EFE7D5] safe-pb safe-pr"
       aria-label="Facility Management Console"
     >
       {/* Header */}
       <div className="px-4 py-3 border-b border-[#D4A24E]/22 flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-semibold tracking-wide text-[#EAB656]" style={{ fontFamily: 'var(--font-display)' }}>
-            {isTier2 ? 'Inner Earth Management' : 'Facility Management'}
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold tracking-wide text-[#EAB656] truncate" style={{ fontFamily: 'var(--font-display)' }}>
+            {cfg.name} Console
           </h2>
           <p className="text-[11px] text-[#9C9486]">
-            Day {snapshot.day} · {snapshot.population} on site · {snapshot.satisfaction}% satisfaction
+            Tier {snapshot.tier} · Day {snapshot.day} · {snapshot.population} beings · {snapshot.satisfaction}% sat
           </p>
         </div>
         <button
@@ -212,23 +318,23 @@ export function OpsConsole({
       </div>
 
       {/* Tab Bar */}
-      <nav className="grid grid-cols-6 border-b border-[#D4A24E]/22 bg-[#0C0E12]">
+      <nav className="grid grid-cols-8 border-b border-[#D4A24E]/22 bg-[#0C0E12]">
         {tabs.map((item) => {
           const active = tab === item.id;
           return (
             <button
               key={item.id}
               onClick={() => onTabChange(item.id)}
-              className={`py-2.5 px-1 text-[11px] font-medium flex flex-col items-center justify-center gap-1 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+              className={`py-2 px-0.5 text-[9.5px] font-medium flex flex-col items-center justify-center gap-1 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                 active
                   ? 'border-[#EAB656] text-[#F5CC70] bg-[#161920]'
                   : 'border-transparent text-[#9C9486] hover:text-[#E5DAC5]'
               }`}
             >
-              <span className="flex items-center gap-1">
+              <span className="flex items-center gap-0.5">
                 {item.icon}
                 {item.count ? (
-                  <span className="font-mono text-[10px] tabular-nums text-[#2DD4BF]">{item.count}</span>
+                  <span className="font-mono text-[8.5px] tabular-nums text-[#2DD4BF]">{item.count}</span>
                 ) : null}
               </span>
               <span>{item.label}</span>
@@ -241,16 +347,54 @@ export function OpsConsole({
       <div className="flex-1 overflow-y-auto p-4 space-y-5">
         {tab === 'goals' && (
           <>
+            {snapshot.nextTier && snapshot.tierDescentGoal > 0 && (
+              <section className="p-3 rounded bg-[#111C22] border border-[#2DD4BF]/35 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#5EEAD4]">
+                    Next Stratum: Tier {snapshot.nextTier} ({getTierConfig(snapshot.nextTier).name})
+                  </span>
+                  <span className="font-mono tabular-nums text-[10px] text-[#EAB656]">
+                    {Math.min(100, Math.round((snapshot.credits / snapshot.tierDescentGoal) * 100))}%
+                  </span>
+                </div>
+                <div className="h-1.5 bg-[#0A1014] rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-[#2DD4BF] transition-all"
+                    style={{ width: `${Math.min(100, (snapshot.credits / snapshot.tierDescentGoal) * 100)}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-[#9C9486] font-mono tabular-nums">
+                  <span>
+                    {snapshot.credits.toLocaleString()} / {snapshot.tierDescentGoal.toLocaleString()} {cur}
+                  </span>
+                  {snapshot.canDescendToNext && onRequestDescent && (
+                    <button
+                      onClick={onRequestDescent}
+                      className="px-2 py-0.5 rounded bg-[#2DD4BF] text-[#042F2E] font-sans font-semibold cursor-pointer hover:bg-[#5EEAD4]"
+                    >
+                      Descend Now
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+
             <section className="space-y-1.5 pb-4 border-b border-[#D4A24E]/18">
               <h3 className="text-xs font-semibold text-[#EAB656]">
-                {isTier2 ? 'Inner Earth Economy & Power' : 'How to Make Credits & Energy'}
+                {isCosmicTier ? cfg.subtitle : isTier2 ? 'Inner Earth Economy & Power' : 'How to Make Credits & Energy'}
               </h3>
               <ul className="space-y-1 text-[11px] text-[#BFB5A3] leading-relaxed">
-                {isTier2 ? (
+                {isCosmicTier ? (
+                  <>
+                    <li>1. Dimension Markets & Stargates cycle 10 animated realms for surging visitor payouts.</li>
+                    <li>2. Duplicate rooms trigger 2× and 3× repeat-match directives for rapid {cur} milestones.</li>
+                    <li>3. Power advances from Singularities & Foam Hominoids to Vampiric Antimatter & Dyson-Kythera.</li>
+                  </>
+                ) : isTier2 ? (
                   <>
                     <li>1. Base 1 passively remits simulated net income at a 10:1 {cur} exchange rate.</li>
                     <li>2. Progress power from Free Energy to Dark Energy to the Paradox Rift Singularity.</li>
-                    <li>3. Balance lower-caste Worm Nurseries & Buffets with Armani Atelier Labs & Poison Orchids.</li>
+                    <li>3. Print all 8 exotic beings across Bio-Printers and expand 2X–4X megachambers.</li>
                   </>
                 ) : (
                   <>
@@ -294,22 +438,33 @@ export function OpsConsole({
                   );
                 })}
               </div>
-              <div className="pt-3 border-t border-[#D4A24E]/15 grid grid-cols-4 gap-2 text-center font-mono tabular-nums">
-                <div className="p-1.5 rounded bg-[#14171D]">
-                  <div className="text-[10px] font-sans text-[#9C9486]">{isTier2 ? 'Larvae' : 'Food'}</div>
-                  <div className="text-xs font-semibold text-[#4ADE80]">{snapshot.supplies.food}</div>
+              <div className="pt-3 border-t border-[#D4A24E]/15 space-y-2">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="text-[#BFB5A3] font-medium">Supply Chain Stockpiles</span>
+                  <button
+                    onClick={() => onTabChange('supply')}
+                    className="text-[#2DD4BF] hover:text-[#5EEAD4] font-semibold cursor-pointer"
+                  >
+                    Sell &amp; Route →
+                  </button>
                 </div>
-                <div className="p-1.5 rounded bg-[#14171D]">
-                  <div className="text-[10px] font-sans text-[#9C9486]">{isTier2 ? 'Nectar' : 'Snacks'}</div>
-                  <div className="text-xs font-semibold text-[#34D399]">{snapshot.supplies.snacks}</div>
-                </div>
-                <div className="p-1.5 rounded bg-[#14171D]">
-                  <div className="text-[10px] font-sans text-[#9C9486]">Parts</div>
-                  <div className="text-xs font-semibold text-[#67E8F9]">{snapshot.supplies.parts}</div>
-                </div>
-                <div className="p-1.5 rounded bg-[#14171D]">
-                  <div className="text-[10px] font-sans text-[#9C9486]">Pairs</div>
-                  <div className="text-xs font-semibold text-[#F472B6]">{snapshot.supplies.pairedCouples}</div>
+                <div className="grid grid-cols-4 gap-1.5 text-center font-mono tabular-nums">
+                  {SUPPLY_KEYS.map((key) => {
+                    const meta = SUPPLY_CATALOG[key];
+                    const name = isCosmicTier ? meta.tier3Label : isTier2 ? meta.tier2Label : meta.label;
+                    return (
+                      <div key={key} className="p-1.5 rounded bg-[#14171D] border border-white/5">
+                        <div className="text-[9.5px] font-sans text-[#9C9486] truncate">{name}</div>
+                        <div className="text-xs font-semibold" style={{ color: meta.accentHex }}>
+                          {Math.floor(snapshot.supplies[key] ?? 0)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div className="p-1.5 rounded bg-[#14171D] border border-white/5">
+                    <div className="text-[9.5px] font-sans text-[#9C9486]">Pairs</div>
+                    <div className="text-xs font-semibold text-[#F472B6]">{snapshot.supplies.pairedCouples}</div>
+                  </div>
                 </div>
               </div>
               <div className="space-y-1">
@@ -376,18 +531,164 @@ export function OpsConsole({
           </>
         )}
 
+        {tab === 'supply' && (() => {
+          const surplusPayout = SUPPLY_KEYS.reduce((sum, key) => {
+            const excess = Math.max(0, Math.floor((snapshot.supplies[key] ?? 0) - 12));
+            return sum + excess * (snapshot.supplyMarketPrices[key] ?? 0);
+          }, 0);
+          const hotMeta = SUPPLY_CATALOG[snapshot.hotSupply];
+          const hotLabel = isCosmicTier ? hotMeta.tier3Label : isTier2 ? hotMeta.tier2Label : hotMeta.label;
+          return (
+            <div className="space-y-4">
+              <section className="p-3 rounded bg-[#131922] border border-[#2DD4BF]/35 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#5EEAD4]">
+                    <TrendingUp className="w-3.5 h-3.5" />
+                    <span>Day {snapshot.day} Supply Exchange</span>
+                  </div>
+                  <span className="text-[10px] font-mono text-[#EAB656]">
+                    Today: +{snapshot.dailySupplyRevenue.toLocaleString()} {cur}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[11px] bg-[#0D1117] px-2.5 py-1.5 rounded border border-white/5">
+                  <span className="text-[#BFB5A3]">
+                    Hot Demand: <strong style={{ color: hotMeta.accentHex }}>{hotLabel}</strong>
+                  </span>
+                  <span className="font-mono text-[#FBBF24]">
+                    {(snapshot.supplyMarketPrices[snapshot.hotSupply] ?? 0).toLocaleString()} {cur}/unit (+45%)
+                  </span>
+                </div>
+                <button
+                  onClick={() => {
+                    sim.sellAllSurplus(12);
+                    onSync();
+                  }}
+                  className="w-full py-2 px-3 rounded text-xs font-semibold bg-[#2DD4BF] text-[#042F2E] hover:bg-[#5EEAD4] transition-colors cursor-pointer flex items-center justify-between"
+                >
+                  <span>Sell All Surplus (Keep 12 Reserve)</span>
+                  <span className="font-mono tabular-nums">+{surplusPayout.toLocaleString()} {cur}</span>
+                </button>
+                <p className="text-[10px] text-[#9C9486] leading-snug">
+                  Producers automatically feed other constructables for a +30% stocked payout &amp; +happiness bonus, or sell excess directly into the market.
+                </p>
+              </section>
+
+              <section className="space-y-2.5">
+                {SUPPLY_KEYS.map((key: SupplyKey) => {
+                  const meta = SUPPLY_CATALOG[key];
+                  const label = isCosmicTier ? meta.tier3Label : isTier2 ? meta.tier2Label : meta.label;
+                  const stock = Math.floor(snapshot.supplies[key] ?? 0);
+                  const unitPrice = snapshot.supplyMarketPrices[key] ?? meta.basePrice;
+                  const isHot = snapshot.hotSupply === key;
+                  const autoSell = Boolean(snapshot.autoSellSupplies[key]);
+                  const producerCount = sim.rooms.filter(
+                    (r) => r.inventory?.role === 'producer' && (r.inventory.produces?.includes(key) || r.inventory.supplyType === key)
+                  ).length;
+                  const consumerCount = sim.rooms.filter(
+                    (r) => r.inventory?.role === 'consumer' && r.inventory.supplyType === key
+                  ).length;
+                  const batchQty = Math.min(5, stock);
+                  return (
+                    <div
+                      key={key}
+                      className={`p-2.5 rounded bg-[#14171D] border space-y-2 ${
+                        isHot ? 'border-[#EAB656]/55' : 'border-[#D4A24E]/20'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: meta.accentHex }} />
+                            <span className="text-xs font-semibold text-[#EFE7D5] truncate">{label}</span>
+                            {isHot && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#EAB656]/20 text-[#FBBF24] text-[9px] font-mono">
+                                HOT +45%
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-[#9C9486] mt-0.5">
+                            Producers: <strong className="text-[#2DD4BF]">{producerCount}</strong> · Fulfills: <strong className="text-[#EAB656]">{consumerCount} rooms</strong>
+                          </div>
+                        </div>
+                        <div className="text-right font-mono tabular-nums shrink-0">
+                          <div className="text-xs font-semibold text-[#EFE7D5]">{stock}/99</div>
+                          <div className="text-[10px] text-[#EAB656]">{unitPrice.toLocaleString()} {cur}/ea</div>
+                        </div>
+                      </div>
+
+                      <div className="h-1.5 bg-[#0C0E12] rounded-full overflow-hidden">
+                        <div
+                          className="h-full transition-all"
+                          style={{ width: `${Math.min(100, Math.round((stock / 99) * 100))}%`, backgroundColor: meta.accentHex }}
+                        />
+                      </div>
+
+                      <div className="text-[10px] text-[#9C9486] leading-snug">
+                        <span className="text-[#BFB5A3]">Source:</span> {meta.producedByHint} · <span className="text-[#BFB5A3]">Needs:</span> {meta.neededByHint}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 pt-0.5">
+                        <button
+                          onClick={() => {
+                            sim.sellSupply(key, 5);
+                            onSync();
+                          }}
+                          disabled={stock <= 0}
+                          className={`px-2 py-1 rounded text-[10px] font-semibold font-mono cursor-pointer transition-colors ${
+                            stock > 0
+                              ? 'bg-[#1F2937] border border-[#D4A24E]/35 text-[#F5CC70] hover:bg-[#D4A24E]/20'
+                              : 'bg-[#191C22] text-[#5F584E] cursor-not-allowed'
+                          }`}
+                        >
+                          Sell {batchQty || 5} (+{(batchQty * unitPrice).toLocaleString()})
+                        </button>
+                        <button
+                          onClick={() => {
+                            sim.sellSupply(key, stock);
+                            onSync();
+                          }}
+                          disabled={stock <= 0}
+                          className={`px-2 py-1 rounded text-[10px] font-semibold font-mono cursor-pointer transition-colors ${
+                            stock > 0
+                              ? 'bg-[#0F2422] border border-[#2DD4BF]/35 text-[#5EEAD4] hover:bg-[#2DD4BF]/20'
+                              : 'bg-[#191C22] text-[#5F584E] cursor-not-allowed'
+                          }`}
+                        >
+                          Sell All
+                        </button>
+                        <label className="ml-auto flex items-center gap-1 text-[10px] text-[#BFB5A3] cursor-pointer whitespace-nowrap">
+                          <input
+                            type="checkbox"
+                            checked={autoSell}
+                            onChange={() => {
+                              sim.toggleAutoSellSupply(key);
+                              onSync();
+                            }}
+                            className="accent-[#2DD4BF] cursor-pointer"
+                          />
+                          <span>Auto &gt;24</span>
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            </div>
+          );
+        })()}
+
         {tab === 'accounting' && (
           <>
-            {(isTier2 || snapshot.tier2Unlocked) && (
+            {snapshot.tier >= 2 && (
               <section className="p-3 rounded bg-[#141922] border border-[#2DD4BF]/30 space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#5EEAD4]">Base 1 Passive Remittance (1:10)</span>
+                  <span className="font-semibold text-[#5EEAD4]">Upper Base Passive Remittance (1:10)</span>
                   <span className="font-mono tabular-nums text-[#EAB656]">
-                    +{snapshot.upperBaseRemittancePerDay.toLocaleString()} IE/day
+                    +{snapshot.upperBaseRemittancePerDay.toLocaleString()} {cur}/day
                   </span>
                 </div>
                 <p className="text-[11px] text-[#9C9486] leading-snug">
-                  Simulated Base 1 net ({snapshot.upperBaseSimulatedDailyNet.toLocaleString()} CR/day) transfers passively with zero CPU overhead. Total remitted: <span className="font-mono text-[#EFE7D5]">{snapshot.upperBaseTotalRemitted.toLocaleString()} IE</span>.
+                  Simulated upper strata ({snapshot.upperBaseSimulatedDailyNet.toLocaleString()}/day) remit passively with zero CPU overhead. Total remitted: <span className="font-mono text-[#EFE7D5]">{snapshot.upperBaseTotalRemitted.toLocaleString()} {cur}</span>.
                 </p>
               </section>
             )}
@@ -400,9 +701,11 @@ export function OpsConsole({
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-y-1.5 text-xs font-mono tabular-nums pt-1">
-                <span className="font-sans text-[#BFB5A3]">Room & Visit Revenue</span>
+                <span className="font-sans text-[#BFB5A3]">Room &amp; Visit Revenue</span>
                 <span className="text-right text-[#EFE7D5]">+{snapshot.dailyRoomRevenue.toLocaleString()} {cur}</span>
-                <span className="font-sans text-[#BFB5A3]">Bookings & Grants</span>
+                <span className="font-sans text-[#BFB5A3]">Supply Chain Sales</span>
+                <span className="text-right text-[#4ADE80]">+{snapshot.dailySupplyRevenue.toLocaleString()} {cur}</span>
+                <span className="font-sans text-[#BFB5A3]">Bookings &amp; Grants</span>
                 <span className="text-right text-[#2DD4BF]">+{snapshot.dailyBookingRevenue.toLocaleString()} {cur}</span>
                 <span className="font-sans text-[#BFB5A3]">Energy Surplus Export</span>
                 <span className="text-right text-[#60A5FA]">+{snapshot.dailyEnergyIncome.toLocaleString()} {cur}</span>
@@ -495,13 +798,13 @@ export function OpsConsole({
               <h3 className="text-xs font-semibold text-[#EFE7D5]">Revenue by Chamber</h3>
               <div className="divide-y divide-[#D4A24E]/12 border-t border-b border-[#D4A24E]/12 text-[11px]">
                 {roomRevenueRows.map((r) => {
-                  const def = ROOM_CATALOG[r.type];
+                  const def = getThemedRoomDef(r.type, snapshot.tier);
                   return (
                     <div key={r.id} className="py-2 flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <div className="text-[#EFE7D5] truncate">{def.shortName}</div>
                         <div className="text-[10px] text-[#8E8678] font-mono tabular-nums">
-                          L{floorLabels[r.floor] ?? r.floor} · Tier {r.level} · {r.totalVisits} visits
+                          L{floorLabels[r.floor] ?? r.floor} · Lv {r.level} · {r.totalVisits} visits
                         </div>
                       </div>
                       <span className="font-mono tabular-nums text-[#EAB656] shrink-0">
@@ -745,13 +1048,15 @@ export function OpsConsole({
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-[#EFE7D5] flex items-center gap-1.5">
                     <FlaskConical className="w-3.5 h-3.5 text-[#2DD4BF]" />
-                    {isTier2 ? 'Atelier Tank: Print Resident' : 'Bio Lab: Print New Life'}
+                    {isCosmicTier ? 'Star Printer: Print Being' : isTier2 ? 'Atelier Tank: Print Resident' : 'Bio Lab: Print New Life'}
                   </span>
                   <span className="text-[10px] font-mono tabular-nums text-[#9C9486]">
                     {snapshot.bioLabCount === 0
-                      ? isTier2
-                        ? 'Needs Atelier Lab'
-                        : 'Needs Bio Lab'
+                      ? isCosmicTier
+                        ? 'Needs Printer/Sanctum'
+                        : isTier2
+                          ? 'Needs Atelier/Med Bay'
+                          : 'Needs Bio Lab'
                       : snapshot.bioPrintCooldown > 0
                         ? `Cooling ${snapshot.bioPrintCooldown}s`
                         : 'Ready'}
@@ -871,16 +1176,16 @@ export function OpsConsole({
           <div className="space-y-3">
             <div className="pb-2 border-b border-[#D4A24E]/18">
               <h3 className="text-xs font-semibold text-[#EAB656]">
-                {isTier2 ? 'Inner Earth Diplomatic & Optical Archives' : 'Surface & Mantle Chronicles'}
+                {isCosmicTier ? `${cfg.name} Archives` : isTier2 ? 'Inner Earth Diplomatic & Optical Archives' : 'Surface & Mantle Chronicles'}
               </h3>
               <p className="text-[11px] text-[#9C9486] mt-0.5">
-                Classified field dossiers on Atlantean Sea-Gates, Tall White photonic labs, and Inner Crust castes.
+                Classified dossiers spanning Surface Outposts, Inner Earth Castes, and Dimensions 3 through 10.
               </p>
             </div>
             <div className="space-y-3">
               {LORE_ENTRIES.filter((entry) => entry.tier <= snapshot.tier).map((entry) => {
                 const roomBuilt = entry.unlockRoom ? sim.rooms.some((r) => r.type === entry.unlockRoom) : false;
-                const roomName = entry.unlockRoom ? ROOM_CATALOG[entry.unlockRoom].shortName : null;
+                const roomName = entry.unlockRoom ? getThemedRoomDef(entry.unlockRoom, snapshot.tier).shortName : null;
                 return (
                   <article
                     key={entry.id}
@@ -910,6 +1215,116 @@ export function OpsConsole({
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {tab === 'wiki' && (
+          <div className="space-y-3">
+            <div className="pb-2 border-b border-[#D4A24E]/18 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-[#EAB656] flex items-center gap-1.5">
+                  <BookMarked className="w-3.5 h-3.5" />
+                  Theoretical Encyclopedia
+                </h3>
+                {focusedWikiRoom && onClearFocusedWiki && (
+                  <button
+                    onClick={onClearFocusedWiki}
+                    className="text-[10px] text-[#2DD4BF] hover:underline cursor-pointer"
+                  >
+                    Show all ({wikiRoomList.length})
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-[#9C9486]">
+                Real-world physics, engineering, and philosophy behind every Tier {snapshot.tier} structure, with links to Wikipedia.
+              </p>
+              {!focusedWikiRoom && (
+                <input
+                  type="search"
+                  value={wikiQuery}
+                  onChange={(e) => setWikiQuery(e.target.value)}
+                  placeholder="Filter devices or theories..."
+                  className="w-full px-2.5 py-1.5 rounded bg-[#0C0E12] border border-[#D4A24E]/28 text-xs text-[#EFE7D5] placeholder:text-[#6E675C] focus:outline-none focus:border-[#EAB656]"
+                />
+              )}
+            </div>
+
+            {focusedWikiRoom && (() => {
+              const def = getThemedRoomDef(focusedWikiRoom, snapshot.tier);
+              const art = getWikiArticle(focusedWikiRoom);
+              return (
+                <article className="p-3.5 rounded bg-[#F5F2EA] text-[#1D2024] border border-[#D4A24E]/45 space-y-2.5 shadow-inner">
+                  <div className="border-b border-[#CFC9BA] pb-2">
+                    <div className="text-[10px] uppercase tracking-wider font-mono text-[#525866]">
+                      {art.field} · Tier {snapshot.tier} Archive
+                    </div>
+                    <h4 className="text-base font-serif font-bold text-[#111317] mt-0.5 leading-tight">
+                      {art.title}
+                    </h4>
+                    <div className="text-[11px] text-[#4B5563] mt-0.5">
+                      Device: <span className="font-semibold text-[#111317]">{def.name}</span>
+                    </div>
+                  </div>
+                  <p className="text-xs leading-relaxed text-[#262A30]">{art.theorySummary}</p>
+                  <div className="p-2.5 rounded bg-[#E9E4D8] border-l-2 border-[#B45309] text-[11px] leading-relaxed text-[#37302A]">
+                    <span className="font-semibold text-[#92400E]">Field Extrapolation: </span>
+                    {art.alienTwist}
+                  </div>
+                  <a
+                    href={art.wikiUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4ED8] hover:underline"
+                  >
+                    <span>Read “{art.wikiTitle}” on Wikipedia</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </article>
+              );
+            })()}
+
+            {!focusedWikiRoom && (
+              <div className="space-y-2.5">
+                {filteredWikiRooms.map((rt) => {
+                  const def = getThemedRoomDef(rt, snapshot.tier);
+                  const art = getWikiArticle(rt);
+                  return (
+                    <article
+                      key={rt}
+                      className="p-3 rounded bg-[#F5F2EA] text-[#1D2024] border border-[#D4A24E]/35 space-y-1.5"
+                    >
+                      <div className="flex items-start justify-between gap-2 border-b border-[#D5CEBF] pb-1.5">
+                        <div className="min-w-0">
+                          <div className="text-[9px] uppercase tracking-wider font-mono text-[#5B6270]">
+                            {art.field}
+                          </div>
+                          <h4 className="text-xs font-serif font-bold text-[#111317] leading-snug">
+                            {art.title}
+                          </h4>
+                        </div>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#E4DEC9] text-[#453924] shrink-0">
+                          {def.shortName}
+                        </span>
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-[#2A2E35]">{art.theorySummary}</p>
+                      <p className="text-[10px] leading-snug text-[#6B4F1D] italic">{art.alienTwist}</p>
+                      <a
+                        href={art.wikiUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1D4ED8] hover:underline pt-0.5"
+                      >
+                        <span>Wikipedia: {art.wikiTitle}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </article>
+                  );
+                })}
+                {filteredWikiRooms.length === 0 && (
+                  <p className="py-4 text-xs text-[#9C9486] text-center">No matching theory articles.</p>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

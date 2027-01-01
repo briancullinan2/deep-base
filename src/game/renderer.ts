@@ -3,6 +3,7 @@ import {
   Agent,
   BaseTier,
   ElevatorShaft,
+  DIMENSION_REALMS,
   FLOOR_H,
   FLOOR_SLAB_H,
   GRID_COLS,
@@ -13,9 +14,12 @@ import {
   SceneryActor,
   SpeciesType,
   TIER2_ART,
+  TIER3_ART,
   TILE_W,
   TierLayoutConfig,
   ToolType,
+  getElevatorStyle,
+  getThemedRoomDef,
   getTierConfig,
 } from './types';
 
@@ -63,10 +67,38 @@ type ActorPose =
   | { kind: 'queue'; x: number; y: number; facing: -1 | 1 }
   | { kind: 'flash_handler'; x: number; y: number; facing: -1 | 1; flashing: boolean };
 
+const PORTAL_BACKDROP_PATHS: string[] = [
+  TIER3_ART.tropicalLaserSunSky,
+  TIER3_ART.dimensionMarket,
+  TIER3_ART.spaceportAqueous,
+  TIER3_ART.themeParkMed,
+  TIER2_ART.innerEarthSky,
+  TIER2_ART.atlanteanAtrium,
+  TIER2_ART.photonicSim,
+  TIER2_ART.poisonOrchids,
+  TIER2_ART.darkChaoticPower,
+  TIER2_ART.armaniLab,
+];
+
 export class BaseRenderer {
   private rockPatternT1: CanvasPattern | null = null;
   private rockPatternT2: CanvasPattern | null = null;
   private roomImages: Map<string, HTMLImageElement> = new Map();
+  private portalScratchCanvas: HTMLCanvasElement | null = null;
+  private portalScratchCtx: CanvasRenderingContext2D | null = null;
+
+  private isPortalRoomType(type: RoomType): boolean {
+    return (
+      type === 'd3_portal_gate' ||
+      type === 'd3_dim_market' ||
+      type === 'd3_universe_exchange' ||
+      type === 'd3_stargate_bazaar' ||
+      type === 'ie_atlantean_embassy' ||
+      type === 'ie_chaos_reactor' ||
+      type === 'ie_photonic_sim' ||
+      type === 'aether'
+    );
+  }
 
   private getRoomImage(path?: string): HTMLImageElement | null {
     if (!path) return null;
@@ -202,8 +234,10 @@ export class BaseRenderer {
 
     const t = sim.simTime;
 
-    // 1. Upper Horizon: Mountain Surface (Tier 1) or Hollow Inner Earth Cavern + Reptilians (Tier 2)
-    if (sim.tier === 2) {
+    // 1. Upper Horizon: Surface (T1), Inner Earth Cavern (T2), or Tropical Laser-Sun Garden & Cosmic Realms (T3–T10)
+    if (sim.tier >= 3) {
+      this.drawCosmicGardenScenery(ctx, sim.sceneryActors, t, cfg, worldW);
+    } else if (sim.tier === 2) {
       this.drawInnerEarthScenery(ctx, sim.sceneryActors, t, cfg, worldW);
     } else {
       this.drawSurfaceSkyAndMountains(ctx, sim.hour, t, worldW);
@@ -318,6 +352,124 @@ export class BaseRenderer {
     ctx.fillRect(-160, WORLD_SURFACE_Y - 14, worldW + 320, 2.5);
 
     // Animated Reptilians & Nobles strolling along the Inner Earth cavern promenade!
+    for (const actor of sceneryActors) {
+      this.drawSceneryReptilian(ctx, actor, WORLD_SURFACE_Y - 13, t, cfg);
+    }
+
+    // Subtle cruising ships across Inner Earth cavern skies using screen-blended HD sprites
+    this.drawCruisingShips(ctx, worldW, t, 2);
+  }
+
+  private drawCruisingShips(
+    ctx: CanvasRenderingContext2D,
+    worldW: number,
+    t: number,
+    tier: BaseTier
+  ): void {
+    const ophanimImg = this.getRoomImage(TIER3_ART.shipOphanim);
+    const aqueousImg = this.getRoomImage(TIER3_ART.shipAqueous);
+    const count = tier >= 3 ? 5 : 2;
+    for (let i = 0; i < count; i += 1) {
+      const dir = i % 2 === 0 ? 1 : -1;
+      const speed = 64 + i * 22;
+      const span = worldW + 900;
+      const rawX = ((t * speed + i * 740) % span) - 450;
+      const sx = dir === 1 ? rawX : worldW - rawX;
+      const sy = WORLD_SURFACE_Y - 165 - (i % 3) * 95 + Math.sin(t * 1.4 + i) * 14;
+      const img = i % 2 === 0 ? ophanimImg : aqueousImg;
+      const sw = tier >= 3 ? 190 + (i % 2) * 55 : 150;
+      const sh = sw * 0.56;
+      if (img) {
+        ctx.save();
+        ctx.translate(sx, sy);
+        if (dir === -1) ctx.scale(-1, 1);
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = 0.92;
+        ctx.drawImage(img, -sw * 0.5, -sh * 0.5, sw, sh);
+        ctx.restore();
+      }
+    }
+  }
+
+  private drawCosmicGardenScenery(
+    ctx: CanvasRenderingContext2D,
+    sceneryActors: SceneryActor[],
+    t: number,
+    cfg: TierLayoutConfig,
+    worldW: number
+  ): void {
+    const padX = 960;
+    const x0 = -padX;
+    const w = worldW + padX * 2;
+    const skyTop = -640;
+    const skyBottom = WORLD_SURFACE_Y + 40;
+
+    ctx.fillStyle = '#07191A';
+    ctx.fillRect(x0, skyTop, w, skyBottom - skyTop);
+
+    const skyImg = this.getRoomImage(TIER3_ART.tropicalLaserSunSky);
+    if (skyImg) {
+      ctx.save();
+      ctx.filter = cfg.skyFilter || 'none';
+      this.drawCoverImage(ctx, skyImg, -360, -540, worldW + 720, WORLD_SURFACE_Y + 540);
+      ctx.restore();
+    }
+
+    // Tier 4–10 curated atmospheric color grading
+    if (cfg.skyOverlay) {
+      ctx.fillStyle = cfg.skyOverlay;
+      ctx.fillRect(x0, skyTop, w, skyBottom - skyTop);
+    }
+
+    // Overhead Laser generating the Artificial Sun!
+    const sunX = worldW * 0.5;
+    const sunY = WORLD_SURFACE_Y - 335;
+    const pulse = 0.85 + 0.15 * Math.sin(t * 2.6);
+    const sunGlow = ctx.createRadialGradient(sunX, sunY, 18, sunX, sunY, 260 * pulse);
+    sunGlow.addColorStop(0, 'rgba(255, 253, 224, 0.96)');
+    sunGlow.addColorStop(0.24, 'rgba(253, 224, 71, 0.65)');
+    sunGlow.addColorStop(0.55, 'rgba(45, 212, 191, 0.22)');
+    sunGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(x0, skyTop, w, skyBottom - skyTop);
+
+    // Focusing laser emitters sculpting the sun sphere
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let k = -2; k <= 2; k += 1) {
+      const ex = sunX + k * 420;
+      const ey = skyTop - 20;
+      const alpha = 0.22 + 0.14 * Math.sin(t * 5 + k * 1.1);
+      ctx.strokeStyle = k === 0 ? `rgba(254,240,138,${alpha + 0.2})` : `rgba(56,189,248,${alpha})`;
+      ctx.lineWidth = k === 0 ? 6 : 3;
+      ctx.beginPath();
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(sunX, sunY);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Sparkling floating universal pollen / stars
+    for (let i = 0; i < 64; i += 1) {
+      const sx = hashNoise(i * 19.3) * worldW + Math.sin(t * 0.6 + i) * 40;
+      const sy = WORLD_SURFACE_Y - 30 - ((t * 22 + i * 31) % 380);
+      const twinkle = 0.35 + 0.55 * Math.abs(Math.sin(t * 3.1 + i * 0.9));
+      ctx.fillStyle = i % 3 === 0 ? `rgba(253,224,71,${twinkle})` : i % 3 === 1 ? `rgba(94,234,212,${twinkle})` : `rgba(244,114,182,${twinkle})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2 + (i % 3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Lush tropical crystal terrace promenade
+    ctx.fillStyle = '#132A27';
+    ctx.fillRect(-160, WORLD_SURFACE_Y - 14, worldW + 320, 16);
+    ctx.fillStyle = cfg.accentHex;
+    ctx.fillRect(-160, WORLD_SURFACE_Y - 14, worldW + 320, 3);
+
+    // Cruising Ophanim & Aqueous HD Ship Sprites (screen blended, zero black box!)
+    this.drawCruisingShips(ctx, worldW, t, cfg.tier);
+
+    // Patrolling cosmic beings on the sunlit garden terrace
     for (const actor of sceneryActors) {
       this.drawSceneryReptilian(ctx, actor, WORLD_SURFACE_Y - 13, t, cfg);
     }
@@ -630,23 +782,22 @@ export class BaseRenderer {
     ctx.strokeStyle = showStrong ? 'rgba(212, 162, 78, 0.14)' : 'rgba(212, 162, 78, 0.05)';
     ctx.lineWidth = 1;
 
+    ctx.beginPath();
     for (let f = 1; f <= cfg.maxFloor; f += 1) {
       const y = getFloorBaseY(f, cfg);
-      ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(worldW, y);
-      ctx.stroke();
     }
-
     if (showStrong) {
+      const topY = WORLD_SURFACE_Y + cfg.floorH;
+      const botY = getFloorBaseY(cfg.maxFloor, cfg);
       for (let c = 0; c <= cfg.gridCols; c += 1) {
         const x = c * cfg.tileW;
-        ctx.beginPath();
-        ctx.moveTo(x, WORLD_SURFACE_Y + cfg.floorH);
-        ctx.lineTo(x, getFloorBaseY(cfg.maxFloor, cfg));
-        ctx.stroke();
+        ctx.moveTo(x, topY);
+        ctx.lineTo(x, botY);
       }
     }
+    ctx.stroke();
   }
 
   private drawFloorMarkers(ctx: CanvasRenderingContext2D, cfg: TierLayoutConfig): void {
@@ -693,18 +844,35 @@ export class BaseRenderer {
     ctx.fillStyle = '#121318';
     ctx.fillRect(x, y, w, h);
 
-    // IMPORTANT: Placed rooms NEVER render static baked-people plates (def.imagePath).
-    // Only explicit unpopulated empty artwork (def.placedPlatePath) or clean empty procedural interiors render on canvas!
+    // IMPORTANT: Placed rooms render unpopulated empty artwork (placedPlatePath) or clean empty interiors
     const emptyPlate = this.getRoomImage(def.placedPlatePath);
+    const isPortalRoom = this.isPortalRoomType(room.type);
+    const isDimMarket =
+      room.type === 'd3_portal_gate' ||
+      room.type === 'd3_dim_market' ||
+      room.type === 'd3_universe_exchange' ||
+      room.type === 'd3_stargate_bazaar';
 
-    if (emptyPlate) {
+    if (isPortalRoom && room.powered) {
+      // Big rotating portal display behind foreground plate with translucent cutout hole + sparkly phase transitions
+      this.drawRotatingPortalHole(ctx, x, y, w, h, room, emptyPlate, def, cfg, t);
+    } else if (emptyPlate) {
       const cropInset =
         room.type === 'ie_armani_lab' || room.type === 'ie_dark_energy' || room.type === 'ie_chaos_reactor'
           ? 0.16
           : room.type === 'ie_photonic_sim'
             ? 0.12
             : 0;
+      ctx.save();
+      if (isDimMarket && room.powered) ctx.globalAlpha = 0.78;
+      if (cfg.tier >= 4 && room.type.startsWith('d3_')) {
+        ctx.filter = cfg.skyFilter || 'none';
+      }
       this.drawCoverImage(ctx, emptyPlate, x, y, w, h, cropInset);
+      ctx.restore();
+    }
+
+    if (emptyPlate) {
 
       // Subtle atmospheric mood tint so shared plates retain distinct caste/tier identity
       if (room.type === 'ie_bunks' || room.type === 'ie_canteen') {
@@ -738,8 +906,41 @@ export class BaseRenderer {
 
       // Animated moving parts & subtle equipment overlays over clean HD backgrounds
       this.drawEmptyRoomMechanisms(ctx, x, y, w, h, sim, room, t);
+
+      // Extra ambient Level 2+ floating motes & scanning energy lines
+      if (cfg.tier >= 2 && room.powered) {
+        const moteCount = cfg.tier >= 3 ? 12 : 8;
+        for (let m = 0; m < moteCount; m += 1) {
+          const mx = x + 36 + ((hashNoise(m * 13.7 + room.specimenSeed) * (w - 72) + Math.sin(t * 0.9 + m) * 28));
+          const my = y + h - 24 - ((t * (18 + (m % 5) * 6) + m * 57) % Math.max(40, h - 48));
+          const col = m % 2 === 0 ? def.accentHex : '#FFFFFF';
+          ctx.fillStyle = col;
+          ctx.globalAlpha = 0.22 + 0.25 * Math.sin(t * 3 + m);
+          ctx.beginPath();
+          ctx.arc(mx, my, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Tier 8 Baroque / Dalí / Moroccan / Pastel decorative art framing
+      if (cfg.tier === 8) {
+        const themed = getThemedRoomDef(room.type, cfg.tier);
+        ctx.strokeStyle = themed.accentHex;
+        ctx.lineWidth = 5;
+        ctx.strokeRect(x + 4, y + 4, w - 8, h - 8);
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 12, y + 12, w - 24, h - 24);
+      }
     } else {
       switch (room.type) {
+        case 'd3_lobby':
+          this.drawLobby(ctx, x, y, w, h, t, true);
+          break;
+        case 'd3_corridor':
+          this.drawHallway(ctx, x, y, w, h, true);
+          break;
         case 'lobby':
           this.drawLobby(ctx, x, y, w, h, t, false);
           break;
@@ -900,6 +1101,369 @@ export class BaseRenderer {
     ctx.restore();
   }
 
+  private drawDimensionBackdrop(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    dimIdx: number,
+    t: number
+  ): void {
+    const realm = DIMENSION_REALMS[dimIdx % DIMENSION_REALMS.length];
+    const cx = x + w * 0.5;
+    const cy = y + h * 0.48;
+    const bg = ctx.createRadialGradient(cx, cy, 12, cx, cy, Math.max(w, h) * 0.65);
+    bg.addColorStop(0, realm.accentHex);
+    bg.addColorStop(0.45, realm.secondaryHex);
+    bg.addColorStop(1, realm.primaryHex);
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+    ctx.lineWidth = 2;
+    const rBase = Math.min(w, h) * 0.34;
+    if (realm.geometry === 'rings' || realm.geometry === 'orb') {
+      for (let i = 1; i <= 4; i += 1) {
+        ctx.save();
+        ctx.rotate(t * (0.4 + i * 0.15) * (i % 2 === 0 ? 1 : -1));
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rBase * (i * 0.32), rBase * (i * 0.15), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (realm.geometry === 'tesseract' || realm.geometry === 'grid') {
+      for (let i = 0; i < 3; i += 1) {
+        const s = rBase * (0.45 + i * 0.38);
+        ctx.save();
+        ctx.rotate(t * (0.28 + i * 0.14) * (i % 2 === 0 ? 1 : -1));
+        ctx.strokeRect(-s, -s, s * 2, s * 2);
+        ctx.restore();
+      }
+    } else if (realm.geometry === 'spiral') {
+      ctx.beginPath();
+      for (let a = 0; a < Math.PI * 10; a += 0.25) {
+        const rad = a * (rBase / 16);
+        const px = Math.cos(a + t * 1.6) * rad;
+        const py = Math.sin(a + t * 1.6) * rad;
+        if (a === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    } else {
+      const sides = realm.geometry === 'hex' ? 6 : realm.geometry === 'star' ? 8 : 5;
+      for (let ring = 1; ring <= 3; ring += 1) {
+        const rad = rBase * ring * 0.4;
+        ctx.beginPath();
+        for (let k = 0; k <= sides; k += 1) {
+          const ang = (k / sides) * Math.PI * 2 + t * 0.5 * ring;
+          const px = Math.cos(ang) * rad;
+          const py = Math.sin(ang) * rad;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawSparkleStar(
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    size: number,
+    color: string,
+    alpha: number,
+    rot = 0
+  ): void {
+    if (alpha <= 0.02 || size <= 0.5) return;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(rot);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, -size);
+    ctx.quadraticCurveTo(size * 0.18, -size * 0.18, size, 0);
+    ctx.quadraticCurveTo(size * 0.18, size * 0.18, 0, size);
+    ctx.quadraticCurveTo(-size * 0.18, size * 0.18, -size, 0);
+    ctx.quadraticCurveTo(-size * 0.18, -size * 0.18, 0, -size);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawRotatingPortalHole(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    room: PlacedRoom,
+    frontPlate: HTMLImageElement | null,
+    def: { accentHex: string; type: RoomType },
+    cfg: TierLayoutConfig,
+    t: number
+  ): void {
+    const isLargePortal =
+      room.type === 'd3_portal_gate' ||
+      room.type === 'd3_universe_exchange' ||
+      room.type === 'd3_stargate_bazaar' ||
+      room.type === 'd3_dim_market' ||
+      room.type === 'ie_atlantean_embassy';
+    const cx = x + w * 0.5;
+    const cy = y + h * 0.47;
+    const radiusBase = Math.min(w * (isLargePortal ? 0.34 : 0.28), h * (isLargePortal ? 0.43 : 0.36));
+    const rx = radiusBase * (isLargePortal ? 1.08 : 0.98);
+    const ry = radiusBase;
+
+    // Fast portal switching cycle (3.1s per world, 0.72s sparkling phase transition)
+    const period = isLargePortal ? 3.0 : 3.6;
+    const phaseFrac = 0.26; // last 26% of each cycle phases rapidly to next portal
+    const cyclePos = t / period + (room.specimenSeed % 17) * 0.37;
+    const stepIdx = Math.floor(cyclePos);
+    const frac = cyclePos - stepIdx;
+    const rawPhase = frac > 1 - phaseFrac ? (frac - (1 - phaseFrac)) / phaseFrac : 0;
+    const blend = rawPhase * rawPhase * (3 - 2 * rawPhase); // smoothstep
+    const sparkBurst = Math.sin(rawPhase * Math.PI); // peaks mid-phase-switch
+
+    const baseIdx = (room.dimensionIdx ?? 0) + stepIdx;
+    const fromIdx = ((baseIdx % PORTAL_BACKDROP_PATHS.length) + PORTAL_BACKDROP_PATHS.length) % PORTAL_BACKDROP_PATHS.length;
+    const toIdx = (fromIdx + 1) % PORTAL_BACKDROP_PATHS.length;
+    const realmFrom = DIMENSION_REALMS[fromIdx % DIMENSION_REALMS.length];
+    const realmTo = DIMENSION_REALMS[toIdx % DIMENSION_REALMS.length];
+
+    const imgFrom = this.getRoomImage(PORTAL_BACKDROP_PATHS[fromIdx]);
+    const imgTo = this.getRoomImage(PORTAL_BACKDROP_PATHS[toIdx]);
+
+    // 1. Draw the rotating destination portal artwork behind the translucent hole
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx * 1.15, ry * 1.15, 0, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Base procedural gradient behind images
+    this.drawDimensionBackdrop(ctx, cx - rx * 1.25, cy - ry * 1.25, rx * 2.5, ry * 2.5, fromIdx, t * 1.35);
+
+    const drawSpinningPortalImg = (
+      img: HTMLImageElement | null,
+      angle: number,
+      scale: number,
+      alpha: number,
+      tintHex: string
+    ) => {
+      if (!img || alpha <= 0.01) return;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.globalAlpha = alpha;
+      const drawSize = Math.max(rx, ry) * 2.45 * scale;
+      this.drawCoverImage(ctx, img, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize, 0.04);
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = alpha * 0.24;
+      ctx.fillStyle = tintHex;
+      ctx.fillRect(-drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+      ctx.restore();
+    };
+
+    const spinFrom = t * 0.28 + room.specimenSeed * 0.5 + blend * 0.9;
+    const spinTo = -t * 0.34 + room.specimenSeed * 0.3 - (1 - blend) * 0.9;
+    drawSpinningPortalImg(imgFrom, spinFrom, 1.06 + blend * 0.22, 1 - blend * 0.85, realmFrom.accentHex);
+    if (blend > 0.01) {
+      drawSpinningPortalImg(imgTo, spinTo, 0.88 + blend * 0.2, blend, realmTo.accentHex);
+    }
+
+    // Swirling light tunnel sheen inside the portal window
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const vortex = ctx.createRadialGradient(cx, cy, radiusBase * 0.06, cx, cy, radiusBase * 1.15);
+    vortex.addColorStop(0, `rgba(255,255,255,${0.26 + sparkBurst * 0.42})`);
+    vortex.addColorStop(0.55, blend > 0.4 ? `${realmTo.secondaryHex}44` : `${realmFrom.secondaryHex}33`);
+    vortex.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = vortex;
+    ctx.fillRect(cx - rx * 1.25, cy - ry * 1.25, rx * 2.5, ry * 2.5);
+
+    // Expanding phase-flash ring during portal switch
+    if (sparkBurst > 0.04) {
+      const rippleR = radiusBase * (0.2 + rawPhase * 1.1);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${sparkBurst * 0.85})`;
+      ctx.lineWidth = 4 + sparkBurst * 8;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rippleR * 1.08, rippleR, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.restore();
+
+    // 2. Draw the room's front plate with a soft translucent hole punched in front of the rotating portal
+    if (frontPlate) {
+      const maxDim = 640;
+      const scaleRatio = Math.min(1, maxDim / Math.max(w, h, 1));
+      const sw = Math.max(64, Math.round(w * scaleRatio));
+      const sh = Math.max(64, Math.round(h * scaleRatio));
+      if (!this.portalScratchCanvas) {
+        this.portalScratchCanvas = document.createElement('canvas');
+        this.portalScratchCtx = this.portalScratchCanvas.getContext('2d');
+      }
+      if (this.portalScratchCanvas.width !== sw || this.portalScratchCanvas.height !== sh) {
+        this.portalScratchCanvas.width = sw;
+        this.portalScratchCanvas.height = sh;
+      }
+      const sctx = this.portalScratchCtx;
+      if (sctx) {
+        sctx.save();
+        sctx.globalCompositeOperation = 'source-over';
+        sctx.clearRect(0, 0, sw, sh);
+        if (cfg.tier >= 4 && room.type.startsWith('d3_')) {
+          sctx.filter = cfg.skyFilter || 'none';
+        } else {
+          sctx.filter = 'none';
+        }
+        const cropInset = room.type === 'ie_chaos_reactor' ? 0.16 : room.type === 'ie_photonic_sim' ? 0.12 : 0;
+        this.drawCoverImage(sctx, frontPlate, 0, 0, sw, sh, cropInset);
+        sctx.filter = 'none';
+
+        // Punch translucent circular hole showing the rotating portal behind!
+        const scx = sw * 0.5;
+        const scy = sh * 0.47;
+        const sr = radiusBase * scaleRatio;
+        sctx.globalCompositeOperation = 'destination-out';
+        sctx.save();
+        sctx.translate(scx, scy);
+        sctx.scale(isLargePortal ? 1.08 : 0.98, 1);
+        const hole = sctx.createRadialGradient(0, 0, sr * 0.1, 0, 0, sr * 1.04);
+        hole.addColorStop(0, 'rgba(0,0,0,0.88)');
+        hole.addColorStop(0.62, 'rgba(0,0,0,0.82)');
+        hole.addColorStop(0.86, 'rgba(0,0,0,0.34)');
+        hole.addColorStop(1, 'rgba(0,0,0,0)');
+        sctx.fillStyle = hole;
+        sctx.beginPath();
+        sctx.arc(0, 0, sr * 1.04, 0, Math.PI * 2);
+        sctx.fill();
+        sctx.restore();
+        sctx.restore();
+
+        ctx.drawImage(this.portalScratchCanvas, x, y, w, h);
+      }
+    }
+
+    // 3. Ornate counter-rotating portal frame rings around the translucent aperture
+    ctx.save();
+    ctx.translate(cx, cy);
+    const activeColor = blend > 0.5 ? realmTo.accentHex : realmFrom.accentHex;
+    const secondaryColor = blend > 0.5 ? realmTo.secondaryHex : realmFrom.secondaryHex;
+
+    // Outer ambient bloom ring
+    ctx.globalCompositeOperation = 'screen';
+    ctx.strokeStyle = activeColor;
+    ctx.globalAlpha = 0.42 + sparkBurst * 0.45;
+    ctx.lineWidth = 10 + sparkBurst * 8;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * 1.01, ry * 1.01, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner bright glass rim
+    ctx.globalAlpha = 0.92;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2.4 + sparkBurst * 1.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * 0.96, ry * 0.96, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Rotating segmented Stargate glyphs
+    ctx.save();
+    ctx.rotate(t * 0.55 + blend * 1.1);
+    const segs = 12;
+    for (let i = 0; i < segs; i += 1) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = a0 + 0.24;
+      ctx.strokeStyle = i % 2 === 0 ? secondaryColor : '#FDE68A';
+      ctx.lineWidth = i % 3 === 0 ? 4.5 : 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx * 1.03, ry * 1.03, 0, a0, a1);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Counter-rotating inner iris arc
+    ctx.save();
+    ctx.rotate(-t * 0.9 - blend * 1.5);
+    ctx.strokeStyle = activeColor;
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([12, 18]);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * 0.85, ry * 0.85, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+
+    // 4. Sparkly animation: orbiting rim stars + explosive phase-switch starbursts
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const ambientSparks = 14;
+    for (let i = 0; i < ambientSparks; i += 1) {
+      const ang = (i / ambientSparks) * Math.PI * 2 + t * (0.65 + (i % 3) * 0.22);
+      const radMod = 0.88 + Math.sin(t * 2.8 + i * 1.9) * 0.17;
+      const sx = cx + Math.cos(ang) * rx * radMod;
+      const sy = cy + Math.sin(ang) * ry * radMod;
+      const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(t * 4.2 + i * 2.7));
+      const sz = (3.5 + (i % 3) * 2.2) * (0.8 + sparkBurst * 0.6);
+      this.drawSparkleStar(
+        ctx,
+        sx,
+        sy,
+        sz,
+        i % 3 === 0 ? '#FFFFFF' : i % 2 === 0 ? activeColor : secondaryColor,
+        twinkle * (0.7 + sparkBurst * 0.3),
+        t * 2 + i
+      );
+    }
+
+    if (sparkBurst > 0.05) {
+      const burstCount = 16;
+      for (let b = 0; b < burstCount; b += 1) {
+        const ang = (b / burstCount) * Math.PI * 2 + stepIdx * 1.3 + rawPhase * 1.1;
+        const dist = radiusBase * (0.18 + rawPhase * 1.08 + (b % 3) * 0.12);
+        const sx = cx + Math.cos(ang) * dist * 1.08;
+        const sy = cy + Math.sin(ang) * dist;
+        const sz = (5 + (b % 4) * 2.6) * sparkBurst;
+        this.drawSparkleStar(
+          ctx,
+          sx,
+          sy,
+          sz,
+          b % 2 === 0 ? '#FFFFFF' : realmTo.accentHex,
+          sparkBurst * 0.95,
+          t * 5 + b
+        );
+      }
+    }
+    ctx.restore();
+
+    // Small live badge showing the currently phased world name
+    if (isLargePortal) {
+      const activeRealm = blend > 0.5 ? realmTo : realmFrom;
+      const badgeW = Math.min(w - 24, 240);
+      ctx.fillStyle = 'rgba(11, 13, 17, 0.78)';
+      ctx.fillRect(cx - badgeW * 0.5, y + 14, badgeW, 24);
+      ctx.strokeStyle = `${activeRealm.secondaryHex}99`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx - badgeW * 0.5, y + 14, badgeW, 24);
+      ctx.fillStyle = activeRealm.secondaryHex;
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        `DIM ${activeRealm.id + 1}/10 · ${activeRealm.name.toUpperCase()}`,
+        cx,
+        y + 30
+      );
+    }
+    void def;
+  }
+
   private drawEmptyRoomMechanisms(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -913,8 +1477,7 @@ export class BaseRenderer {
     const powered = room.powered;
     const seed = room.specimenSeed;
 
-    if (room.type === 'transit' || room.type === 'ie_rail') {
-      // Animated guide-rail pulse markers leading into the station tunnel
+    if (room.type === 'transit' || room.type === 'ie_rail' || room.type === 'd3_star_rail') {
       const step = Math.floor(t * 6) % 5;
       for (let i = 0; i < 5; i += 1) {
         const active = powered && i === step;
@@ -933,10 +1496,108 @@ export class BaseRenderer {
       return;
     }
 
-    if (room.type === 'hangar' || room.type === 'ie_interceptor_bay') {
-      // Little moving gantry arms, blinking weapon rack LEDs, & arriving stealth interceptor!
+    if (
+      room.type === 'hangar' ||
+      room.type === 'ie_interceptor_bay' ||
+      room.type === 'd3_spaceport' ||
+      room.type === 'd3_kardashev_dock'
+    ) {
       this.drawArmoryMechanisms(ctx, x, y, w, h, t, powered, seed);
       this.drawInterceptorOverlay(ctx, x, y, w, h, sim, room, t);
+      return;
+    }
+
+    if (
+      room.type === 'd3_portal_gate' ||
+      room.type === 'd3_dim_market' ||
+      room.type === 'd3_universe_exchange' ||
+      room.type === 'd3_stargate_bazaar'
+    ) {
+      // Big rotating translucent portal aperture + sparkly phase-switch badge is rendered directly in drawRotatingPortalHole
+      return;
+    }
+
+    if (room.type === 'd3_mri_suite' || room.type === 'd3_bci_eeg_lab') {
+      const cx = x + w * 0.5;
+      const cy = y + h * 0.52;
+      if (powered) {
+        ctx.save();
+        ctx.strokeStyle = room.type === 'd3_mri_suite' ? '#34D399' : '#22D3EE';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.min(w, h) * 0.26, t * 2, t * 2 + Math.PI * 1.5);
+        ctx.stroke();
+        // Oscillating EEG waveform monitor
+        ctx.beginPath();
+        for (let k = 0; k < 44; k += 1) {
+          const wx = x + 36 + k * ((w - 72) / 44);
+          const wy = y + 48 + Math.sin(k * 0.65 + t * 8) * 10 + Math.cos(k * 1.3 - t * 5) * 5;
+          if (k === 0) ctx.moveTo(wx, wy);
+          else ctx.lineTo(wx, wy);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      return;
+    }
+
+    if (room.type === 'd3_theme_park' || room.type === 'd3_paradox_theater') {
+      const cx = x + w * 0.5;
+      const cy = y + h * 0.44;
+      const rad = Math.min(w, h) * 0.28;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(t * 0.55);
+      ctx.strokeStyle = 'rgba(244,114,182,0.8)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 8; i += 1) {
+        const ang = (i / 8) * Math.PI * 2;
+        ctx.fillStyle = i % 2 === 0 ? '#FDE047' : '#38BDF8';
+        ctx.beginPath();
+        ctx.arc(Math.cos(ang) * rad, Math.sin(ang) * rad, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (
+      room.type === 'd3_dyson_kythera' ||
+      room.type === 'd3_singularity_core' ||
+      room.type === 'd3_vampiric_antimatter' ||
+      room.type === 'd3_foam_reactor'
+    ) {
+      const cx = x + w * 0.5;
+      const cy = y + h * 0.48;
+      const r = Math.min(w, h) * 0.3;
+      const color =
+        room.type === 'd3_vampiric_antimatter'
+          ? '#F43F5E'
+          : room.type === 'd3_dyson_kythera'
+            ? '#FDE047'
+            : room.type === 'd3_foam_reactor'
+              ? '#2DD4BF'
+              : '#818CF8';
+      ctx.save();
+      ctx.translate(cx, cy);
+      for (let ring = 1; ring <= 4; ring += 1) {
+        ctx.save();
+        ctx.rotate(t * (0.45 + ring * 0.25) * (ring % 2 === 0 ? 1 : -1));
+        ctx.strokeStyle = color;
+        ctx.lineWidth = ring === 1 ? 5 : 2.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * (ring * 0.32), r * (ring * 0.14), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14 + Math.sin(t * 5) * 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
       return;
     }
 
@@ -1444,55 +2105,67 @@ export class BaseRenderer {
     room: PlacedRoom,
     t: number
   ): void {
-    const flightState = sim.getTrainState(room.id);
-    const offset = flightState ? flightState.xOffset : -1.8;
+    const flightStates = sim.getTrainStates(room.id);
+    const fleetCount = Math.max(1, flightStates.length);
+    let anyVisible = false;
 
-    if (flightState && flightState.phase !== 'away') {
-      const craftW = Math.min(240, w * 0.42);
-      const craftH = 44;
-      const hoverY = flightState.phase === 'stopped' ? Math.sin(t * 3) * 3 : 0;
-      const cx = x + w * 0.52 + offset * w * 0.46;
-      const cy = y + h * 0.46 + hoverY;
+    for (let i = 0; i < fleetCount; i += 1) {
+      const fs = flightStates[i];
+      if (!fs || fs.phase === 'away') continue;
+      anyVisible = true;
+      const useAqueous = (room.type === 'd3_spaceport' || room.type === 'd3_kardashev_dock') && (i % 2 === 1 || Math.floor(t / 12) % 2 === 1);
+      const shipImg = this.getRoomImage(useAqueous ? TIER3_ART.shipAqueous : TIER3_ART.shipOphanim);
+      const scaleMult = fleetCount > 1 ? 0.72 : 1.0;
+      const craftW = Math.min(320, w * 0.44 * scaleMult);
+      const craftH = craftW * 0.56;
+      const slotShiftX = fleetCount > 1 ? ((i % 2 === 0 ? -0.18 : 0.18) * w) : 0;
+      const laneRow = Math.floor(i / 2);
+      const slotY = fleetCount > 2 ? y + h * (0.34 + laneRow * 0.3) : y + h * 0.46;
+      const hoverY = fs.phase === 'stopped' ? Math.sin(t * 3 + i * 1.4) * 3.5 : 0;
+      const cx = x + w * 0.5 + slotShiftX + fs.xOffset * w * 0.44;
+      const cy = slotY + hoverY;
 
-      // Landing / thruster plasma glow
-      const glow = ctx.createRadialGradient(cx, cy + 16, 4, cx, cy + 16, 72);
-      glow.addColorStop(0, 'rgba(96, 165, 250, 0.65)');
-      glow.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(cx - 72, cy - 34, 144, 108);
+      if (shipImg) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = 0.96;
+        if ((fs.direction ?? 1) < 0) {
+          ctx.translate(cx, cy);
+          ctx.scale(-1, 1);
+          ctx.drawImage(shipImg, -craftW * 0.5, -craftH * 0.5, craftW, craftH);
+        } else {
+          ctx.drawImage(shipImg, cx - craftW * 0.5, cy - craftH * 0.5, craftW, craftH);
+        }
+        ctx.restore();
+      } else {
+        const glow = ctx.createRadialGradient(cx, cy + 16, 4, cx, cy + 16, 64);
+        glow.addColorStop(0, 'rgba(96, 165, 250, 0.65)');
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(cx - 64, cy - 30, 128, 96);
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, craftW * 0.4, craftH * 0.25, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
 
-      // Stealth MIB saucer-interceptor hull
-      const hull = ctx.createLinearGradient(cx - craftW * 0.5, cy - 16, cx + craftW * 0.5, cy + 16);
-      hull.addColorStop(0, '#94A3B8');
-      hull.addColorStop(0.5, '#334155');
-      hull.addColorStop(1, '#0F172A');
-      ctx.fillStyle = hull;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, craftW * 0.46, craftH * 0.34, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#60A5FA';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+    if (fleetCount > 1) {
+      ctx.fillStyle = 'rgba(11, 13, 17, 0.8)';
+      ctx.fillRect(x + 12, y + h - 30, 124, 20);
+      ctx.fillStyle = '#60A5FA';
+      ctx.font = '600 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${fleetCount} CRAFT FLEET`, x + 18, y + h - 16);
+    }
 
-      // Glowing canopy & nav strobes
-      ctx.fillStyle = 'rgba(186, 230, 253, 0.78)';
-      ctx.beginPath();
-      ctx.ellipse(cx, cy - 10, craftW * 0.2, 11, 0, Math.PI, 0);
-      ctx.fill();
-
-      const strobe = Math.sin(t * 10) > 0;
-      ctx.fillStyle = strobe ? '#38BDF8' : '#EAB656';
-      ctx.beginPath();
-      ctx.arc(cx - craftW * 0.36, cy, 3.2, 0, Math.PI * 2);
-      ctx.arc(cx + craftW * 0.36, cy, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (Math.sin(t * 2.2) > 0.2) {
+    if (!anyVisible && Math.sin(t * 2.2) > 0.2) {
       ctx.fillStyle = 'rgba(11, 13, 17, 0.76)';
-      ctx.fillRect(x + w * 0.5 - 98, y + 14, 196, 24);
+      ctx.fillRect(x + w * 0.5 - 110, y + 14, 220, 24);
       ctx.fillStyle = '#60A5FA';
       ctx.font = '600 13px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('INTERCEPTOR INBOUND', x + w * 0.5, y + 30);
+      ctx.fillText(room.type.startsWith('d3_') ? 'STARSHIP INBOUND' : 'INTERCEPTOR INBOUND', x + w * 0.5, y + 30);
     }
   }
 
@@ -1890,27 +2563,59 @@ export class BaseRenderer {
     room: PlacedRoom,
     t: number
   ): void {
-    const trainState = sim.getTrainState(room.id);
-    const trainOffset = trainState ? trainState.xOffset : -1.8;
+    const trainStates = sim.getTrainStates(room.id);
+    const laneCount = Math.max(1, trainStates.length);
     const isSpine = room.type === 'ie_rail';
+    const isPrism = room.type === 'd3_star_rail';
+    const laneAccents = isSpine
+      ? ['#F59E0B', '#2DD4BF', '#C084FC', '#4ADE80']
+      : isPrism
+        ? ['#22D3EE', '#F472B6', '#FBBF24', '#818CF8']
+        : ['#22D3EE', '#EAB656', '#C084FC', '#34D399'];
 
-    if (trainState && trainState.phase !== 'away') {
-      const trainW = w * 0.78;
-      const trainH = isSpine ? 78 : 60;
-      const tx = x + (w - trainW) * 0.5 + trainOffset * w;
-      const ty = y + h - 22 - trainH;
+    let anyVisible = false;
+    const baseTrackBottom = y + h - 20;
+    const maxVerticalBand = Math.max(44, h - 54);
+    const trainH = laneCount >= 3 ? Math.max(26, Math.min(44, Math.floor(maxVerticalBand / laneCount) - 4)) : isSpine ? 68 : 54;
+    const laneGap = laneCount > 1 ? Math.min(trainH + 10, Math.floor((maxVerticalBand - trainH) / (laneCount - 1))) : 0;
 
-      const uGlow = ctx.createLinearGradient(tx, ty + trainH - 8, tx, ty + trainH + 22);
-      uGlow.addColorStop(0, isSpine ? 'rgba(245, 158, 11, 0.75)' : 'rgba(34, 211, 238, 0.85)');
+    for (let i = 0; i < laneCount; i += 1) {
+      const ts = trainStates[i];
+      const trackY = baseTrackBottom - i * laneGap;
+      const accent = laneAccents[i % laneAccents.length];
+
+      // Parallel guide rail for added express tracks
+      if (i > 0) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+        ctx.fillRect(x + 8, trackY - 3, w - 16, 6);
+        ctx.fillStyle = accent;
+        ctx.globalAlpha = 0.55;
+        ctx.fillRect(x + 10, trackY - 1, w - 20, 2);
+        ctx.globalAlpha = 1;
+      }
+
+      if (!ts || ts.phase === 'away') continue;
+      anyVisible = true;
+      const dir = ts.direction ?? 1;
+      const trainW = w * 0.74;
+      const tx = x + (w - trainW) * 0.5 + ts.xOffset * w;
+      const ty = trackY - trainH;
+
+      const uGlow = ctx.createLinearGradient(tx, ty + trainH - 6, tx, ty + trainH + 18);
+      uGlow.addColorStop(0, accent + 'AA');
       uGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = uGlow;
-      ctx.fillRect(tx + 24, ty + trainH - 4, trainW - 48, 24);
+      ctx.fillRect(tx + 18, ty + trainH - 4, trainW - 36, 20);
 
       const bodyGrad = ctx.createLinearGradient(tx, ty, tx, ty + trainH);
       if (isSpine) {
         bodyGrad.addColorStop(0, '#475569');
         bodyGrad.addColorStop(0.55, '#1E293B');
         bodyGrad.addColorStop(1, '#0F172A');
+      } else if (isPrism) {
+        bodyGrad.addColorStop(0, '#E0F2FE');
+        bodyGrad.addColorStop(0.55, '#38BDF8');
+        bodyGrad.addColorStop(1, '#1E1B4B');
       } else {
         bodyGrad.addColorStop(0, '#F1F5F9');
         bodyGrad.addColorStop(0.55, '#94A3B8');
@@ -1918,39 +2623,65 @@ export class BaseRenderer {
       }
       ctx.fillStyle = bodyGrad;
       ctx.beginPath();
-      ctx.moveTo(tx + 38, ty);
-      ctx.lineTo(tx + trainW - 50, ty);
-      ctx.quadraticCurveTo(tx + trainW + 18, ty + 12, tx + trainW, ty + trainH);
-      ctx.lineTo(tx + 8, ty + trainH);
-      ctx.quadraticCurveTo(tx - 12, ty + 14, tx + 38, ty);
+      if (dir >= 0) {
+        ctx.moveTo(tx + 30, ty);
+        ctx.lineTo(tx + trainW - 44, ty);
+        ctx.quadraticCurveTo(tx + trainW + 16, ty + trainH * 0.22, tx + trainW, ty + trainH);
+        ctx.lineTo(tx + 8, ty + trainH);
+        ctx.quadraticCurveTo(tx - 10, ty + trainH * 0.25, tx + 30, ty);
+      } else {
+        ctx.moveTo(tx + 44, ty);
+        ctx.lineTo(tx + trainW - 30, ty);
+        ctx.quadraticCurveTo(tx + trainW + 10, ty + trainH * 0.25, tx + trainW - 8, ty + trainH);
+        ctx.lineTo(tx, ty + trainH);
+        ctx.quadraticCurveTo(tx - 16, ty + trainH * 0.22, tx + 44, ty);
+      }
       ctx.closePath();
       ctx.fill();
 
-      // Riveted armor bands on Snowpiercer Spine Train
-      if (isSpine) {
-        ctx.strokeStyle = 'rgba(234, 182, 86, 0.55)';
-        ctx.lineWidth = 3;
-        for (let bx = tx + 80; bx < tx + trainW - 80; bx += 96) {
-          ctx.beginPath();
-          ctx.moveTo(bx, ty + 4);
-          ctx.lineTo(bx, ty + trainH - 4);
-          ctx.stroke();
-        }
+      // Riveted armor bands on Spine / Multi-car segments
+      ctx.strokeStyle = accent + '77';
+      ctx.lineWidth = 2;
+      for (let bx = tx + 72; bx < tx + trainW - 72; bx += 92) {
+        ctx.beginPath();
+        ctx.moveTo(bx, ty + 3);
+        ctx.lineTo(bx, ty + trainH - 3);
+        ctx.stroke();
       }
 
-      ctx.fillStyle = isSpine ? '#F59E0B' : '#FDE68A';
-      for (let wx = tx + 52; wx < tx + trainW - 70; wx += 44) {
-        ctx.fillRect(wx, ty + 18, 28, 13);
+      const winH = Math.max(7, Math.round(trainH * 0.24));
+      const winY = ty + Math.round(trainH * 0.28);
+      ctx.fillStyle = isSpine ? '#FDE68A' : '#FEF08A';
+      for (let wx = tx + 44; wx < tx + trainW - 60; wx += 42) {
+        ctx.fillRect(wx, winY, 26, winH);
       }
+      ctx.fillStyle = accent;
+      ctx.fillRect(tx + 20, ty + trainH - 8, trainW - 40, 4);
+
+      // Headlight beam on front nose
+      const headX = dir >= 0 ? tx + trainW - 4 : tx + 4;
+      ctx.fillStyle = accent + 'CC';
+      ctx.beginPath();
+      ctx.arc(headX, ty + trainH * 0.68, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (laneCount > 1) {
+      ctx.fillStyle = 'rgba(11, 13, 17, 0.84)';
+      ctx.fillRect(x + 12, y + h - 30, 128, 20);
       ctx.fillStyle = isSpine ? '#EAB656' : '#22D3EE';
-      ctx.fillRect(tx + 24, ty + trainH - 11, trainW - 48, 4.5);
-    } else if (Math.sin(t * 2.2) > 0.2) {
+      ctx.font = '600 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${laneCount} TRAINS ACTIVE`, x + 18, y + h - 16);
+    }
+
+    if (!anyVisible && Math.sin(t * 2.2) > 0.2) {
       ctx.fillStyle = 'rgba(11, 13, 17, 0.78)';
       ctx.fillRect(x + w * 0.5 - 102, y + 14, 204, 26);
       ctx.fillStyle = isSpine ? '#EAB656' : '#67E8F9';
       ctx.font = '600 15px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(isSpine ? 'SPINE RAIL EN ROUTE' : 'MAGLEV EN ROUTE', x + w * 0.5, y + 32);
+      ctx.fillText(isSpine ? 'SPINE RAIL EN ROUTE' : isPrism ? 'PRISM RAIL EN ROUTE' : 'MAGLEV EN ROUTE', x + w * 0.5, y + 32);
     }
   }
 
@@ -2791,31 +3522,221 @@ export class BaseRenderer {
     ctx: CanvasRenderingContext2D,
     shaft: ElevatorShaft,
     sim: GameSimulation,
-    _t: number,
+    t: number,
     cfg: TierLayoutConfig
   ): void {
+    const style = getElevatorStyle(cfg.tier);
     const x = shaft.col * cfg.tileW;
     const topY = getFloorTopY(shaft.topFloor, cfg);
     const botY = getFloorBaseY(shaft.bottomFloor, cfg);
     const h = botY - topY;
+    const cxMid = x + cfg.tileW * 0.5;
 
+    // 1. Shaft backdrop gradient per dimension
     const sg = ctx.createLinearGradient(x, topY, x + cfg.tileW, topY);
-    sg.addColorStop(0, '#1B1610');
-    sg.addColorStop(0.5, '#2C2214');
-    sg.addColorStop(1, '#1B1610');
+    sg.addColorStop(0, style.shaftDarkHex);
+    sg.addColorStop(0.5, style.shaftMidHex);
+    sg.addColorStop(1, style.shaftDarkHex);
     ctx.fillStyle = sg;
     ctx.fillRect(x + 2, topY, cfg.tileW - 4, h);
 
-    ctx.fillStyle = 'rgba(234, 182, 86, 0.48)';
-    ctx.fillRect(x + 5, topY, 2.5, h);
-    ctx.fillRect(x + cfg.tileW - 7.5, topY, 2.5, h);
+    // 2. Dimension-specific core propulsion conduit / track
+    ctx.save();
+    if (cfg.tier === 1) {
+      // Classic brass cables & guide tracks
+      ctx.fillStyle = 'rgba(234, 182, 86, 0.48)';
+      ctx.fillRect(x + 5, topY, 2.5, h);
+      ctx.fillRect(x + cfg.tileW - 7.5, topY, 2.5, h);
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.28)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cxMid - 10, topY);
+      ctx.lineTo(cxMid - 10, botY);
+      ctx.moveTo(cxMid + 10, topY);
+      ctx.lineTo(cxMid + 10, botY);
+      ctx.stroke();
+    } else if (cfg.tier === 2) {
+      // Obsidian Mag-Rail pulsing coils
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.55)';
+      ctx.fillRect(x + 5, topY, 3, h);
+      ctx.fillRect(x + cfg.tileW - 8, topY, 3, h);
+      for (let py = topY + 24; py < botY - 12; py += 44) {
+        const pulse = 0.25 + 0.35 * Math.sin(t * 4.5 + py * 0.04);
+        ctx.fillStyle = `rgba(45, 212, 191, ${pulse})`;
+        ctx.fillRect(x + 10, py, cfg.tileW - 20, 3);
+      }
+    } else if (cfg.tier === 3) {
+      // Geometric laser lattice tube
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.45)';
+      ctx.fillRect(x + 5, topY, 2.5, h);
+      ctx.fillRect(x + cfg.tileW - 7.5, topY, 2.5, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const beam = ctx.createLinearGradient(cxMid - 18, 0, cxMid + 18, 0);
+      beam.addColorStop(0, 'rgba(45,212,191,0)');
+      beam.addColorStop(0.5, 'rgba(103,232,249,0.34)');
+      beam.addColorStop(1, 'rgba(45,212,191,0)');
+      ctx.fillStyle = beam;
+      ctx.fillRect(cxMid - 18, topY, 36, h);
+      ctx.restore();
+    } else if (cfg.tier === 4) {
+      // Solaris water column + rising bubbles
+      ctx.fillStyle = 'rgba(14, 165, 233, 0.2)';
+      ctx.fillRect(x + 6, topY, cfg.tileW - 12, h);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.65)';
+      ctx.fillRect(x + 5, topY, 3, h);
+      ctx.fillRect(x + cfg.tileW - 8, topY, 3, h);
+      const bubbleCount = Math.min(48, Math.max(10, Math.floor(h / 95)));
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
+      for (let b = 0; b < bubbleCount; b += 1) {
+        const bx = cxMid + Math.sin(t * 2.1 + b * 1.7) * (cfg.tileW * 0.28);
+        const by = botY - ((t * (42 + (b % 3) * 14) + b * 97) % Math.max(60, h));
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.2 + (b % 3) * 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (cfg.tier === 5) {
+      // Seraphim gilded plasma rails
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(x + 5, topY, 3, h);
+      ctx.fillRect(x + cfg.tileW - 8, topY, 3, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.strokeStyle = 'rgba(251, 113, 133, 0.5)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(cxMid, topY);
+      ctx.lineTo(cxMid, botY);
+      ctx.stroke();
+      ctx.restore();
+    } else if (cfg.tier === 6) {
+      // Logos Speed-of-Light photonic wave-guide accelerator!
+      ctx.fillStyle = 'rgba(167, 139, 250, 0.65)';
+      ctx.fillRect(x + 5, topY, 3, h);
+      ctx.fillRect(x + cfg.tileW - 8, topY, 3, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const photonBeam = ctx.createLinearGradient(cxMid - 28, 0, cxMid + 28, 0);
+      photonBeam.addColorStop(0, 'rgba(139,92,246,0)');
+      photonBeam.addColorStop(0.35, 'rgba(167,139,250,0.42)');
+      photonBeam.addColorStop(0.5, 'rgba(240,249,255,0.88)');
+      photonBeam.addColorStop(0.65, 'rgba(56,189,248,0.42)');
+      photonBeam.addColorStop(1, 'rgba(139,92,246,0)');
+      ctx.fillStyle = photonBeam;
+      ctx.fillRect(cxMid - 28, topY, 56, h);
+      // Streaming photon chevrons shooting vertically
+      const chevCount = Math.min(44, Math.max(8, Math.floor(h / 130)));
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
+      ctx.lineWidth = 1.8;
+      for (let c = 0; c < chevCount; c += 1) {
+        const cyChev = topY + ((t * 280 + c * 130) % Math.max(80, h));
+        ctx.beginPath();
+        ctx.moveTo(cxMid - 14, cyChev + 7);
+        ctx.lineTo(cxMid, cyChev - 4);
+        ctx.lineTo(cxMid + 14, cyChev + 7);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (cfg.tier === 7) {
+      // Loom of Life intertwined bioluminescent vines
+      ctx.fillStyle = 'rgba(74, 222, 128, 0.45)';
+      ctx.fillRect(x + 5, topY, 2.5, h);
+      ctx.fillRect(x + cfg.tileW - 7.5, topY, 2.5, h);
+      ctx.strokeStyle = '#4ADE80';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      for (let vy = topY; vy <= botY; vy += 24) {
+        const vx = cxMid + Math.sin(vy * 0.035 + t * 1.6) * 20;
+        if (vy === topY) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.stroke();
+    } else if (cfg.tier === 8) {
+      // Baroque Orrery golden + pastel filigree rails
+      ctx.fillStyle = '#FBBF24';
+      ctx.fillRect(x + 5, topY, 2.5, h);
+      ctx.fillRect(x + cfg.tileW - 7.5, topY, 2.5, h);
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.moveTo(cxMid, topY);
+      ctx.lineTo(cxMid, botY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (cfg.tier === 9) {
+      // Erebus Dark Inversion upward-falling antimatter streaks
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.55)';
+      ctx.fillRect(x + 5, topY, 2.5, h);
+      ctx.fillRect(x + cfg.tileW - 7.5, topY, 2.5, h);
+      ctx.strokeStyle = 'rgba(251, 113, 133, 0.6)';
+      ctx.lineWidth = 1.6;
+      const sparks = Math.min(40, Math.max(8, Math.floor(h / 140)));
+      for (let s = 0; s < sparks; s += 1) {
+        const sy = botY - ((t * 210 + s * 145) % Math.max(80, h));
+        const sx = cxMid + Math.sin(s * 3.1) * 18;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx, sy + 18);
+        ctx.stroke();
+      }
+    } else {
+      // Tier 10 Twin-Arc Synthesis: dual intertwined light (gold) & dark (violet) helices
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.65)';
+      ctx.fillRect(x + 5, topY, 2.5, h);
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.65)';
+      ctx.fillRect(x + cfg.tileW - 7.5, topY, 2.5, h);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#FDE047';
+      ctx.beginPath();
+      for (let hy = topY; hy <= botY; hy += 22) {
+        const hx = cxMid + Math.sin(hy * 0.032 - t * 3.2) * 22;
+        if (hy === topY) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = '#C084FC';
+      ctx.beginPath();
+      for (let hy = topY; hy <= botY; hy += 22) {
+        const hx = cxMid - Math.sin(hy * 0.032 - t * 3.2) * 22;
+        if (hy === topY) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
 
+    // 3. Floor landing bars, mezzanine stops, & waiting indicator
     for (let f = shaft.topFloor; f <= shaft.bottomFloor; f += 1) {
       const fy = getFloorTopY(f, cfg);
-      ctx.fillStyle = '#9E7330';
+      ctx.fillStyle = style.railHex;
       ctx.fillRect(x, fy, cfg.tileW, 4);
-      ctx.fillStyle = 'rgba(244, 198, 108, 0.28)';
+      ctx.fillStyle = `${style.beamHex}44`;
       ctx.fillRect(x + 8, fy + 4, cfg.tileW - 16, 2);
+
+      // Decorative node at each floor on exotic tiers
+      if (cfg.tier >= 3 && cfg.tier <= 8 && f % 2 === 0) {
+        ctx.save();
+        ctx.translate(cxMid, fy + 16);
+        if (cfg.tier === 8) ctx.rotate(t * 0.8 + f);
+        ctx.strokeStyle = `${style.railHex}66`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, cfg.tier === 8 ? 10 : 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Mid-floor mezzanine landing indicator on Base 2 & 3+
+      if (cfg.tier >= 2 && f < shaft.bottomFloor) {
+        const halfY = fy + cfg.floorH * 0.5;
+        ctx.fillStyle = `${style.railHex}55`;
+        ctx.fillRect(x + 10, halfY, 12, 3);
+        ctx.fillRect(x + cfg.tileW - 22, halfY, 12, 3);
+      }
 
       const waiting = sim.agents.filter(
         (a) => a.elevatorId === shaft.id && a.state === 'waiting_elevator' && a.floor === f
@@ -2829,23 +3750,142 @@ export class BaseRenderer {
       }
     }
 
+    // 4. Dimension-styled elevator cars
     for (const car of shaft.cars) {
-      const carH = cfg.tier === 2 ? 156 : 88;
+      const carH = cfg.tier >= 2 ? 156 : 88;
       const carW = cfg.tileW - 26;
       const cx = x + 13;
       const floorBase = getFloorBaseY(Math.floor(car.floorPos), cfg) + (car.floorPos - Math.floor(car.floorPos)) * cfg.floorH;
       const cy = floorBase - carH;
+      const carMidX = cx + carW * 0.5;
+      const carMidY = cy + carH * 0.5;
+      const movingFast = Math.abs(car.velocity) > 3.2;
+
+      // Relativistic speed-of-light / plasma wake trail when moving in Tier 3+
+      if (cfg.tier >= 3 && Math.abs(car.velocity) > 0.6) {
+        const dirSign = car.velocity >= 0 ? -1 : 1; // trail behind direction of motion
+        const wakeLen = Math.min(260, Math.abs(car.velocity) * (cfg.tier >= 6 ? 26 : 16));
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const wake = ctx.createLinearGradient(0, carMidY, 0, carMidY + dirSign * wakeLen);
+        wake.addColorStop(0, `${style.beamHex}AA`);
+        wake.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = wake;
+        ctx.fillRect(cx + 8, Math.min(carMidY, carMidY + dirSign * wakeLen), carW - 16, wakeLen);
+        ctx.restore();
+      }
 
       const cabGrad = ctx.createLinearGradient(cx, cy, cx + carW, cy);
-      cabGrad.addColorStop(0, '#D49E44');
-      cabGrad.addColorStop(0.5, '#FDE08B');
-      cabGrad.addColorStop(1, '#D49E44');
-      ctx.fillStyle = cabGrad;
-      ctx.fillRect(cx, cy, carW, carH);
+      cabGrad.addColorStop(0, style.cabTopHex);
+      cabGrad.addColorStop(0.5, style.cabMidHex);
+      cabGrad.addColorStop(1, style.cabTopHex);
+
+      ctx.save();
+      if (cfg.tier === 4) {
+        // Spherical Bathysphere cab
+        ctx.fillStyle = cabGrad;
+        ctx.beginPath();
+        ctx.roundRect(cx + 2, cy + 12, carW - 4, carH - 14, 34);
+        ctx.fill();
+        ctx.strokeStyle = style.cabBorderHex;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        // Porthole window
+        ctx.fillStyle = 'rgba(8, 47, 73, 0.72)';
+        ctx.beginPath();
+        ctx.arc(carMidX, carMidY, carW * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (cfg.tier === 6) {
+        // Logos Speed-of-Light photon pod (elongates slightly at relativistic speed)
+        const stretch = movingFast ? 1.12 : 1;
+        ctx.fillStyle = cabGrad;
+        ctx.beginPath();
+        ctx.moveTo(carMidX, cy - 10 * stretch);
+        ctx.lineTo(cx + carW, cy + 32);
+        ctx.lineTo(cx + carW - 6, cy + carH - 22);
+        ctx.lineTo(carMidX, cy + carH + 10 * stretch);
+        ctx.lineTo(cx + 6, cy + carH - 22);
+        ctx.lineTo(cx, cy + 32);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+      } else if (cfg.tier === 8) {
+        // Baroque Orrery Cab with rotating brass halo
+        ctx.fillStyle = cabGrad;
+        ctx.beginPath();
+        ctx.roundRect(cx + 4, cy + 6, carW - 8, carH - 12, 20);
+        ctx.fill();
+        ctx.strokeStyle = '#FBBF24';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(carMidX, carMidY);
+        ctx.rotate(t * 2.2);
+        ctx.strokeStyle = '#F472B6';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, carW * 0.56, carH * 0.22, 0.3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (cfg.tier === 9) {
+        // Dark Inversion Void Shard Cab
+        ctx.fillStyle = cabGrad;
+        ctx.beginPath();
+        ctx.moveTo(carMidX, cy + carH);
+        ctx.lineTo(cx + carW, cy + 28);
+        ctx.lineTo(cx + carW - 14, cy);
+        ctx.lineTo(cx + 14, cy);
+        ctx.lineTo(cx, cy + 28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#F43F5E';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else if (cfg.tier === 10) {
+        // Twin-Arc Synthesis Halo Pod
+        ctx.fillStyle = cabGrad;
+        ctx.beginPath();
+        ctx.roundRect(cx + 2, cy + 8, carW - 4, carH - 16, 24);
+        ctx.fill();
+        ctx.strokeStyle = '#FDE047';
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(carMidX, carMidY);
+        ctx.rotate(t * 2.6);
+        ctx.strokeStyle = '#C084FC';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, carW * 0.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        // Tiers 1, 2, 3, 5, 7 cab frames
+        ctx.fillStyle = cabGrad;
+        const rad = cfg.tier === 7 ? 26 : cfg.tier === 3 ? 12 : 4;
+        ctx.beginPath();
+        ctx.roundRect(cx, cy, carW, carH, rad);
+        ctx.fill();
+        ctx.strokeStyle = style.cabBorderHex;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        if (cfg.tier === 5) {
+          // Winged Ophanim halo behind Tier 5 cab
+          ctx.save();
+          ctx.translate(carMidX, carMidY);
+          ctx.rotate(t * 1.8);
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.78)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-carW * 0.42, -carW * 0.42, carW * 0.84, carW * 0.84);
+          ctx.restore();
+        }
+      }
 
       const pCount = Math.min(4, car.passengerIds.length);
       for (let i = 0; i < pCount; i += 1) {
-        ctx.fillStyle = '#1C1917';
+        ctx.fillStyle = cfg.tier === 9 ? '#FDE047' : '#1C1917';
         ctx.fillRect(cx + 12 + i * 16, cy + 36, 10, 48);
         ctx.beginPath();
         ctx.arc(cx + 17 + i * 16, cy + 28, 6, 0, Math.PI * 2);
@@ -2853,16 +3893,13 @@ export class BaseRenderer {
       }
 
       const doorHalf = (carW * 0.5) * (1 - car.doorOpen * 0.85);
-      ctx.fillStyle = 'rgba(40, 32, 20, 0.45)';
+      ctx.fillStyle = cfg.tier >= 6 ? 'rgba(15, 23, 42, 0.32)' : 'rgba(40, 32, 20, 0.45)';
       ctx.fillRect(cx, cy, doorHalf, carH);
       ctx.fillRect(cx + carW - doorHalf, cy, doorHalf, carH);
-
-      ctx.strokeStyle = '#EAB656';
-      ctx.lineWidth = 3.5;
-      ctx.strokeRect(cx, cy, carW, carH);
+      ctx.restore();
     }
 
-    ctx.strokeStyle = 'rgba(212, 162, 78, 0.58)';
+    ctx.strokeStyle = `${style.railHex}94`;
     ctx.lineWidth = 2.5;
     ctx.strokeRect(x + 1, topY, cfg.tileW - 2, h);
   }
@@ -2932,8 +3969,18 @@ export class BaseRenderer {
       } else if (a.species === 'crystalline') {
         sx = 1.04;
         sy = 1.18;
+      } else if (a.species === 'ophanim' || a.species === 'synthesis_being') {
+        sx = 1.32;
+        sy = 1.38;
+      } else if (a.species === 'aqueous' || a.species === 'living_river') {
+        sx = 1.2;
+        sy = 1.24;
       }
     }
+    // Apply Level 3+ natural size variation (0.75x to 2.8x)!
+    const userScale = a.sizeScale ?? 1.0;
+    sx *= userScale;
+    sy *= userScale;
 
     ctx.save();
     ctx.translate(px, baseY);
@@ -3125,6 +4172,97 @@ export class BaseRenderer {
         ctx.ellipse(0, -32, 16, 9, 0, Math.PI, 0);
         ctx.closePath();
         ctx.fill();
+      } else if (
+        a.bioVariant === 'tesseract' ||
+        a.bioVariant === 'icosahedron' ||
+        a.bioVariant === 'mobius' ||
+        a.bioVariant === 'star_weird_morph' ||
+        a.bioVariant === 'ophanim_wheel' ||
+        a.bioVariant === 'singularity_orb' ||
+        a.bioVariant === 'helix_loom' ||
+        a.bioVariant === 'paradox_prism' ||
+        a.bioVariant === 'void_crown' ||
+        a.bioVariant === 'aurora_seraph'
+      ) {
+        // Sparkling animated universal cosmic morphs (L3–L10!)
+        ctx.translate(0, -28 + Math.sin(t * 3.4 + phase * 0.25) * 6);
+        const glowColor = a.accentColor || '#38BDF8';
+        const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
+        aura.addColorStop(0, '#FFFFFF');
+        aura.addColorStop(0.35, glowColor);
+        aura.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        if (a.bioVariant === 'ophanim_wheel' || a.bioVariant === 'aurora_seraph') {
+          for (let r = 0; r < 3; r += 1) {
+            ctx.save();
+            ctx.rotate(t * (1.2 + r * 0.5) * (r % 2 === 0 ? 1 : -1));
+            ctx.strokeStyle = r === 0 ? '#FDE047' : glowColor;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 18 - r * 3, 7 + r * 2, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+          ctx.fillStyle = '#0F172A';
+          ctx.beginPath();
+          ctx.arc(0, 0, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FDE047';
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (a.bioVariant === 'tesseract' || a.bioVariant === 'paradox_prism') {
+          ctx.rotate(t * 1.1);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-11, -11, 22, 22);
+          ctx.rotate(-t * 2.2);
+          ctx.strokeStyle = glowColor;
+          ctx.strokeRect(-7, -7, 14, 14);
+        } else if (a.bioVariant === 'singularity_orb' || a.bioVariant === 'void_crown') {
+          ctx.fillStyle = '#05040A';
+          ctx.beginPath();
+          ctx.arc(0, 0, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = a.bioVariant === 'void_crown' ? '#FDE047' : '#C084FC';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 20, 6, t * 0.9, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          const pts = a.bioVariant === 'star_weird_morph' ? 7 : a.bioVariant === 'icosahedron' ? 6 : 8;
+          ctx.rotate(t * 1.4);
+          ctx.fillStyle = glowColor;
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let k = 0; k <= pts; k += 1) {
+            const ang = (k / pts) * Math.PI * 2;
+            const rad = k % 2 === 0 ? 17 : 8;
+            if (k === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+            else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Sparkle particles blinking in and out around cosmic shapes!
+        for (let s = 0; s < 3; s += 1) {
+          if (Math.sin(t * 8 + s * 2.1 + phase) > 0.25) {
+            const sa = t * 2 + s * 2.09;
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(Math.cos(sa) * 20, Math.sin(sa) * 14, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       } else {
         ctx.strokeStyle = '#134E4A';
         ctx.lineWidth = 3;
@@ -3556,7 +4694,7 @@ export class BaseRenderer {
       return;
     }
 
-    const def = ROOM_CATALOG[tool as RoomType];
+    const def = getThemedRoomDef(tool as RoomType, sim.tier);
     if (!def) return;
     const hFloors = def.height ?? 1;
     const h = hFloors * cfg.floorH - cfg.floorSlabH;

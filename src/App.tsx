@@ -2,12 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownCircle,
+  ArrowRight,
   ArrowUpDown,
   Atom,
   BedDouble,
+  BookOpen,
   Bug,
   Building2,
   CalendarCheck,
+  Check,
   ChevronDown,
   ChevronRight,
   ClipboardList,
@@ -25,8 +28,12 @@ import {
   Hammer,
   HeartPulse,
   Image as ImageIcon,
+  Info,
   Layers,
+  List,
   Lock,
+  Maximize2,
+  Minimize2,
   Monitor,
   MoreHorizontal,
   MousePointer2,
@@ -34,6 +41,7 @@ import {
   Pause,
   Plane,
   Play,
+  RefreshCw,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -58,22 +66,24 @@ import { BaseRenderer, CameraState, HoverCell, WORLD_SURFACE_Y, getWorldDimensio
 import {
   AlienVariant,
   BaseTier,
+  DIMENSION_REALMS,
   GamePhase,
   GameSnapshot,
   MAX_CARS_PER_SHAFT,
+  MAX_TRAINS_PER_STATION,
   OpsTab,
   ROOM_CATALOG,
   RoomCategory,
   RoomType,
   STAR_THRESHOLDS,
+  SUPPLY_CATALOG,
   SpeciesType,
-  TIER1_BUILDABLE_ORDER,
-  TIER1_CATEGORIES,
-  TIER1_DESCENT_GOAL_CR,
-  TIER2_BUILDABLE_ORDER,
-  TIER2_CATEGORIES,
   TIER2_EXCHANGE_DIVISOR,
   ToolType,
+  getBuildableOrderForTier,
+  getCategoriesForTier,
+  getElevatorStyle,
+  getThemedRoomDef,
   getTierConfig,
 } from './game/types';
 import { soundEngine } from './game/audio';
@@ -81,6 +91,62 @@ import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButto
 import { OpsConsole } from './components/OpsConsole';
 
 const REFERENCE_IMAGE_URL = '/assets/aistudio/HZc1cENXMAAceey_22017f7a.jpg';
+
+const DIM_MARKET_ROOM_TYPES = new Set<RoomType>([
+  'd3_portal_gate',
+  'd3_dim_market',
+  'd3_universe_exchange',
+  'd3_stargate_bazaar',
+]);
+
+const T2_PRINT_SPECIES: Array<{ id: SpeciesType; label: string; cost: number }> = [
+  { id: 'worker', label: 'Crew', cost: 1150 },
+  { id: 'grey', label: 'Grey', cost: 1400 },
+  { id: 'mycelian', label: 'Mycel', cost: 1150 },
+  { id: 'reptilian', label: 'Reptil', cost: 1750 },
+  { id: 'crystalline', label: 'Cryst', cost: 1750 },
+  { id: 'tall_white', label: 'White', cost: 2100 },
+  { id: 'noble', label: 'Noble', cost: 2400 },
+  { id: 'atlantean', label: 'Atlan', cost: 3200 },
+];
+
+const T3_PRINT_SPECIES: Array<{ id: SpeciesType; label: string; cost: number }> = [
+  { id: 'aqueous', label: 'Aqua', cost: 2800 },
+  { id: 'foam_hominoid', label: 'Foam', cost: 3400 },
+  { id: 'star_weird', label: 'StarW', cost: 4600 },
+  { id: 'ophanim', label: 'Ophan', cost: 5200 },
+  { id: 'geometric_archon', label: 'Geo', cost: 4800 },
+  { id: 'vampiric_antimatter', label: 'Vamp', cost: 5600 },
+  { id: 'chrono_spider', label: 'Spidr', cost: 5900 },
+  { id: 'demon_scribe', label: 'Demon', cost: 6200 },
+  { id: 'living_river', label: 'River', cost: 6400 },
+  { id: 'living_scroll', label: 'Scrol', cost: 6400 },
+  { id: 'living_star', label: 'LStar', cost: 6800 },
+  { id: 'synthesis_being', label: 'Sync', cost: 8500 },
+];
+
+const ALL_PRINT_VARIANTS: Array<{ id: AlienVariant; label: string }> = [
+  { id: 'jelly', label: 'Jelly' },
+  { id: 'serpent', label: 'Serp' },
+  { id: 'starburst', label: 'Star' },
+  { id: 'embryo', label: 'Pod' },
+  { id: 'insectoid', label: 'Mant' },
+  { id: 'nautilus', label: 'Naut' },
+  { id: 'monolith', label: 'Mono' },
+  { id: 'hydra', label: 'Hydra' },
+  { id: 'cyber_orb', label: 'Orb' },
+  { id: 'spore_drifter', label: 'Spore' },
+  { id: 'tesseract', label: 'Tess' },
+  { id: 'icosahedron', label: 'Ico' },
+  { id: 'mobius', label: 'Mobius' },
+  { id: 'star_weird_morph', label: 'Weird' },
+  { id: 'ophanim_wheel', label: 'Wheel' },
+  { id: 'singularity_orb', label: 'Sing' },
+  { id: 'helix_loom', label: 'Helix' },
+  { id: 'paradox_prism', label: 'Prism' },
+  { id: 'void_crown', label: 'Crown' },
+  { id: 'aurora_seraph', label: 'Serph' },
+];
 
 function getCategoryIcon(category: RoomCategory) {
   switch (category) {
@@ -94,11 +160,27 @@ function getCategoryIcon(category: RoomCategory) {
     case 'dominion':
       return <Crown className="w-3.5 h-3.5" />;
     case 'power':
+    case 'cosmic_power':
       return <Zap className="w-3.5 h-3.5" />;
     case 'lower':
       return <Bug className="w-3.5 h-3.5" />;
     case 'flora':
       return <Flower2 className="w-3.5 h-3.5" />;
+    case 'market':
+    case 'fates':
+      return <Sparkles className="w-3.5 h-3.5" />;
+    case 'aqueous':
+    case 'bioware':
+      return <Droplets className="w-3.5 h-3.5" />;
+    case 'neuro_med':
+      return <HeartPulse className="w-3.5 h-3.5" />;
+    case 'entertainment':
+    case 'paradox':
+      return <Orbit className="w-3.5 h-3.5" />;
+    case 'spaceport':
+      return <Plane className="w-3.5 h-3.5" />;
+    case 'esoterism':
+      return <BookOpen className="w-3.5 h-3.5" />;
   }
 }
 
@@ -106,17 +188,23 @@ function getRoomIcon(type: RoomType) {
   switch (type) {
     case 'hallway':
     case 'ie_corridor':
+    case 'd3_corridor':
       return <Layers className="w-4 h-4" />;
     case 'command':
     case 'ie_throne_ops':
+    case 'd3_ophanim_sanctum':
       return <Globe2 className="w-4 h-4" />;
     case 'quarters':
     case 'ie_bunks':
     case 'ie_penthouse':
+    case 'd3_foam_quarters':
+    case 'd3_aqueous_suite':
       return <BedDouble className="w-4 h-4" />;
     case 'mess':
     case 'ie_canteen':
     case 'ie_banquet':
+    case 'd3_sun_garden_cafe':
+    case 'd3_celestial_banquet':
       return <Utensils className="w-4 h-4" />;
     case 'breakroom':
       return <Coffee className="w-4 h-4" />;
@@ -133,23 +221,36 @@ function getRoomIcon(type: RoomType) {
     case 'research':
     case 'ie_armani_lab':
     case 'ie_venom_foundry':
+    case 'd3_star_printer':
+    case 'd3_esoteric_archive':
       return <FlaskConical className="w-4 h-4" />;
     case 'ie_med_bay':
+    case 'd3_mri_suite':
+    case 'd3_bci_eeg_lab':
+    case 'd3_maid_pavilion':
+    case 'd3_lobotomy_clinic':
       return <HeartPulse className="w-4 h-4" />;
     case 'ie_photonic_sim':
       return <Cpu className="w-4 h-4" />;
     case 'transit':
     case 'ie_rail':
+    case 'd3_star_rail':
       return <TrainFront className="w-4 h-4" />;
     case 'power':
     case 'zeropoint':
       return <Zap className="w-4 h-4" />;
     case 'aether':
     case 'ie_free_energy':
+    case 'd3_portal_gate':
+    case 'd3_stargate_bazaar':
       return <Orbit className="w-4 h-4" />;
     case 'ie_dark_energy':
+    case 'd3_singularity_core':
+    case 'd3_foam_reactor':
       return <Atom className="w-4 h-4" />;
     case 'ie_chaos_reactor':
+    case 'd3_vampiric_antimatter':
+    case 'd3_dyson_kythera':
       return <Flame className="w-4 h-4" />;
     case 'training':
     case 'ie_training_arena':
@@ -162,16 +263,23 @@ function getRoomIcon(type: RoomType) {
       return <EyeOff className="w-4 h-4" />;
     case 'hangar':
     case 'ie_interceptor_bay':
+    case 'd3_spaceport':
+    case 'd3_kardashev_dock':
       return <Plane className="w-4 h-4" />;
     case 'embassy':
       return <Building2 className="w-4 h-4" />;
     case 'ie_atlantean_embassy':
+    case 'd3_aqueous_habitat':
       return <Droplets className="w-4 h-4" />;
     case 'reptilian':
     case 'ie_high_conclave':
       return <Crown className="w-4 h-4" />;
     case 'vault':
     case 'ie_cryo_vault':
+    case 'd3_dim_market':
+    case 'd3_universe_exchange':
+    case 'd3_theme_park':
+    case 'd3_paradox_theater':
       return <Sparkles className="w-4 h-4" />;
     default:
       return <Building2 className="w-4 h-4" />;
@@ -230,8 +338,15 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
   const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
+  const [tierMenuOpen, setTierMenuOpen] = useState<boolean>(false);
   const [opsOpen, setOpsOpen] = useState<boolean>(false);
   const [opsTab, setOpsTab] = useState<OpsTab>('goals');
+  const [focusedWikiRoom, setFocusedWikiRoom] = useState<RoomType | null>(null);
+  const [showSummaryModal, setShowSummaryModal] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [toolbarHidden, setToolbarHidden] = useState<boolean>(false);
+  const [fsHintVisible, setFsHintVisible] = useState<boolean>(false);
+  const lastTapRef = useRef<number>(0);
   const [openBuildCategory, setOpenBuildCategory] = useState<RoomCategory | null>('crew');
   const [snapshot, setSnapshot] = useState<GameSnapshot>(() => simRef.current!.getSnapshot());
   const [hoveredTool, setHoveredTool] = useState<ToolType | null>(null);
@@ -263,9 +378,62 @@ export default function App() {
   }, [isMobileUI]);
 
   useEffect(() => {
-    setOpenBuildCategory(snapshot.tier === 2 ? 'lower' : 'crew');
+    const cats = getCategoriesForTier(snapshot.tier);
+    setOpenBuildCategory(cats[0]?.id ?? 'crew');
     setActiveTool('select');
+    if (snapshot.tier >= 3) {
+      setPrintSpeciesState('star_weird');
+      setPrintVariant('tesseract');
+    } else if (snapshot.tier === 2) {
+      setPrintSpeciesState('atlantean');
+      setPrintVariant('jelly');
+    }
   }, [snapshot.tier]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const nativeFs = Boolean(document.fullscreenElement);
+      if (!nativeFs && isFullscreen) {
+        setIsFullscreen(false);
+        setToolbarHidden(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, [isFullscreen]);
+
+  const toggleFullscreen = () => {
+    soundEngine.playClick();
+    if (!isFullscreen) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+      setIsFullscreen(true);
+      setToolbarHidden(true);
+      setMoreMenuOpen(false);
+      setFsHintVisible(true);
+      setTimeout(() => setFsHintVisible(false), 3200);
+    } else {
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      setIsFullscreen(false);
+      setToolbarHidden(false);
+      setFsHintVisible(false);
+    }
+  };
+
+  const openWikiForRoom = (rt: RoomType) => {
+    setFocusedWikiRoom(rt);
+    setOpsTab('wiki');
+    setOpsOpen(true);
+    setShowSummaryModal(false);
+    soundEngine.playClick();
+  };
+
+  const handleCanvasDoubleTapToggle = () => {
+    if (!isFullscreen) return;
+    setToolbarHidden((h) => !h);
+    soundEngine.playClick();
+  };
 
   const toggleMobileMode = () => {
     const next = isMobileUI ? 'desktop' : 'mobile';
@@ -306,9 +474,10 @@ export default function App() {
     const mobile = forceMobile ?? isMobileUIRef.current;
     const { width } = getWorldDimensions(sim.tier);
     const sideOffset = mobile ? 24 : 280;
+    const minZoom = Math.max(0.025, Math.min(0.24, (viewW - sideOffset) / (width * 1.05)));
     const targetZoom = Math.max(
-      sim.tier === 2 ? 0.11 : 0.24,
-      Math.min(0.54, (viewW - sideOffset) / (width * (sim.tier === 2 ? 0.68 : 0.72)))
+      minZoom,
+      Math.min(0.54, (viewW - sideOffset) / (width * (sim.tier >= 2 ? 0.68 : 0.72)))
     );
     camRef.current = {
       zoom: targetZoom,
@@ -327,6 +496,7 @@ export default function App() {
   };
 
   const openOps = (tab: OpsTab) => {
+    setTierMenuOpen(false);
     setOpsTab(tab);
     setOpsOpen(true);
     soundEngine.playClick();
@@ -409,9 +579,11 @@ export default function App() {
         setActiveTool('select');
         setShowRefModal(false);
         setShowResetConfirm(false);
+        setShowSummaryModal(false);
         setManualDescentModalOpen(false);
         setOpsOpen(false);
         setMoreMenuOpen(false);
+        setTierMenuOpen(false);
         if (sim.activeCollision) {
           sim.dismissCollision();
           setSnapshot(sim.getSnapshot());
@@ -447,8 +619,11 @@ export default function App() {
   const adjustZoom = (delta: number) => {
     const cam = camRef.current;
     const oldZoom = cam.zoom;
-    const minZoom = simRef.current?.tier === 2 ? 0.1 : 0.2;
-    const newZoom = Math.max(minZoom, Math.min(1.15, Number((oldZoom + delta * 0.6).toFixed(2))));
+    const tier = simRef.current?.tier ?? 1;
+    const { width } = getWorldDimensions(tier);
+    const minZoom = Math.max(0.025, Math.min(0.2, (window.innerWidth / width) * 0.8));
+    const step = oldZoom < 0.12 ? delta * 0.22 : delta * 0.6;
+    const newZoom = Math.max(minZoom, Math.min(1.15, Number((oldZoom + step).toFixed(3))));
     const cx = window.innerWidth * 0.5;
     const cy = window.innerHeight * 0.5;
     cam.x = cx - ((cx - cam.x) / oldZoom) * newZoom;
@@ -535,8 +710,11 @@ export default function App() {
     const delta = e.deltaY < 0 ? 0.06 : -0.06;
     const cam = camRef.current;
     const oldZoom = cam.zoom;
-    const minZoom = simRef.current?.tier === 2 ? 0.1 : 0.2;
-    const newZoom = Math.max(minZoom, Math.min(1.15, Number((oldZoom + delta).toFixed(2))));
+    const tier = simRef.current?.tier ?? 1;
+    const { width } = getWorldDimensions(tier);
+    const minZoom = Math.max(0.025, Math.min(0.2, (window.innerWidth / width) * 0.8));
+    const scaledDelta = oldZoom < 0.12 ? delta * 0.3 : delta;
+    const newZoom = Math.max(minZoom, Math.min(1.15, Number((oldZoom + scaledDelta).toFixed(3))));
     const rect = e.currentTarget.getBoundingClientRect();
     const mx = e.clientX - rect.left;
     const my = e.clientY - rect.top;
@@ -548,6 +726,15 @@ export default function App() {
 
   const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
     if (phase !== 'PLAYING') return;
+    if (e.touches.length === 1 && isFullscreen) {
+      const now = Date.now();
+      if (now - lastTapRef.current < 320) {
+        handleCanvasDoubleTapToggle();
+        lastTapRef.current = 0;
+      } else {
+        lastTapRef.current = now;
+      }
+    }
     if (e.touches.length === 2) {
       const t0 = e.touches[0];
       const t1 = e.touches[1];
@@ -575,7 +762,9 @@ export default function App() {
     const midX = (t0.clientX + t1.clientX) * 0.5;
     const midY = (t0.clientY + t1.clientY) * 0.5;
     const scale = dist / pinchRef.current.startDist;
-    const minZoom = simRef.current?.tier === 2 ? 0.1 : 0.2;
+    const tier = simRef.current?.tier ?? 1;
+    const { width } = getWorldDimensions(tier);
+    const minZoom = Math.max(0.025, Math.min(0.2, (window.innerWidth / width) * 0.8));
     const newZoom = Math.max(minZoom, Math.min(1.25, pinchRef.current.startZoom * scale));
     const cam = camRef.current;
     const worldMidX = (pinchRef.current.midX - pinchRef.current.camX) / pinchRef.current.startZoom;
@@ -595,8 +784,8 @@ export default function App() {
   const sim = simRef.current!;
   const cfg = getTierConfig(snapshot.tier);
   const cur = snapshot.currencyLabel;
-  const activeCategories = snapshot.tier === 2 ? TIER2_CATEGORIES : TIER1_CATEGORIES;
-  const activeBuildableOrder = snapshot.tier === 2 ? TIER2_BUILDABLE_ORDER : TIER1_BUILDABLE_ORDER;
+  const activeCategories = getCategoriesForTier(snapshot.tier);
+  const activeBuildableOrder = getBuildableOrderForTier(snapshot.tier);
 
   const selectedRoom = snapshot.selectedRoomId ? sim.rooms.find((r) => r.id === snapshot.selectedRoomId) ?? null : null;
   const selectedShaft = snapshot.selectedShaftId ? sim.shafts.find((s) => s.id === snapshot.selectedShaftId) ?? null : null;
@@ -611,8 +800,7 @@ export default function App() {
     snapshot.needs.coverCap < snapshot.needs.coverNeed;
 
   const startNewBase = () => {
-    localStorage.removeItem('deep_base_victory_acked_t1');
-    localStorage.removeItem('deep_base_victory_acked_t2');
+    for (let t = 1; t <= 10; t++) localStorage.removeItem(`deep_base_victory_acked_t${t}`);
     sim.initStarterBase();
     fitCamera();
     setActiveTool('select');
@@ -624,8 +812,15 @@ export default function App() {
   };
 
   const resetCurrentTier = () => {
-    if (sim.tier === 2) {
-      localStorage.removeItem('deep_base_victory_acked_t2');
+    localStorage.removeItem(`deep_base_victory_acked_t${sim.tier}`);
+    if (sim.tier >= 3) {
+      sim.initCosmicTierBase(sim.tier, Math.max(200_000, Math.floor(snapshot.upperBaseCredits / TIER2_EXCHANGE_DIVISOR)));
+      fitCamera();
+      setActiveTool('select');
+      setShowResetConfirm(false);
+      setSnapshot(sim.getSnapshot());
+      soundEngine.playBuild();
+    } else if (sim.tier === 2) {
       sim.initTier2Base(Math.max(100_000, Math.floor(snapshot.upperBaseCredits / TIER2_EXCHANGE_DIVISOR)));
       fitCamera();
       setActiveTool('select');
@@ -662,32 +857,38 @@ export default function App() {
     if (sim.switchBaseTier(targetTier)) {
       setActiveTool('select');
       setMoreMenuOpen(false);
+      setTierMenuOpen(false);
       setSnapshot(sim.getSnapshot());
       setTimeout(() => fitCamera(), 20);
     }
   };
 
   const handleDescend = () => {
-    if (sim.descendToTier2()) {
+    if (sim.descendToNextTier()) {
       setManualDescentModalOpen(false);
+      setTierMenuOpen(false);
       setActiveTool('select');
       setSnapshot(sim.getSnapshot());
       setTimeout(() => fitCamera(), 20);
     }
   };
 
+  const nextTier = snapshot.nextTier;
+  const nextTierCfg = nextTier ? getTierConfig(nextTier) : null;
   const showDescentOffer =
-    manualDescentModalOpen ||
-    (snapshot.canDescendToTier2 && !snapshot.descendOfferDismissed && !snapshot.tier2Unlocked);
+    Boolean(nextTier) &&
+    (manualDescentModalOpen ||
+      (snapshot.canDescendToNext && !snapshot.descendOfferDismissed && snapshot.highestUnlockedTier < (nextTier ?? 99)));
 
   const inspectedToolDef =
     hoveredTool && hoveredTool !== 'select' && hoveredTool !== 'demolish' && hoveredTool !== 'elevator'
-      ? ROOM_CATALOG[hoveredTool]
+      ? getThemedRoomDef(hoveredTool, snapshot.tier)
       : activeTool !== 'select' && activeTool !== 'demolish' && activeTool !== 'elevator'
-        ? ROOM_CATALOG[activeTool]
+        ? getThemedRoomDef(activeTool, snapshot.tier)
         : null;
 
-  const convertedCredits = Math.floor(snapshot.credits / TIER2_EXCHANGE_DIVISOR);
+  const convertedCredits = Math.floor(snapshot.credits / (cfg.exchangeDivisor || TIER2_EXCHANGE_DIVISOR));
+  const unlockedTiers = Array.from({ length: snapshot.highestUnlockedTier }, (_, i) => (i + 1) as BaseTier);
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#0B0D11] text-[#EFE7D5]">
@@ -696,6 +897,7 @@ export default function App() {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onDoubleClick={handleCanvasDoubleTapToggle}
         onWheel={handleWheel}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
@@ -704,18 +906,25 @@ export default function App() {
         className={`w-full h-full block touch-none ${activeTool === 'select' ? 'cursor-grab active:cursor-grabbing' : activeTool === 'demolish' ? 'cursor-crosshair' : 'cursor-pointer'}`}
       />
 
+      {phase === 'PLAYING' && fsHintVisible && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded bg-[#111419]/92 border border-[#EAB656]/55 text-[11px] font-medium text-[#FDE68A] shadow-xl pointer-events-none">
+          Fullscreen active · Double-tap screen to show or hide toolbar
+        </div>
+      )}
+
       {phase === 'PLAYING' && (
         <>
-          {/* Compact Top HUD Bar */}
-          <header className="fixed top-0 left-0 right-0 z-20 min-h-13 safe-pt px-2.5 sm:px-4 bg-[#101216]/95 backdrop-blur-sm border-b border-[#D4A24E]/28 flex items-center justify-between gap-2 sm:gap-4">
-            <div className="flex items-center gap-2 shrink-0">
+          {/* Compact Top HUD Bar (hides in fullscreen unless double-tapped) */}
+          {(!isFullscreen || !toolbarHidden) && (
+          <header className="fixed top-0 left-0 right-0 z-20 min-h-13 safe-pt px-2.5 sm:px-4 bg-[#101216]/95 backdrop-blur-sm border-b border-[#D4A24E]/28 flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 onClick={() => {
                   setPaletteOpen((p) => !p);
                   setMoreMenuOpen(false);
                   soundEngine.playClick();
                 }}
-                className={`${isMobileUI ? 'px-2 py-1.5 rounded border border-[#D4A24E]/35 bg-[#191C22] text-xs' : 'text-base tracking-wider'} font-semibold text-[#EAB656] whitespace-nowrap shrink-0 cursor-pointer hover:text-[#F5CC70] transition-colors flex items-center gap-1.5`}
+                className={`${isMobileUI ? 'px-2.5 py-1.5 rounded border border-[#D4A24E]/35 bg-[#191C22] text-xs' : 'text-base tracking-wider'} font-semibold text-[#EAB656] whitespace-nowrap shrink-0 cursor-pointer hover:text-[#F5CC70] transition-colors flex items-center gap-1.5`}
                 style={isMobileUI ? undefined : { fontFamily: 'var(--font-display)' }}
                 title="Toggle build rail"
               >
@@ -725,49 +934,65 @@ export default function App() {
                     <span>Build</span>
                   </>
                 ) : (
-                  <span>{snapshot.tier === 2 ? 'Inner Earth' : 'Deep Base'}</span>
+                  <span className="max-w-[140px] truncate">{cfg.name}</span>
                 )}
               </button>
 
-              {snapshot.tier2Unlocked && (
-                <div className="flex items-center bg-[#191C22] border border-[#D4A24E]/25 rounded p-0.5 text-[10px] font-mono">
-                  <button
-                    onClick={() => handleSwitchTier(1)}
-                    className={`px-1.5 py-0.5 rounded cursor-pointer ${
-                      snapshot.tier === 1 ? 'bg-[#D4A24E] text-[#111317] font-bold' : 'text-[#9C9486] hover:text-white'
-                    }`}
-                    title="Base 1: Surface Sector"
-                  >
-                    B1
-                  </button>
-                  <button
-                    onClick={() => handleSwitchTier(2)}
-                    className={`px-1.5 py-0.5 rounded cursor-pointer ${
-                      snapshot.tier === 2 ? 'bg-[#2DD4BF] text-[#042F2E] font-bold' : 'text-[#9C9486] hover:text-white'
-                    }`}
-                    title="Base 2: Inner Earth Reptilian Dominion"
-                  >
-                    B2
-                  </button>
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setTierMenuOpen((o) => !o);
+                  setMoreMenuOpen(false);
+                  soundEngine.playClick();
+                }}
+                aria-expanded={tierMenuOpen}
+                aria-haspopup="listbox"
+                title={`Dimension B${snapshot.tier}: ${cfg.name} — Open dimension list`}
+                className={`flex items-center gap-1.5 px-1.5 py-1 rounded border transition-colors cursor-pointer shrink-0 ${
+                  tierMenuOpen
+                    ? 'bg-[#1D2430] border-[#2DD4BF] text-[#5EEAD4]'
+                    : 'bg-[#191C22] border-[#D4A24E]/35 text-[#EFE7D5] hover:border-[#2DD4BF]/70'
+                }`}
+              >
+                <span className="relative w-5 h-5 rounded overflow-hidden border border-white/15 shrink-0 bg-[#0C0E12]">
+                  <img
+                    src={cfg.thumbnailPath}
+                    alt={`Dimension B${snapshot.tier}`}
+                    className="w-full h-full object-cover"
+                    style={cfg.skyFilter && cfg.skyFilter !== 'none' ? { filter: cfg.skyFilter } : undefined}
+                  />
+                  <span
+                    className="absolute inset-0 pointer-events-none"
+                    style={{ backgroundColor: cfg.skyOverlay }}
+                  />
+                </span>
+                <span className="text-[11px] font-mono font-bold tabular-nums" style={{ color: cfg.accentHex }}>
+                  B{snapshot.tier}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-[#9C9486] transition-transform ${
+                    tierMenuOpen ? 'rotate-180 text-[#5EEAD4]' : ''
+                  }`}
+                />
+              </button>
 
-              {!snapshot.tier2Unlocked && snapshot.canDescendToTier2 && (
+              {snapshot.canDescendToNext && nextTier && snapshot.highestUnlockedTier < nextTier && (
                 <button
                   onClick={() => {
                     sim.descendOfferDismissed = false;
                     setManualDescentModalOpen(true);
                     soundEngine.playClick();
                   }}
-                  className="px-2 py-1 rounded bg-[#2DD4BF]/20 border border-[#2DD4BF] text-[11px] font-semibold text-[#5EEAD4] hover:bg-[#2DD4BF]/30 flex items-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="px-2.5 py-1 rounded bg-[#2DD4BF] text-[#042F2E] text-[11px] font-bold hover:bg-[#5EEAD4] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer shadow-md"
+                  title={`Open Tier ${nextTier}: ${nextTierCfg?.name ?? ''} upgrade offer`}
                 >
-                  <ArrowDownCircle className="w-3.5 h-3.5" />
-                  <span>Descend (1:10)</span>
+                  <ArrowDownCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isMobileUI ? `→ B${nextTier}` : `Upgrade to B${nextTier}`}</span>
                 </button>
               )}
 
               {!isMobileUI && (
-                <span className="hidden lg:inline text-xs text-[#9C9486] whitespace-nowrap shrink-0">
+                <span className="hidden xl:inline text-xs text-[#9C9486] whitespace-nowrap shrink-0">
                   Day {snapshot.day} · <span className="font-mono tabular-nums text-[#E5DAC5]">{formatHour(snapshot.hour)}</span>
                 </span>
               )}
@@ -881,6 +1106,25 @@ export default function App() {
                   </div>
 
                   <button
+                    onClick={() => {
+                      setShowSummaryModal(true);
+                      soundEngine.playClick();
+                    }}
+                    className="p-1.5 rounded border border-[#D4A24E]/22 bg-[#191C22] text-[#D7CCB8] hover:text-[#EAB656] transition-colors cursor-pointer"
+                    title="Level Buildable Summary"
+                    aria-label="Level Buildable Summary"
+                  >
+                    <List className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={toggleFullscreen}
+                    className="p-1.5 rounded border border-[#D4A24E]/22 bg-[#191C22] text-[#D7CCB8] hover:text-[#EAB656] transition-colors cursor-pointer"
+                    title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen (double-tap to toggle bar)'}
+                    aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                  >
+                    {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
                     onClick={toggleMobileMode}
                     className="p-1.5 rounded border border-[#D4A24E]/22 bg-[#191C22] text-[#D7CCB8] hover:text-[#EAB656] transition-colors cursor-pointer"
                     title="Switch to Mobile layout"
@@ -921,6 +1165,17 @@ export default function App() {
                 <>
                   <button
                     onClick={() => {
+                      setShowSummaryModal(true);
+                      soundEngine.playClick();
+                    }}
+                    className="p-1.5 rounded border border-[#D4A24E]/28 bg-[#191C22] text-[#D7CCB8] cursor-pointer"
+                    title="Buildable Summary"
+                    aria-label="Buildable Summary"
+                  >
+                    <List className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => {
                       sim.speed = sim.speed === 0 ? 1 : sim.speed === 1 ? 2 : 0;
                       soundEngine.playClick();
                       setSnapshot(sim.getSnapshot());
@@ -951,6 +1206,168 @@ export default function App() {
               )}
             </div>
           </header>
+          )}
+
+          {/* Persistent quick-reopen button if player dismissed the tier upgrade popup */}
+          {snapshot.canDescendToNext &&
+            nextTier &&
+            nextTierCfg &&
+            snapshot.highestUnlockedTier < nextTier &&
+            snapshot.descendOfferDismissed &&
+            !showDescentOffer &&
+            !opsOpen && (
+              <button
+                onClick={() => {
+                  sim.descendOfferDismissed = false;
+                  setManualDescentModalOpen(true);
+                  soundEngine.playClick();
+                }}
+                className="fixed top-15 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-md bg-[#0D2E2C]/96 border border-[#2DD4BF] text-xs font-semibold text-[#CCFBF1] hover:bg-[#14B8A6] hover:text-[#042F2E] shadow-xl flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <ArrowDownCircle className="w-4 h-4 shrink-0 text-[#5EEAD4]" />
+                <span>Tier {nextTier} Ready: {nextTierCfg.name}</span>
+              </button>
+            )}
+
+          {/* Dimension Switcher Dropdown */}
+          {tierMenuOpen && (!isFullscreen || !toolbarHidden) && (
+            <>
+              <div className="fixed inset-0 z-30" onClick={() => setTierMenuOpen(false)} />
+              <div
+                role="listbox"
+                aria-label="Dimensions"
+                className="fixed top-14 left-2.5 sm:left-4 z-40 w-80 max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain bg-[#111419]/98 backdrop-blur-md border border-[#D4A24E]/45 rounded-lg shadow-2xl p-1.5 space-y-1"
+              >
+                <div className="px-2 py-1 flex items-center justify-between text-[10px] uppercase tracking-wider text-[#9C9486] border-b border-[#D4A24E]/15">
+                  <span>Dimensions & Base Sectors</span>
+                  <span className="font-mono tabular-nums text-[#EAB656]">{unlockedTiers.length}/10 Unlocked</span>
+                </div>
+
+                {unlockedTiers.map((t) => {
+                  const tCfg = getTierConfig(t);
+                  const isCurrent = snapshot.tier === t;
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      role="option"
+                      aria-selected={isCurrent}
+                      onClick={() => {
+                        handleSwitchTier(t);
+                        setTierMenuOpen(false);
+                      }}
+                      className={`group w-full p-2 rounded-md border text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
+                        isCurrent
+                          ? 'bg-[#132928]/90 border-[#2DD4BF]/70 shadow-inner'
+                          : 'bg-[#161920]/85 border-transparent hover:border-[#D4A24E]/45 hover:bg-[#1B1F28]'
+                      }`}
+                    >
+                      <div className="relative w-12 h-9 rounded overflow-hidden border border-white/15 shrink-0 bg-[#0A0C10]">
+                        <img
+                          src={tCfg.thumbnailPath}
+                          alt={tCfg.name}
+                          className="w-full h-full object-cover"
+                          style={tCfg.skyFilter && tCfg.skyFilter !== 'none' ? { filter: tCfg.skyFilter } : undefined}
+                        />
+                        <div
+                          className="absolute inset-0 pointer-events-none"
+                          style={{ backgroundColor: tCfg.skyOverlay }}
+                        />
+                        <span
+                          className="absolute bottom-0.5 left-0.5 px-1 rounded text-[9px] font-mono font-bold leading-tight bg-[#0B0D11]/88 border border-white/15"
+                          style={{ color: tCfg.accentHex }}
+                        >
+                          B{t}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] font-mono font-bold shrink-0" style={{ color: tCfg.accentHex }}>
+                            #{t}
+                          </span>
+                          <span className="text-xs font-semibold text-[#EFE7D5] truncate">
+                            {tCfg.name}
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-[#9C9486] line-clamp-2 leading-snug mt-0.5">
+                          {tCfg.subtitle}
+                        </p>
+                      </div>
+
+                      <div className="shrink-0 pl-0.5">
+                        {isCurrent ? (
+                          <Check className="w-4 h-4 text-[#2DD4BF]" />
+                        ) : (
+                          <ArrowRight className="w-4 h-4 text-[#8E8678] group-hover:text-[#EAB656] group-hover:translate-x-0.5 transition-all" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+
+                {nextTier && nextTierCfg && snapshot.highestUnlockedTier < nextTier && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (snapshot.canDescendToNext) {
+                        setTierMenuOpen(false);
+                        sim.descendOfferDismissed = false;
+                        setManualDescentModalOpen(true);
+                        soundEngine.playClick();
+                      } else {
+                        soundEngine.playError();
+                        sim.pushNotification(
+                          `Reach ${snapshot.tierDescentGoal.toLocaleString()} ${cur} to unlock B${nextTier}: ${nextTierCfg.name}`,
+                          'warning'
+                        );
+                        setSnapshot(sim.getSnapshot());
+                      }
+                    }}
+                    className={`group w-full p-2 rounded-md border text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
+                      snapshot.canDescendToNext
+                        ? 'bg-[#0F2A28]/90 border-[#2DD4BF]/65 hover:bg-[#143936]'
+                        : 'bg-[#121419]/75 border-[#D4A24E]/15 opacity-75 hover:opacity-95'
+                    }`}
+                  >
+                    <div className="relative w-12 h-9 rounded overflow-hidden border border-white/10 shrink-0 bg-[#0A0C10]">
+                      <img
+                        src={nextTierCfg.thumbnailPath}
+                        alt={nextTierCfg.name}
+                        className={`w-full h-full object-cover ${snapshot.canDescendToNext ? '' : 'grayscale opacity-50'}`}
+                        style={nextTierCfg.skyFilter && nextTierCfg.skyFilter !== 'none' ? { filter: nextTierCfg.skyFilter } : undefined}
+                      />
+                      <div
+                        className="absolute inset-0 pointer-events-none"
+                        style={{ backgroundColor: nextTierCfg.skyOverlay }}
+                      />
+                      <span className="absolute bottom-0.5 left-0.5 px-1 rounded text-[9px] font-mono font-bold leading-tight bg-[#0B0D11]/88 text-[#9C9486] border border-white/10">
+                        B{nextTier}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        {!snapshot.canDescendToNext && <Lock className="w-3 h-3 text-[#9C9486] shrink-0" />}
+                        <span className={`text-xs font-semibold truncate ${snapshot.canDescendToNext ? 'text-[#5EEAD4]' : 'text-[#BFB5A3]'}`}>
+                          {nextTierCfg.name}
+                        </span>
+                      </div>
+                      <p className="text-[10.5px] text-[#8E8678] line-clamp-1 leading-snug mt-0.5">
+                        {snapshot.canDescendToNext
+                          ? `Ready to unlock (${nextTierCfg.currencyLabel})`
+                          : `Unlock at ${snapshot.tierDescentGoal.toLocaleString()} ${cur}`}
+                      </p>
+                    </div>
+                    <ArrowRight
+                      className={`w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${
+                        snapshot.canDescendToNext ? 'text-[#2DD4BF]' : 'text-[#6E675C]'
+                      }`}
+                    />
+                  </button>
+                )}
+              </div>
+            </>
+          )}
 
           {/* Mobile Overflow Menu Dropdown */}
           {isMobileUI && moreMenuOpen && (
@@ -961,6 +1378,28 @@ export default function App() {
                   <span>Day {snapshot.day}</span>
                   <span>Pop {snapshot.population} · {snapshot.satisfaction}%</span>
                 </div>
+                {nextTier && nextTierCfg && snapshot.highestUnlockedTier < nextTier && (
+                  <button
+                    onClick={() => {
+                      sim.descendOfferDismissed = false;
+                      setManualDescentModalOpen(true);
+                      setMoreMenuOpen(false);
+                      soundEngine.playClick();
+                    }}
+                    className={`w-full px-2.5 py-2 rounded text-left flex items-center gap-2 cursor-pointer ${
+                      snapshot.canDescendToNext
+                        ? 'bg-[#2DD4BF]/20 text-[#5EEAD4] font-semibold border border-[#2DD4BF]/40'
+                        : 'hover:bg-white/5 text-[#CFC4B0]'
+                    }`}
+                  >
+                    <ArrowDownCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">
+                      {snapshot.canDescendToNext
+                        ? `Upgrade to B${nextTier}`
+                        : `B${nextTier} (${snapshot.tierDescentGoal.toLocaleString()} ${cur})`}
+                    </span>
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     setDirectiveOpen((v) => !v);
@@ -978,6 +1417,13 @@ export default function App() {
                 >
                   <Monitor className="w-3.5 h-3.5 text-[#60A5FA]" />
                   <span>Switch to Desktop UI</span>
+                </button>
+                <button
+                  onClick={toggleFullscreen}
+                  className="w-full px-2.5 py-2 rounded text-left hover:bg-white/5 flex items-center gap-2 text-[#EFE7D5] cursor-pointer"
+                >
+                  {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-[#2DD4BF]" /> : <Maximize2 className="w-3.5 h-3.5 text-[#EAB656]" />}
+                  <span>{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Mode'}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -1034,8 +1480,12 @@ export default function App() {
               } bg-[#101216]/96 backdrop-blur-md border-r border-[#D4A24E]/28 flex flex-col safe-pb safe-pl`}
             >
               <div className="px-3 py-2 border-b border-[#D4A24E]/18 flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-[#EAB656] uppercase tracking-wider">
-                  {snapshot.tier === 2 ? 'Inner Earth · 2X Scale' : 'Build & Excavate'}
+                <span className="text-[11px] font-semibold text-[#EAB656] uppercase tracking-wider truncate">
+                  {snapshot.tier >= 3
+                    ? `T${snapshot.tier} · ${cfg.gridCols}w × ${cfg.maxFloor + 1}f`
+                    : snapshot.tier === 2
+                      ? `Inner Earth · ${cfg.gridCols}w × ${cfg.maxFloor + 1}f`
+                      : `Build · ${cfg.gridCols}w × ${cfg.maxFloor + 1}f`}
                 </span>
                 <button
                   onClick={() => {
@@ -1160,7 +1610,7 @@ export default function App() {
                       {isOpen && (
                         <div className="px-1.5 pb-1.5 pt-0.5 space-y-1 border-t border-[#D4A24E]/12">
                           {items.map((type) => {
-                            const def = ROOM_CATALOG[type];
+                            const def = getThemedRoomDef(type, snapshot.tier);
                             const locked = snapshot.research < def.unlockRp;
                             const canAfford = snapshot.credits >= def.cost;
                             const active = activeTool === type;
@@ -1250,9 +1700,16 @@ export default function App() {
                   </div>
                 ) : activeTool === 'elevator' ? (
                   <>
-                    <div className="text-xs font-semibold text-[#EFE7D5]">Vertical Lift Shaft</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#EFE7D5] truncate">
+                        {getElevatorStyle(snapshot.tier).name}
+                      </span>
+                      <span className="text-[10px] font-mono text-[#2DD4BF] shrink-0">
+                        {getElevatorStyle(snapshot.tier).propulsionLabel}
+                      </span>
+                    </div>
                     <p className="text-[11px] text-[#9E9687] leading-snug mt-1">
-                      Click any column to build or extend a vertical lift ({cfg.elevatorCostPerFloor.toLocaleString()} {cur}/level).
+                      {getElevatorStyle(snapshot.tier).description} ({cfg.elevatorCostPerFloor.toLocaleString()} {cur}/level)
                     </p>
                   </>
                 ) : activeTool === 'demolish' ? (
@@ -1307,6 +1764,37 @@ export default function App() {
                   />
                 </div>
               </div>
+              {nextTier && nextTierCfg && snapshot.highestUnlockedTier < nextTier && (
+                <div className="pt-2 border-t border-[#D4A24E]/15 space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="text-[#5EEAD4] font-medium truncate">
+                      Tier {nextTier}: {nextTierCfg.name}
+                    </span>
+                    <span className="font-mono tabular-nums text-[#9C9486] shrink-0">
+                      {Math.min(100, Math.round((snapshot.credits / Math.max(1, snapshot.tierDescentGoal)) * 100))}%
+                    </span>
+                  </div>
+                  <div className="h-1 bg-[#1B1F27] rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#2DD4BF] transition-all"
+                      style={{ width: `${Math.min(100, (snapshot.credits / Math.max(1, snapshot.tierDescentGoal)) * 100)}%` }}
+                    />
+                  </div>
+                  {snapshot.canDescendToNext && (
+                    <button
+                      onClick={() => {
+                        sim.descendOfferDismissed = false;
+                        setManualDescentModalOpen(true);
+                        soundEngine.playClick();
+                      }}
+                      className="w-full py-1.5 px-2 rounded text-[11px] font-bold bg-[#2DD4BF] text-[#042F2E] hover:bg-[#5EEAD4] flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <ArrowDownCircle className="w-3.5 h-3.5" />
+                      <span>Open Tier {nextTier} Upgrade</span>
+                    </button>
+                  )}
+                </div>
+              )}
               {snapshot.tier === 2 && snapshot.upperBaseRemittancePerDay > 0 && (
                 <div className="text-[10px] font-mono tabular-nums text-[#5EEAD4] flex items-center justify-between pt-1 border-t border-[#D4A24E]/15">
                   <span>Base 1 Income (1:10)</span>
@@ -1357,32 +1845,38 @@ export default function App() {
 
           {/* Contextual Room / Elevator Inspector */}
           {!opsOpen && (selectedRoom || selectedShaft) && (
-            <aside className="fixed top-16 right-4 z-20 w-64 bg-[#101216]/95 backdrop-blur-sm border border-[#D4A24E]/35 rounded-md p-3.5 shadow-xl">
+            <aside className="fixed top-16 right-3 sm:right-4 z-20 w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-8.25rem)] overflow-y-auto overscroll-contain bg-[#101216]/95 backdrop-blur-sm border border-[#D4A24E]/35 rounded-md px-3.5 pb-3.5 shadow-xl [scrollbar-gutter:stable]">
               {selectedRoom && (() => {
-                const def = ROOM_CATALOG[selectedRoom.type];
+                const def = getThemedRoomDef(selectedRoom.type, snapshot.tier);
                 const upgradeCost = Math.round(def.cost * (selectedRoom.level === 1 ? 0.65 : 1.1));
                 const cap = def.capacity + (selectedRoom.level - 1) * 2;
-                const isLobby = selectedRoom.type === 'lobby' || selectedRoom.type === 'ie_lobby';
-                const isHall = selectedRoom.type === 'hallway' || selectedRoom.type === 'ie_corridor';
-                const printSpecies: SpeciesType = snapshot.tier === 2 ? printSpeciesState : 'grey';
-                const printCost =
-                  snapshot.tier === 2
-                    ? printSpecies === 'atlantean'
-                      ? 3200
-                      : printSpecies === 'noble'
-                        ? 2400
-                        : printSpecies === 'tall_white'
-                          ? 2100
-                          : printSpecies === 'reptilian' || printSpecies === 'crystalline'
-                            ? 1750
-                            : 1150
-                    : 680;
+                const isLobby = ['lobby', 'ie_lobby', 'd3_lobby'].includes(selectedRoom.type);
+                const isHall = ['hallway', 'ie_corridor', 'd3_corridor'].includes(selectedRoom.type);
+                const isDimRoom = DIM_MARKET_ROOM_TYPES.has(selectedRoom.type);
+                const activeDim = isDimRoom ? DIMENSION_REALMS[(selectedRoom.dimensionIdx ?? 0) % DIMENSION_REALMS.length] : null;
+                const printList = snapshot.tier >= 3 ? T3_PRINT_SPECIES : T2_PRINT_SPECIES;
+                const printSpecies: SpeciesType = snapshot.tier >= 2
+                  ? (printList.some((p) => p.id === printSpeciesState) ? printSpeciesState : printList[0].id)
+                  : 'grey';
+                const printCost = snapshot.tier >= 2
+                  ? (printList.find((p) => p.id === printSpecies)?.cost ?? 1750)
+                  : 680;
                 const hFloors = selectedRoom.height ?? def.height ?? 1;
                 return (
                   <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-semibold text-[#EFE7D5]">{def.name}</div>
+                    <div className="sticky top-0 z-10 bg-[#101216]/98 backdrop-blur-sm pt-3.5 pb-2 border-b border-[#D4A24E]/15 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-semibold text-[#EFE7D5] truncate">{def.name}</span>
+                          <button
+                            onClick={() => openWikiForRoom(selectedRoom.type)}
+                            className="p-0.5 rounded-full text-[#60A5FA] hover:text-[#93C5FD] hover:bg-white/10 cursor-pointer shrink-0"
+                            title="Open theoretical article & Wikipedia link"
+                            aria-label="Open device theory article"
+                          >
+                            <Info className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                         <div className="text-[11px] text-[#9C9486]">
                           Level {cfg.floorLabels[selectedRoom.floor] ?? selectedRoom.floor}
                           {hFloors > 1 ? ` · ${hFloors}X Tall` : ''} · Tier {selectedRoom.level}
@@ -1393,13 +1887,13 @@ export default function App() {
                           sim.selectedRoomId = null;
                           setSnapshot(sim.getSnapshot());
                         }}
-                        className="text-[#8E8678] hover:text-white cursor-pointer"
+                        className="text-[#8E8678] hover:text-white cursor-pointer shrink-0"
                       >
                         <X className="w-4 h-4" />
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-y-1.5 text-xs border-y border-[#D4A24E]/15 py-2 font-mono tabular-nums">
+                    <div className="grid grid-cols-2 gap-y-1.5 text-xs border-b border-[#D4A24E]/15 pb-2 font-mono tabular-nums">
                       <span className="text-[#9C9486] font-sans">Status</span>
                       <span className={`text-right ${selectedRoom.powered ? 'text-[#2DD4BF]' : 'text-[#F59E0B]'}`}>
                         {selectedRoom.powered ? 'Powered' : 'Low Power'}
@@ -1420,49 +1914,158 @@ export default function App() {
                       <span className="text-right text-[#EFE7D5]">{selectedRoom.totalVisits}</span>
                     </div>
 
-                    {selectedRoom.inventory && (
-                      <div className="p-2.5 rounded bg-[#161920] border border-[#D4A24E]/20 space-y-2">
+                    {isDimRoom && activeDim && (
+                      <div className="p-2.5 rounded bg-[#141226] border border-[#C084FC]/45 space-y-1.5">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-[#D8CEBC] font-medium">{selectedRoom.inventory.label}</span>
-                          <span className="font-mono tabular-nums text-[#2DD4BF]">
-                            {selectedRoom.inventory.stock}/{selectedRoom.inventory.maxStock}
+                          <span className="text-[#D8B4FE] font-semibold flex items-center gap-1">
+                            <Orbit className="w-3 h-3" />
+                            Active Realm
+                          </span>
+                          <span className="font-mono text-[10px] text-[#E9D5FF]">
+                            {((selectedRoom.dimensionIdx ?? 0) % DIMENSION_REALMS.length) + 1}/{DIMENSION_REALMS.length}
                           </span>
                         </div>
-                        <div className="h-1.5 bg-[#0C0E12] rounded-full overflow-hidden">
-                          <div
-                            className={`h-full transition-all ${
-                              selectedRoom.inventory.stock < selectedRoom.inventory.maxStock * 0.3
-                                ? 'bg-[#EF4444]'
-                                : 'bg-[#2DD4BF]'
-                            }`}
-                            style={{
-                              width: `${Math.min(100, Math.round((selectedRoom.inventory.stock / Math.max(1, selectedRoom.inventory.maxStock)) * 100))}%`,
-                            }}
-                          />
-                        </div>
+                        <div className="text-xs font-medium text-white truncate">{activeDim.name}</div>
                         <button
                           onClick={() => {
-                            sim.performRoomAction(selectedRoom.id);
+                            sim.cycleRoomDimension(selectedRoom.id);
                             setSnapshot(sim.getSnapshot());
                           }}
-                          className="w-full py-1.5 px-2 rounded text-[11px] font-semibold bg-[#1F2937] border border-[#2DD4BF]/40 text-[#CCFBF1] hover:bg-[#2DD4BF]/20 transition-colors cursor-pointer"
+                          className="w-full py-1.5 px-2 rounded text-[11px] font-semibold bg-[#7E22CE]/35 border border-[#C084FC]/50 text-[#F3E8FF] hover:bg-[#9333EA]/45 flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          {selectedRoom.inventory.manualLabel}
+                          <RefreshCw className="w-3 h-3" />
+                          <span>Cycle Dimension</span>
                         </button>
-                        <label className="flex items-start gap-2 text-[10px] text-[#BFB5A3] cursor-pointer leading-snug">
-                          <input
-                            type="checkbox"
-                            checked={selectedRoom.inventory.autoAction}
-                            onChange={() => {
-                              sim.toggleRoomAutoAction(selectedRoom.id);
-                              setSnapshot(sim.getSnapshot());
-                            }}
-                            className="mt-0.5 accent-[#2DD4BF] cursor-pointer"
-                          />
-                          <span>{selectedRoom.inventory.autoLabel}</span>
-                        </label>
                       </div>
                     )}
+
+                    {['transit', 'ie_rail', 'd3_star_rail', 'hangar', 'ie_interceptor_bay', 'd3_spaceport', 'd3_kardashev_dock'].includes(selectedRoom.type) && (() => {
+                      const fleet = sim.getTrainStates(selectedRoom.id);
+                      const trainCount = selectedRoom.trainCount ?? fleet.length ?? 1;
+                      const isRail = ['transit', 'ie_rail', 'd3_star_rail'].includes(selectedRoom.type);
+                      const unitName = isRail ? 'Train' : 'Vessel';
+                      const addCost = sim.getAddTrainCost(selectedRoom.id);
+                      return (
+                        <div className="p-2.5 rounded bg-[#111923] border border-[#22D3EE]/35 space-y-2">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-[#67E8F9] font-semibold flex items-center gap-1">
+                              {isRail ? <TrainFront className="w-3.5 h-3.5" /> : <Plane className="w-3.5 h-3.5" />}
+                              <span>{isRail ? 'Multi-Train Track' : 'Fleet Docking'}</span>
+                            </span>
+                            <span className="font-mono tabular-nums text-[#EAB656]">
+                              {trainCount}/{MAX_TRAINS_PER_STATION}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {fleet.map((tr, i) => (
+                              <span
+                                key={i}
+                                className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono border ${
+                                  tr.phase === 'stopped'
+                                    ? 'bg-[#2DD4BF]/20 border-[#2DD4BF]/50 text-[#5EEAD4]'
+                                    : tr.phase === 'away'
+                                      ? 'bg-[#191C22] border-white/10 text-[#94A3B8]'
+                                      : 'bg-[#EAB656]/15 border-[#EAB656]/40 text-[#FDE68A]'
+                                }`}
+                              >
+                                {unitName[0]}{i + 1}: {tr.phase === 'stopped' ? 'Docked' : tr.phase === 'away' ? 'Transit' : 'Moving'}
+                              </span>
+                            ))}
+                          </div>
+                          {trainCount < MAX_TRAINS_PER_STATION && (
+                            <button
+                              onClick={() => {
+                                sim.addTransitTrain(selectedRoom.id);
+                                setSnapshot(sim.getSnapshot());
+                              }}
+                              className="w-full py-1.5 px-2 rounded text-[11px] font-semibold bg-[#22D3EE]/20 border border-[#22D3EE]/50 text-[#CCFBF1] hover:bg-[#22D3EE]/30 transition-colors cursor-pointer"
+                            >
+                              Add {unitName} ({addCost.toLocaleString()} {cur})
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {selectedRoom.inventory && (() => {
+                      const inv = selectedRoom.inventory;
+                      const isProducer = inv.role === 'producer' || Boolean(inv.produces?.length);
+                      const primaryMeta = SUPPLY_CATALOG[inv.supplyType];
+                      const globalStock = Math.floor(snapshot.supplies[inv.supplyType] ?? 0);
+                      const unitPrice = snapshot.supplyMarketPrices[inv.supplyType] ?? primaryMeta.basePrice;
+                      return (
+                        <div className="p-2.5 rounded bg-[#161920] border border-[#D4A24E]/20 space-y-2">
+                          <div className="flex items-center justify-between gap-1 text-[11px]">
+                            <span className="text-[#D8CEBC] font-medium truncate">{inv.label}</span>
+                            <span
+                              className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase shrink-0"
+                              style={{
+                                backgroundColor: isProducer ? 'rgba(45, 212, 191, 0.16)' : 'rgba(234, 182, 86, 0.16)',
+                                color: isProducer ? '#5EEAD4' : '#FBBF24',
+                              }}
+                            >
+                              {isProducer ? 'Produces' : `Needs ${primaryMeta.label}`}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] text-[#9C9486] font-mono tabular-nums">
+                            <span>Room Stock: {inv.stock}/{inv.maxStock}</span>
+                            <span>Supply Pool: {globalStock}</span>
+                          </div>
+                          <div className="h-1.5 bg-[#0C0E12] rounded-full overflow-hidden">
+                            <div
+                              className={`h-full transition-all ${
+                                inv.stock < inv.maxStock * 0.3
+                                  ? 'bg-[#EF4444]'
+                                  : 'bg-[#2DD4BF]'
+                              }`}
+                              style={{
+                                width: `${Math.min(100, Math.round((inv.stock / Math.max(1, inv.maxStock)) * 100))}%`,
+                              }}
+                            />
+                          </div>
+                          <button
+                            onClick={() => {
+                              sim.performRoomAction(selectedRoom.id);
+                              setSnapshot(sim.getSnapshot());
+                            }}
+                            className="w-full py-1.5 px-2 rounded text-[11px] font-semibold bg-[#1F2937] border border-[#2DD4BF]/40 text-[#CCFBF1] hover:bg-[#2DD4BF]/20 transition-colors cursor-pointer"
+                          >
+                            {inv.manualLabel}
+                          </button>
+                          {isProducer && globalStock > 0 && (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={() => {
+                                  sim.sellSupply(inv.supplyType, Math.min(5, globalStock));
+                                  setSnapshot(sim.getSnapshot());
+                                }}
+                                className="flex-1 py-1 px-2 rounded text-[10px] font-semibold font-mono bg-[#14231E] border border-[#4ADE80]/40 text-[#86EFAC] hover:bg-[#4ADE80]/20 cursor-pointer"
+                              >
+                                Sell {Math.min(5, globalStock)} (+{(Math.min(5, globalStock) * unitPrice).toLocaleString()})
+                              </button>
+                              <button
+                                onClick={() => openOps('supply')}
+                                className="px-2 py-1 rounded text-[10px] font-semibold bg-[#191C22] border border-[#D4A24E]/35 text-[#EAB656] hover:bg-[#D4A24E]/15 cursor-pointer"
+                              >
+                                Market →
+                              </button>
+                            </div>
+                          )}
+                          <label className="flex items-start gap-2 text-[10px] text-[#BFB5A3] cursor-pointer leading-snug">
+                            <input
+                              type="checkbox"
+                              checked={inv.autoAction}
+                              onChange={() => {
+                                sim.toggleRoomAutoAction(selectedRoom.id);
+                                setSnapshot(sim.getSnapshot());
+                              }}
+                              className="mt-0.5 accent-[#2DD4BF] cursor-pointer"
+                            />
+                            <span>{inv.autoLabel}</span>
+                          </label>
+                        </div>
+                      );
+                    })()}
 
                     {selectedRoom.bioPrinter && (
                       <div className="p-2.5 rounded bg-[#0F1E22] border border-[#2DD4BF]/30 space-y-2">
@@ -1483,21 +2086,14 @@ export default function App() {
                             />
                           </div>
                         )}
-                        {snapshot.tier === 2 && (
+                        {snapshot.tier >= 2 && (
                           <div className="grid grid-cols-3 gap-1">
-                            {([
-                              { id: 'atlantean', label: 'Atlantean' },
-                              { id: 'tall_white', label: 'Tall White' },
-                              { id: 'noble', label: 'Noble' },
-                              { id: 'reptilian', label: 'Reptilian' },
-                              { id: 'crystalline', label: 'Crystal' },
-                              { id: 'mycelian', label: 'Mycelian' },
-                            ] as Array<{ id: SpeciesType; label: string }>).map((sp) => (
+                            {printList.map((sp) => (
                               <button
                                 key={sp.id}
                                 onClick={() => setPrintSpeciesState(sp.id)}
-                                className={`py-1 rounded text-[9px] font-medium border cursor-pointer ${
-                                  printSpeciesState === sp.id
+                                className={`py-1 rounded text-[9.5px] font-medium border cursor-pointer truncate px-1 ${
+                                  printSpecies === sp.id
                                     ? 'bg-[#EAB656]/25 border-[#EAB656] text-[#FEF3C7]'
                                     : 'bg-[#091316] border-transparent text-[#94A3B8] hover:text-white'
                                 }`}
@@ -1507,25 +2103,12 @@ export default function App() {
                             ))}
                           </div>
                         )}
-                        <div className="grid grid-cols-5 gap-1">
-                          {(
-                            [
-                              { id: 'jelly', label: 'Jelly' },
-                              { id: 'serpent', label: 'Serp' },
-                              { id: 'starburst', label: 'Star' },
-                              { id: 'embryo', label: 'Pod' },
-                              { id: 'insectoid', label: 'Mantis' },
-                              { id: 'nautilus', label: 'Naut' },
-                              { id: 'monolith', label: 'Mono' },
-                              { id: 'hydra', label: 'Hydra' },
-                              { id: 'cyber_orb', label: 'Orb' },
-                              { id: 'spore_drifter', label: 'Spore' },
-                            ] as Array<{ id: AlienVariant; label: string }>
-                          ).map((v) => (
+                        <div className="grid grid-cols-4 gap-1">
+                          {ALL_PRINT_VARIANTS.map((v) => (
                             <button
                               key={v.id}
                               onClick={() => setPrintVariant(v.id)}
-                              className={`py-1 rounded text-[9px] font-medium border cursor-pointer ${
+                              className={`py-1 rounded text-[9px] font-medium border cursor-pointer truncate px-1 ${
                                 printVariant === v.id
                                   ? 'bg-[#2DD4BF]/25 border-[#5EEAD4] text-white'
                                   : 'bg-[#091316] border-transparent text-[#94A3B8] hover:text-white'
@@ -1548,7 +2131,7 @@ export default function App() {
                           }`}
                         >
                           {selectedRoom.bioPrinter.phase === 'idle'
-                            ? `Print Resident (${printCost.toLocaleString()} ${cur})`
+                            ? `Print (${printCost.toLocaleString()} ${cur})`
                             : 'Tank Cycling...'}
                         </button>
                         <label className="flex items-start gap-2 text-[10px] text-[#CCFBF1]/80 cursor-pointer leading-snug">
@@ -1566,77 +2149,108 @@ export default function App() {
                       </div>
                     )}
 
-                    {!isLobby && (
-                      <div className="flex items-center gap-2">
-                        {!isHall && selectedRoom.level < 3 && (
-                          <button
-                            onClick={() => {
-                              sim.upgradeRoom(selectedRoom.id);
-                              setSnapshot(sim.getSnapshot());
-                            }}
-                            className="flex-1 py-1.5 px-2.5 rounded text-xs font-medium bg-[#D4A24E] text-[#111317] hover:bg-[#EAB656] transition-colors cursor-pointer"
-                          >
-                            Upgrade ({upgradeCost.toLocaleString()})
-                          </button>
-                        )}
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      {!isLobby && !isHall && selectedRoom.level < 3 && (
                         <button
                           onClick={() => {
-                            sim.demolishAt(selectedRoom.floor, selectedRoom.col);
+                            sim.upgradeRoom(selectedRoom.id);
                             setSnapshot(sim.getSnapshot());
                           }}
-                          className="p-1.5 rounded border border-[#EF4444]/40 text-[#F87171] hover:bg-[#7F1D1D]/40 transition-colors cursor-pointer"
-                          title="Demolish room"
+                          className="flex-1 min-w-0 truncate py-1.5 px-2 rounded text-xs font-medium bg-[#D4A24E] text-[#111317] hover:bg-[#EAB656] transition-colors cursor-pointer"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          Upgrade ({upgradeCost.toLocaleString()})
                         </button>
+                      )}
+                      <div className="ml-auto shrink-0 flex items-center gap-1.5">
+                        <button
+                          onClick={() => openWikiForRoom(selectedRoom.type)}
+                          className="px-2 py-1.5 rounded border border-[#60A5FA]/45 bg-[#111927] text-[#93C5FD] hover:bg-[#1E3A5F]/50 text-xs font-medium flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                          title="Open Wikipedia theory article"
+                          aria-label="Open Wikipedia info article"
+                        >
+                          <Info className="w-3.5 h-3.5 shrink-0" />
+                          <span>Info</span>
+                        </button>
+                        {!isLobby && (
+                          <button
+                            onClick={() => {
+                              sim.demolishAt(selectedRoom.floor, selectedRoom.col);
+                              setSnapshot(sim.getSnapshot());
+                            }}
+                            className="shrink-0 p-1.5 rounded border border-[#EF4444]/40 text-[#F87171] hover:bg-[#7F1D1D]/40 transition-colors cursor-pointer"
+                            title="Demolish room"
+                            aria-label="Demolish room"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
-                    )}
+                    </div>
                   </div>
                 );
               })()}
 
-              {selectedShaft && (
-                <div className="space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="text-sm font-semibold text-[#EFE7D5]">Vertical Elevator Shaft</div>
-                      <div className="text-[11px] text-[#9C9486]">
-                        {cfg.floorLabels[selectedShaft.topFloor] ?? selectedShaft.topFloor} to {cfg.floorLabels[selectedShaft.bottomFloor] ?? selectedShaft.bottomFloor}
+              {selectedShaft && (() => {
+                const elevStyle = getElevatorStyle(snapshot.tier);
+                return (
+                  <div className="space-y-2.5">
+                    <div className="sticky top-0 z-10 bg-[#101216]/98 backdrop-blur-sm pt-3.5 pb-2 border-b border-[#D4A24E]/15 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-[#EFE7D5] truncate">{elevStyle.name}</div>
+                        <div className="text-[11px] text-[#9C9486]">
+                          {cfg.floorLabels[selectedShaft.topFloor] ?? selectedShaft.topFloor} to {cfg.floorLabels[selectedShaft.bottomFloor] ?? selectedShaft.bottomFloor}
+                        </div>
                       </div>
+                      <button
+                        onClick={() => {
+                          sim.selectedShaftId = null;
+                          setSnapshot(sim.getSnapshot());
+                        }}
+                        className="text-[#8E8678] hover:text-white cursor-pointer shrink-0"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
                     </div>
-                    <button
-                      onClick={() => {
-                        sim.selectedShaftId = null;
-                        setSnapshot(sim.getSnapshot());
-                      }}
-                      className="text-[#8E8678] hover:text-white cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
 
-                  <div className="grid grid-cols-2 gap-y-1.5 text-xs border-y border-[#D4A24E]/15 py-2 font-mono tabular-nums">
-                    <span className="text-[#9C9486] font-sans">Lift Cars</span>
-                    <span className="text-right text-[#EAB656]">{selectedShaft.cars.length}/{MAX_CARS_PER_SHAFT}</span>
-                    <span className="text-[#9C9486] font-sans">Queued</span>
-                    <span className="text-right text-[#EFE7D5]">
-                      {sim.agents.filter((a) => a.elevatorId === selectedShaft.id && a.state === 'waiting_elevator').length}
-                    </span>
-                  </div>
+                    <div className="grid grid-cols-2 gap-y-1.5 text-xs border-b border-[#D4A24E]/15 pb-2 font-mono tabular-nums">
+                      <span className="text-[#9C9486] font-sans">Propulsion</span>
+                      <span className="text-right text-[#2DD4BF] text-[11px]">{elevStyle.propulsionLabel}</span>
+                      <span className="text-[#9C9486] font-sans">Lift Cars</span>
+                      <span className="text-right text-[#EAB656]">{selectedShaft.cars.length}/{MAX_CARS_PER_SHAFT}</span>
+                      <span className="text-[#9C9486] font-sans">Queued</span>
+                      <span className="text-right text-[#EFE7D5]">
+                        {sim.agents.filter((a) => a.elevatorId === selectedShaft.id && a.state === 'waiting_elevator').length}
+                      </span>
+                    </div>
 
-                  {selectedShaft.cars.length < MAX_CARS_PER_SHAFT && (
-                    <button
-                      onClick={() => {
-                        sim.addElevatorCar(selectedShaft.id);
-                        setSnapshot(sim.getSnapshot());
-                      }}
-                      className="w-full py-1.5 px-3 rounded text-xs font-medium bg-[#D4A24E] text-[#111317] hover:bg-[#EAB656] transition-colors cursor-pointer"
-                    >
-                      Add Car ({cfg.elevatorCarCost.toLocaleString()} {cur})
-                    </button>
-                  )}
-                </div>
-              )}
+                    <p className="text-[11px] text-[#9C9486] leading-snug">{elevStyle.description}</p>
+
+                    <div className="flex items-center gap-1.5">
+                      {selectedShaft.cars.length < MAX_CARS_PER_SHAFT && (
+                        <button
+                          onClick={() => {
+                            sim.addElevatorCar(selectedShaft.id);
+                            setSnapshot(sim.getSnapshot());
+                          }}
+                          className="flex-1 py-1.5 px-2.5 rounded text-xs font-medium bg-[#D4A24E] text-[#111317] hover:bg-[#EAB656] transition-colors cursor-pointer truncate"
+                        >
+                          Add Car ({cfg.elevatorCarCost.toLocaleString()} {cur})
+                        </button>
+                      )}
+                      <a
+                        href={elevStyle.wikiUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="ml-auto shrink-0 px-2 py-1.5 rounded border border-[#60A5FA]/45 bg-[#111927] text-[#93C5FD] hover:bg-[#1E3A5F]/50 text-xs font-medium flex items-center gap-1 transition-colors whitespace-nowrap"
+                        title={`Wikipedia: ${elevStyle.wikiTitle}`}
+                      >
+                        <Info className="w-3.5 h-3.5 shrink-0" />
+                        <span>Info</span>
+                      </a>
+                    </div>
+                  </div>
+                );
+              })()}
             </aside>
           )}
 
@@ -1667,9 +2281,9 @@ export default function App() {
                 setPaletteOpen(true);
                 soundEngine.playClick();
               }}
-              className="fixed bottom-4 left-3 sm:left-4 z-20 px-3.5 py-2.5 rounded-md bg-[#101216]/95 border border-[#D4A24E]/45 text-xs font-semibold text-[#EAB656] shadow-lg flex items-center gap-2 cursor-pointer safe-pb"
+              className="fixed bottom-4 left-3 sm:left-4 z-20 min-h-[44px] px-4 py-2.5 mb-[env(safe-area-inset-bottom,0px)] rounded-md bg-[#101216]/96 border border-[#D4A24E]/55 text-xs font-semibold text-[#EAB656] hover:bg-[#191D26] shadow-xl flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
-              <Building2 className="w-4 h-4" />
+              <Building2 className="w-4 h-4 shrink-0" />
               <span>Build</span>
             </button>
           )}
@@ -1727,8 +2341,14 @@ export default function App() {
           <OpsConsole
             open={opsOpen}
             tab={opsTab}
-            onTabChange={setOpsTab}
-            onClose={() => setOpsOpen(false)}
+            onTabChange={(nextTab) => {
+              setOpsTab(nextTab);
+              if (nextTab !== 'wiki') setFocusedWikiRoom(null);
+            }}
+            onClose={() => {
+              setOpsOpen(false);
+              setFocusedWikiRoom(null);
+            }}
             snapshot={snapshot}
             sim={sim}
             onSync={() => setSnapshot(sim.getSnapshot())}
@@ -1736,7 +2356,103 @@ export default function App() {
               focusFloor(floor);
               if (isMobileUI) setOpsOpen(false);
             }}
+            focusedWikiRoom={focusedWikiRoom}
+            onClearFocusedWiki={() => setFocusedWikiRoom(null)}
+            onRequestDescent={() => {
+              setOpsOpen(false);
+              sim.descendOfferDismissed = false;
+              setManualDescentModalOpen(true);
+            }}
           />
+
+          {/* Buildable Summary List Modal */}
+          {showSummaryModal && (
+            <div
+              className="fixed inset-0 z-40 bg-[#07090D]/76 backdrop-blur-sm flex items-center justify-center p-4"
+              onClick={() => setShowSummaryModal(false)}
+            >
+              <div
+                className="max-w-3xl w-full max-h-[85vh] bg-[#111419] border border-[#D4A24E]/45 rounded-lg shadow-2xl flex flex-col overflow-hidden"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="px-4 py-3 border-b border-[#D4A24E]/25 flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-bold text-[#EAB656]" style={{ fontFamily: 'var(--font-display)' }}>
+                      Tier {snapshot.tier} Buildable Summary — {cfg.name}
+                    </h2>
+                    <p className="text-[11px] text-[#9C9486]">
+                      {activeBuildableOrder.length} structures available · Click Build to select or (i) for real-world physics theory
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setShowSummaryModal(false)}
+                    className="p-1.5 rounded text-[#9C9486] hover:text-white hover:bg-white/10 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="flex-1 overflow-y-auto p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {activeBuildableOrder.map((type) => {
+                    const def = getThemedRoomDef(type, snapshot.tier);
+                    const locked = snapshot.research < def.unlockRp;
+                    return (
+                      <div
+                        key={type}
+                        className="p-2.5 rounded bg-[#161A22] border border-[#D4A24E]/22 flex items-center gap-2.5"
+                      >
+                        <div className="w-12 h-12 rounded overflow-hidden bg-[#0B0E14] shrink-0 flex items-center justify-center border border-[#D4A24E]/20">
+                          {def.imagePath ? (
+                            <img src={def.imagePath} alt={def.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <span style={{ color: def.accentHex }}>{getRoomIcon(type)}</span>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-semibold text-[#EFE7D5] truncate">{def.name}</span>
+                            <span className="text-[10px] font-mono text-[#EAB656] shrink-0">
+                              {def.cost.toLocaleString()} {cur}
+                            </span>
+                          </div>
+                          <div className="text-[10px] font-mono text-[#8E8678] flex items-center gap-1.5 mt-0.5">
+                            <span>{def.width}w×{def.height ?? 1}h</span>
+                            <span>·</span>
+                            <span>{def.powerDraw < 0 ? `+${-def.powerDraw}MW` : `-${def.powerDraw}MW`}</span>
+                            <span>·</span>
+                            <span className="text-[#2DD4BF] truncate">{def.outputSummary.split('·')[0].trim()}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-1.5">
+                            <button
+                              onClick={() => openWikiForRoom(type)}
+                              className="px-2 py-0.5 rounded text-[10px] border border-[#60A5FA]/40 text-[#93C5FD] hover:bg-[#60A5FA]/15 flex items-center gap-1 cursor-pointer"
+                            >
+                              <Info className="w-3 h-3" />
+                              <span>Theory</span>
+                            </button>
+                            <button
+                              disabled={locked}
+                              onClick={() => {
+                                setActiveTool(type);
+                                setShowSummaryModal(false);
+                                soundEngine.playClick();
+                              }}
+                              className={`ml-auto px-2.5 py-0.5 rounded text-[10px] font-semibold ${
+                                locked
+                                  ? 'bg-[#1D212A] text-[#6E675C] cursor-not-allowed'
+                                  : 'bg-[#D4A24E] text-[#111317] hover:bg-[#EAB656] cursor-pointer'
+                              }`}
+                            >
+                              {locked ? `${def.unlockRp} RP` : 'Build'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Booking Collision Popup Modal (with Automatically pick the highest bidder checkbox!) */}
           {snapshot.activeCollision && (() => {
@@ -1856,8 +2572,8 @@ export default function App() {
             );
           })()}
 
-          {/* $1,000,000 CR Descent to Inner Earth Offer Modal */}
-          {showDescentOffer && (
+          {/* Generalized Next-Tier Descent Offer Modal (B1→B2→B3→...→B10) */}
+          {showDescentOffer && nextTier && nextTierCfg && (
             <div
               className="fixed inset-0 z-40 bg-[#07090D]/76 backdrop-blur-sm flex items-center justify-center p-4"
               onClick={() => {
@@ -1873,13 +2589,15 @@ export default function App() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="text-[11px] uppercase tracking-wider text-[#2DD4BF] font-semibold">
-                      1,000,000 {cur} Milestone Reached
+                      {snapshot.canDescendToNext
+                        ? `${snapshot.tierDescentGoal.toLocaleString()} ${cur} Milestone Reached`
+                        : `${snapshot.tierDescentGoal.toLocaleString()} ${cur} Milestone Goal`}
                     </div>
                     <h2
                       className="text-xl sm:text-2xl font-bold text-[#EAB656] mt-0.5"
                       style={{ fontFamily: 'var(--font-display)' }}
                     >
-                      Descend to Inner Earth (Tier 2)
+                      Descend to Tier {nextTier}: {nextTierCfg.name}
                     </h2>
                   </div>
                   <button
@@ -1896,35 +2614,50 @@ export default function App() {
                 </div>
 
                 <p className="text-xs text-[#CFC4B0] leading-relaxed">
-                  You have surpassed {TIER1_DESCENT_GOAL_CR.toLocaleString()} CR in Base 1. Launch the deeper Reptilian Inner Earth Metropolis—a wider 44×16 grid with 2X larger chambers, Snowpiercer lower castes, Armani-sleek labs, poison orchids, worm nurseries, and Dark & Paradox Rift reactors.
+                  {nextTierCfg.subtitle}. Your current base stays saved separately and remits simulated passive income upward at a 10:1 exchange rate while you build this deeper stratum.
                 </p>
 
                 <div className="p-3.5 rounded bg-[#0C0F14] border border-[#D4A24E]/28 space-y-1.5 text-xs font-mono tabular-nums">
                   <div className="flex items-center justify-between">
                     <span className="font-sans text-[#9C9486]">1:10 Treasury Exchange</span>
                     <span className="text-[#2DD4BF] font-semibold">
-                      {snapshot.credits.toLocaleString()} CR → {convertedCredits.toLocaleString()} IE
+                      {snapshot.credits.toLocaleString()} {cur} → {convertedCredits.toLocaleString()} {nextTierCfg.currencyLabel}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="font-sans text-[#9C9486]">Simulated Base 1 Passive Income</span>
+                    <span className="font-sans text-[#9C9486]">Passive Upper Remittance</span>
                     <span className="text-[#EAB656]">
-                      +{Math.round(snapshot.upperBaseSimulatedDailyNet / TIER2_EXCHANGE_DIVISOR).toLocaleString()} IE/day
+                      +{Math.round(snapshot.upperBaseSimulatedDailyNet / TIER2_EXCHANGE_DIVISOR).toLocaleString()} {nextTierCfg.currencyLabel}/day
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="font-sans text-[#9C9486]">Save Files</span>
-                    <span className="text-[#EFE7D5]">Base 1 & Base 2 Saved Separately</span>
+                    <span className="font-sans text-[#9C9486]">Map Expansion (+25%)</span>
+                    <span className="text-[#FDE047] font-semibold">
+                      {cfg.gridCols}w×{cfg.maxFloor + 1}f → {nextTierCfg.gridCols}w×{nextTierCfg.maxFloor + 1}f
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-sans text-[#9C9486]">Save Isolation</span>
+                    <span className="text-[#EFE7D5]">Tier {snapshot.tier} & Tier {nextTier} Saved Separately</span>
                   </div>
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
                   <button
+                    disabled={!snapshot.canDescendToNext}
                     onClick={handleDescend}
-                    className="w-full sm:flex-1 py-2.5 px-4 rounded text-xs font-semibold bg-[#2DD4BF] text-[#042F2E] hover:bg-[#5EEAD4] cursor-pointer flex items-center justify-center gap-2"
+                    className={`w-full sm:flex-1 py-2.5 px-4 rounded text-xs font-semibold flex items-center justify-center gap-2 ${
+                      snapshot.canDescendToNext
+                        ? 'bg-[#2DD4BF] text-[#042F2E] hover:bg-[#5EEAD4] cursor-pointer'
+                        : 'bg-[#1D242C] text-[#7D8794] border border-[#D4A24E]/20 cursor-not-allowed'
+                    }`}
                   >
                     <ArrowDownCircle className="w-4 h-4" />
-                    <span>Descend to Inner Earth ({convertedCredits.toLocaleString()} IE)</span>
+                    <span>
+                      {snapshot.canDescendToNext
+                        ? `Enter ${nextTierCfg.name} (${convertedCredits.toLocaleString()} ${nextTierCfg.currencyLabel})`
+                        : `Need ${(snapshot.tierDescentGoal - snapshot.credits).toLocaleString()} more ${cur}`}
+                    </span>
                   </button>
                   <button
                     onClick={() => {
@@ -1934,7 +2667,7 @@ export default function App() {
                     }}
                     className="w-full sm:w-auto py-2.5 px-4 rounded text-xs border border-[#D4A24E]/35 text-[#CFC4B0] hover:text-white cursor-pointer"
                   >
-                    Stay in Base 1
+                    Stay on Tier {snapshot.tier}
                   </button>
                 </div>
               </div>
@@ -2104,7 +2837,7 @@ export default function App() {
               className="text-2xl font-bold text-[#EAB656]"
               style={{ fontFamily: 'var(--font-display)' }}
             >
-              {snapshot.tier === 2 ? 'Inner Earth Sovereign' : 'Subterranean Citadel Achieved'}
+              {snapshot.tier >= 3 ? `${cfg.name} Sovereign` : snapshot.tier === 2 ? 'Inner Earth Sovereign' : 'Subterranean Citadel Achieved'}
             </h2>
             <p className="mt-2 text-sm text-[#CFC4B0]">
               Your base reached 5-Star status with {snapshot.research.toFixed(0)} RP and {snapshot.totalVisits} completed visits.
@@ -2135,11 +2868,11 @@ export default function App() {
         <div className="fixed inset-0 z-40 bg-[#07090D]/70 backdrop-blur-sm flex items-center justify-center p-6">
           <div className="max-w-sm w-full bg-[#111318] border border-[#D4A24E]/35 rounded-lg p-6 text-center shadow-2xl">
             <h3 className="text-base font-semibold text-[#EFE7D5]">
-              {snapshot.tier === 2 ? 'Reset Inner Earth Sector?' : 'Reset Base 1?'}
+              {snapshot.tier >= 2 ? `Reset Tier ${snapshot.tier}: ${cfg.name}?` : 'Reset Base 1?'}
             </h3>
             <p className="mt-2 text-xs text-[#A8A092]">
-              {snapshot.tier === 2
-                ? 'This will reset your Inner Earth Base 2 layout while keeping your Base 1 save intact.'
+              {snapshot.tier >= 2
+                ? `This will reset your Tier ${snapshot.tier} layout while keeping your other base saves intact.`
                 : 'This will replace Base 1 with a fresh starter outpost.'}
             </p>
             <div className="mt-5 flex items-center justify-center gap-3">

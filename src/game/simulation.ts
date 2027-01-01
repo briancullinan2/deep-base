@@ -36,11 +36,29 @@ import {
 } from './types';
 import { soundEngine } from './audio';
 
+import {
+  DIMENSION_REALMS,
+  getElevatorStyle,
+  getThemedRoomDef,
+  MAX_TRAINS_PER_STATION,
+  SUPPLY_CATALOG,
+  SUPPLY_KEYS,
+  SupplyKey,
+  TIER2_DESCENT_GOAL_IE,
+  TIER3_DESCENT_GOAL_LX,
+} from './types';
+
 const SAVE_KEY_TIER1 = 'deep_base_save_tier1_v1';
 const SAVE_KEY_TIER2 = 'deep_base_save_tier2_v1';
 const META_KEY = 'deep_base_meta_v1';
 
-const BIO_VARIANTS: AlienVariant[] = [
+function saveKeyForTier(tier: BaseTier): string {
+  if (tier === 1) return SAVE_KEY_TIER1;
+  if (tier === 2) return SAVE_KEY_TIER2;
+  return `deep_base_save_tier${tier}_v1`;
+}
+
+export const ALL_BIO_VARIANTS: AlienVariant[] = [
   'jelly',
   'serpent',
   'starburst',
@@ -51,7 +69,19 @@ const BIO_VARIANTS: AlienVariant[] = [
   'hydra',
   'cyber_orb',
   'spore_drifter',
+  'tesseract',
+  'icosahedron',
+  'mobius',
+  'star_weird_morph',
+  'ophanim_wheel',
+  'singularity_orb',
+  'helix_loom',
+  'paradox_prism',
+  'void_crown',
+  'aurora_seraph',
 ];
+
+const BIO_VARIANTS: AlienVariant[] = ALL_BIO_VARIANTS;
 
 function variantLabel(v: AlienVariant): string {
   switch (v) {
@@ -65,6 +95,16 @@ function variantLabel(v: AlienVariant): string {
     case 'hydra': return 'Hydra Bloom';
     case 'cyber_orb': return 'Holo-Core Orb';
     case 'spore_drifter': return 'Mycelian Drifter';
+    case 'tesseract': return '4D Tesseract';
+    case 'icosahedron': return 'Sparkle Icosahedron';
+    case 'mobius': return 'Möbius Loop';
+    case 'star_weird_morph': return 'Star-Weird Morph';
+    case 'ophanim_wheel': return 'Ophanim Wheel';
+    case 'singularity_orb': return 'Singularity Orb';
+    case 'helix_loom': return 'Helix Loom';
+    case 'paradox_prism': return 'Paradox Prism';
+    case 'void_crown': return 'Void Crown';
+    case 'aurora_seraph': return 'Aurora Seraph';
     default: return 'Standard';
   }
 }
@@ -77,9 +117,21 @@ const FIRST_NAMES: Record<SpeciesType, string[]> = {
   worker: ['Castesman Kor', 'Stoker Vash', 'Grub-Keeper Tulk', 'Rivet Draxx', 'Furnace Olek', 'Pipe-Hand Brek'],
   noble: ['Sovereign Kaelith', 'Lady Ssarah', 'Duke Vaelor', 'Matriarch Zora', 'Marquis Threx', 'Arch-Viceroy Nal'],
   tall_white: ['Aelior-7', 'Seryn Vael', 'High-Lumen Ori', 'Caelestis-2', 'Pale Envoy Lyra', 'Vaelen-9'],
-  atlantean: ['Admiral Thalassos', 'ArchonPoseidonius', 'Legate Orichalk', 'Triton-Matriarch Neris', 'Warden Pelagios'],
+  atlantean: ['Admiral Thalassos', 'Archon Poseidonius', 'Legate Orichalk', 'Triton Neris', 'Warden Pelagios'],
   crystalline: ['Facet-Sigma', 'Prism-9', 'Resonator Kyan', 'Lattice-Echo', 'Quartz-Vesper'],
-  mycelian: ['Spore-Elder Vael', 'Hypha-Scribe Mor', 'Morel-Adept Nym', 'Lichen-Sage Oru', 'Gloe-warden'],
+  mycelian: ['Spore-Elder Vael', 'Hypha-Scribe Mor', 'Morel-Adept Nym', 'Lichen-Sage Oru', 'Gloe-Warden'],
+  ophanim: ['Wheel-of-Aurelia', 'Ezekiel-IX', 'Choir-Ring IV', 'Oculus-Prime', 'Seraph-Gyro'],
+  aqueous: ['Tide-Voice Nera', 'Pelagic Sol', 'Coral-Archon', 'Brine-Warden', 'Abysmal Lira'],
+  foam_hominoid: ['Foam-Vessel 08', 'Planck-Host K', 'Bubble-Kin Vex', 'Quantum-Husk', 'Spume-Sage'],
+  vampiric_antimatter: ['Count Positron', 'Vespere-Zero', 'Crimson-Annihil', 'Night-Lepton', 'Siphon-Vael'],
+  star_weird: ['Nebula-Drift', 'Vega-Weird', 'Pulsar-Sigh', 'Quasar-Mimic', 'Aether-Specter'],
+  geometric_archon: ['Poly-Archon', 'Euler-Sovereign', 'Symmetry-IX', 'Octa-Lord', 'Matrix-V'],
+  chrono_spider: ['Spinner-T0', 'Silk-Chronos', 'Loom-Weaver', 'Tick-Arachne', 'Epoch-Thread'],
+  demon_scribe: ['Arch-Scribe Bel', 'Fate-Notary', 'Ash-Ledger', 'Glyph-Daemon', 'Contract-IX'],
+  living_river: ['River-Caelum', 'Estuary-Mind', 'Cascade-Soul', 'Delta-Voice', 'Rivulet-O'],
+  living_scroll: ['Folio-Prime', 'Vellum-Sage', 'Codex-Alive', 'Glyph-Ribbon', 'Margin-Echo'],
+  living_star: ['Sol-Infant', 'Helio-Bard', 'Corona-Child', 'Rigel-Spark', 'Nova-Muse'],
+  synthesis_being: ['Twin-Arc Omega', 'Dusk-Dawn One', 'Concord-X', 'Equinox-Prime', 'Synthesis-All'],
 };
 
 const ROLE_TITLES: Record<SpeciesType, string[]> = {
@@ -93,6 +145,18 @@ const ROLE_TITLES: Record<SpeciesType, string[]> = {
   atlantean: ['Abyssal Ambassador', 'Orichalcum Admiral', 'Trench Plenipotentiary', 'Sea-Gate Titan'],
   crystalline: ['5D Optic Lattice', 'Photonic Matrix', 'Harmonic Prism', 'Void Resonator'],
   mycelian: ['Venom Botanist', 'Hydro-Spore Steward', 'Regen Biochemist', 'Canopy Alchemist'],
+  ophanim: ['Celestial Gyro', 'Sacred Wheel', 'Ring Arbitrator', 'Orbital Watcher'],
+  aqueous: ['Tidal Envoy', 'Solaris Diver', 'Sub-Ocean Consul', 'Pelagic Guest'],
+  foam_hominoid: ['Vacuum Symbiote', 'Planck Carrier', 'Quantum Host', 'Foam Technician'],
+  vampiric_antimatter: ['Flux Siphoner', 'Void Aristocrat', 'Antimatter Broker', 'Entropy Guest'],
+  star_weird: ['Dimensional Buyer', 'Cosmic Nomad', 'Prism Tourist', 'Star Drifter'],
+  geometric_archon: ['Simulation Broker', 'Facet Merchant', 'Dimension Curator', 'Grid Sovereign'],
+  chrono_spider: ['Wormhole Weaver', 'Timeline Hopper', 'Silk Cartographer', 'Portal Artisan'],
+  demon_scribe: ['Fate Broker', 'Contract Archon', 'Singularity Notary', 'Logos Clerk'],
+  living_river: ['Sentient Current', 'Tidal Chorus', 'Aqua Muse', 'Flowing Being'],
+  living_scroll: ['Logos Manuscript', 'Esoteric Text', 'Living Grammar', 'Arcane Ribbon'],
+  living_star: ['Orrery Heart', 'Fusion Poet', 'Dyson Seed', 'Radiant Guest'],
+  synthesis_being: ['Dual-Arc Herald', 'Light/Shadow Envoy', 'Equinox Sovereign', 'Omega Citizen'],
 };
 
 const SPECIES_ACCENT: Record<SpeciesType, string> = {
@@ -106,6 +170,18 @@ const SPECIES_ACCENT: Record<SpeciesType, string> = {
   atlantean: '#2DD4BF',
   crystalline: '#67E8F9',
   mycelian: '#F472B6',
+  ophanim: '#FDE047',
+  aqueous: '#38BDF8',
+  foam_hominoid: '#5EEAD4',
+  vampiric_antimatter: '#F43F5E',
+  star_weird: '#C084FC',
+  geometric_archon: '#818CF8',
+  chrono_spider: '#A3E635',
+  demon_scribe: '#FB923C',
+  living_river: '#06B6D4',
+  living_scroll: '#F59E0B',
+  living_star: '#FEF08A',
+  synthesis_being: '#E879F9',
 };
 
 const TIER1_EVENT_POOL: Array<Omit<ActiveEvent, 'id'>> = [
@@ -400,6 +476,57 @@ const TIER2_BOOKING_TEMPLATES: Array<{
   { guestName: 'Paradox Singularity Charter', species: 'noble', targetType: 'ie_chaos_reactor', guestsCount: 3, stayLabel: 'Chaos Surge', payoutCredits: 18500, payoutRp: 24 },
 ];
 
+const TIER3_EVENT_POOL: Array<Omit<ActiveEvent, 'id'>> = [
+  {
+    title: 'Stargate Dimension Fluctuation',
+    category: 'diplomacy',
+    description: 'Shoppers crossed into Prismatica-IX and triggered a lucrative arbitrage ripple across ten pocket dimensions.',
+    choices: [
+      { id: 'open_auction', label: 'Auction Excess Dimensions', effectText: '+24,000 LX · +28 RP · +10% Sat', creditsDelta: 24000, rpDelta: 28, satisfactionDelta: 10 },
+      { id: 'invite_ophanim', label: 'Summon Ophanim Choir', effectText: '+14,000 LX · +2 Ophanim · +35 RP', creditsDelta: 14000, rpDelta: 35, spawnSpecies: 'ophanim', spawnCount: 2 },
+    ],
+  },
+  {
+    title: 'Aqueous Leviathan Docking Wave',
+    category: 'diplomacy',
+    description: 'Three bioluminescent manta ships descended under the laser sun seeking pelagic suites and MRI scans.',
+    choices: [
+      { id: 'greet_fleet', label: 'Open Aqueous Villas', effectText: '+19,500 LX · +2 Aqueous · +14% Sat', creditsDelta: 19500, rpDelta: 18, satisfactionDelta: 14, spawnSpecies: 'aqueous', spawnCount: 2 },
+      { id: 'priority_dock', label: 'Charge Express Slip Fee', effectText: '+29,000 LX · +8 RP', creditsDelta: 29000, rpDelta: 8 },
+    ],
+  },
+  {
+    title: 'Dyson-Kythera Gear Resonance',
+    category: 'power',
+    description: 'The Antikythera brass rings locked into harmonic sync with the artificial sun, releasing surplus exotic flux.',
+    choices: [
+      { id: 'sell_flux', label: 'Sell Flux to Neighboring Realms', effectText: '+32,000 LX · +20 RP', creditsDelta: 32000, rpDelta: 20 },
+      { id: 'print_weird', label: 'Channel Into Star-Weird Hatchery', effectText: '+12,000 LX · +2 Star Weirds · +28 RP', creditsDelta: 12000, rpDelta: 28, spawnSpecies: 'star_weird', spawnCount: 2 },
+    ],
+  },
+];
+
+const TIER3_BOOKING_TEMPLATES: Array<{
+  guestName: string;
+  species: SpeciesType;
+  targetType: RoomType;
+  guestsCount: number;
+  stayLabel: string;
+  payoutCredits: number;
+  payoutRp: number;
+}> = [
+  { guestName: 'Ophanim Ring Delegation', species: 'ophanim', targetType: 'd3_dim_market', guestsCount: 3, stayLabel: 'Dimension Sale', payoutCredits: 28500, payoutRp: 32 },
+  { guestName: 'Aqueous Manta Charter', species: 'aqueous', targetType: 'd3_aqueous_suite', guestsCount: 4, stayLabel: 'Pelagic Villa', payoutCredits: 24000, payoutRp: 18 },
+  { guestName: 'Star-Weird Tourists', species: 'star_weird', targetType: 'd3_theme_park', guestsCount: 4, stayLabel: 'Mirage Park', payoutCredits: 34000, payoutRp: 24 },
+  { guestName: 'Hyper-Tesla MRI Cohort', species: 'foam_hominoid', targetType: 'd3_mri_suite', guestsCount: 3, stayLabel: 'MRI Scan Block', payoutCredits: 19500, payoutRp: 22 },
+  { guestName: 'BCI Dreamfold Study', species: 'geometric_archon', targetType: 'd3_bci_eeg_lab', guestsCount: 3, stayLabel: 'EEG Link', payoutCredits: 26000, payoutRp: 30 },
+  { guestName: 'Bottled Universe Buyers', species: 'demon_scribe', targetType: 'd3_universe_exchange', guestsCount: 3, stayLabel: 'Universe Auction', payoutCredits: 48000, payoutRp: 45 },
+  { guestName: 'MAID Serenity Retreat', species: 'living_star', targetType: 'd3_maid_pavilion', guestsCount: 2, stayLabel: 'Calm Suite', payoutCredits: 22000, payoutRp: 16 },
+  { guestName: 'Paradox Memory Audit', species: 'vampiric_antimatter', targetType: 'd3_lobotomy_clinic', guestsCount: 2, stayLabel: 'Pruning Block', payoutCredits: 24500, payoutRp: 26 },
+  { guestName: 'Chrono-Spider Portal Pact', species: 'chrono_spider', targetType: 'd3_portal_gate', guestsCount: 3, stayLabel: 'Stargate Toll', payoutCredits: 38000, payoutRp: 36 },
+  { guestName: 'Dyson-Kythera Inspectors', species: 'synthesis_being', targetType: 'd3_dyson_kythera', guestsCount: 3, stayLabel: 'Orrery Audit', payoutCredits: 58000, payoutRp: 55 },
+];
+
 let uidCounter = 1;
 function nextId(prefix: string): string {
   uidCounter += 1;
@@ -408,11 +535,14 @@ function nextId(prefix: string): string {
 
 export class GameSimulation {
   public tier: BaseTier = 1;
+  public highestUnlockedTier: BaseTier = 1;
   public tier2Unlocked = false;
   public descendOfferDismissed = false;
   public tier1CreditsSnapshot = 0;
   public tier1SimulatedDailyNet = 0;
   public tier2TotalRemittedFromT1 = 0;
+  public tierCreditsMap: Partial<Record<BaseTier, number>> = {};
+  public tierSimulatedNetMap: Partial<Record<BaseTier, number>> = {};
 
   public credits = 18500;
   public research = 8;
@@ -424,6 +554,7 @@ export class GameSimulation {
   public dailyRoomRevenue = 0;
   public dailyBookingRevenue = 0;
   public dailyEnergyIncome = 0;
+  public dailySupplyRevenue = 0;
   public victoryShown = false;
 
   public rooms: PlacedRoom[] = [];
@@ -437,6 +568,7 @@ export class GameSimulation {
   public claimedGoalIds: string[] = [];
   public acceptedBookingCount = 0;
   public printedCount = 0;
+  public supplyUnitsSold = 0;
   public bioPrintCooldown = 0;
   public grantCooldown = 0;
   public temporaryCoverBonus = 0;
@@ -456,9 +588,25 @@ export class GameSimulation {
     food: 18,
     snacks: 14,
     parts: 12,
+    serums: 8,
+    crystals: 6,
+    exotics: 4,
+    coolant: 10,
     pairedCouples: 1,
     pairProgress: 0,
   };
+
+  public autoSellSupplies: Partial<Record<SupplyKey, boolean>> = {};
+  public supplyDemandMult: Record<SupplyKey, number> = {
+    food: 1.0,
+    snacks: 1.05,
+    parts: 1.1,
+    serums: 1.15,
+    crystals: 1.25,
+    exotics: 1.45,
+    coolant: 1.0,
+  };
+  public hotSupply: SupplyKey = 'exotics';
 
   public bookings: BookingRequest[] = [];
   public activeCollision: BookingCollision | null = null;
@@ -474,8 +622,11 @@ export class GameSimulation {
     xOffset: -1.8,
     phase: 'away',
     timer: 5.5,
+    laneIndex: 0,
+    direction: 1,
   };
   public trains: Record<string, TrainState> = {};
+  public roomTrains: Record<string, TrainState[]> = {};
 
   public simTime = 0;
   private spawnTimer = 1.2;
@@ -496,25 +647,181 @@ export class GameSimulation {
     return TIER_CONFIGS[this.tier];
   }
 
-  public getTrainState(roomId: string): TrainState | null {
-    return this.trains[roomId] ?? (this.train.hubRoomId === roomId ? this.train : null);
+  public getTrainStates(roomId: string): TrainState[] {
+    return this.roomTrains[roomId] ?? (this.trains[roomId] ? [this.trains[roomId]] : []);
   }
 
-  private ensureTrainState(roomId: string, initialTimer: number): TrainState {
-    if (!this.trains[roomId]) {
-      this.trains[roomId] = {
-        active: true,
-        hubRoomId: roomId,
-        xOffset: -1.9,
-        phase: 'away',
-        timer: initialTimer,
-      };
+  public getTrainState(roomId: string): TrainState | null {
+    const arr = this.getTrainStates(roomId);
+    return arr[0] ?? (this.train.hubRoomId === roomId ? this.train : null);
+  }
+
+  private ensureRoomTrains(room: PlacedRoom, initialTimer = 3.0): TrainState[] {
+    const targetCount = Math.max(1, Math.min(MAX_TRAINS_PER_STATION, room.trainCount ?? 1));
+    room.trainCount = targetCount;
+    if (!this.roomTrains[room.id]) {
+      this.roomTrains[room.id] = [];
     }
-    return this.trains[roomId];
+    const list = this.roomTrains[room.id];
+    while (list.length < targetCount) {
+      const idx = list.length;
+      const dir: 1 | -1 = idx % 2 === 0 ? 1 : -1;
+      list.push({
+        active: true,
+        hubRoomId: room.id,
+        xOffset: dir === 1 ? -1.9 : 1.9,
+        phase: 'away',
+        timer: Math.max(0.8, initialTimer + idx * 2.4),
+        laneIndex: idx,
+        direction: dir,
+      });
+    }
+    if (list.length > targetCount) {
+      list.length = targetCount;
+    }
+    this.trains[room.id] = list[0];
+    return list;
+  }
+
+  public getAddTrainCost(roomId: string): number {
+    const room = this.rooms.find((r) => r.id === roomId);
+    if (!room) return 0;
+    const def = getThemedRoomDef(room.type, this.tier);
+    const count = room.trainCount ?? 1;
+    return Math.round(def.cost * 0.45 * count);
+  }
+
+  public addTransitTrain(roomId: string): boolean {
+    const room = this.rooms.find((r) => r.id === roomId);
+    if (!room || !this.isTransitRoom(room.type)) return false;
+    const curCount = room.trainCount ?? 1;
+    if (curCount >= MAX_TRAINS_PER_STATION) {
+      soundEngine.playError();
+      this.pushNotification(`Maximum ${MAX_TRAINS_PER_STATION} active lines on this hub.`, 'info');
+      return false;
+    }
+    const cost = this.getAddTrainCost(roomId);
+    const cur = this.getLayoutConfig().currencyLabel;
+    if (this.credits < cost) {
+      soundEngine.playError();
+      this.pushNotification(`Need ${cost.toLocaleString()} ${cur} to add another line.`, 'warning');
+      return false;
+    }
+    this.credits -= cost;
+    room.trainCount = curCount + 1;
+    const list = this.ensureRoomTrains(room, 0.5);
+    const added = list[list.length - 1];
+    if (added) {
+      added.timer = 0.2;
+      added.phase = 'approaching';
+      added.xOffset = added.direction === -1 ? 1.85 : -1.85;
+    }
+    const def = getThemedRoomDef(room.type, this.tier);
+    const unitLabel = room.type === 'transit' || room.type === 'ie_rail' || room.type === 'd3_star_rail' ? 'Train' : 'Vessel';
+    this.addFloatingText(`+${unitLabel} #${room.trainCount}`, room.col + room.width * 0.5, room.floor, '#2DD4BF');
+    this.pushNotification(`${def.shortName} expanded to ${room.trainCount} active ${unitLabel.toLowerCase()}s!`, 'success');
+    soundEngine.playBuild();
+    this.saveToLocal();
+    return true;
+  }
+
+  public rollDailyMarket(): void {
+    const hot = SUPPLY_KEYS[Math.floor(Math.random() * SUPPLY_KEYS.length)];
+    this.hotSupply = hot;
+    for (const k of SUPPLY_KEYS) {
+      if (k === hot) {
+        this.supplyDemandMult[k] = 1.45 + Math.random() * 0.2;
+      } else {
+        this.supplyDemandMult[k] = 0.85 + Math.random() * 0.38;
+      }
+    }
+  }
+
+  public getSupplyUnitPrice(key: SupplyKey): number {
+    const base = SUPPLY_CATALOG[key].basePrice;
+    const tierScale =
+      this.tier >= 3
+        ? 14 * Math.pow(1.42, Math.max(0, this.tier - 3))
+        : this.tier === 2
+          ? 3.2
+          : 1.0;
+    const demand = this.supplyDemandMult[key] ?? 1.0;
+    return Math.max(5, Math.round(base * tierScale * demand));
+  }
+
+  public sellSupply(key: SupplyKey, qty: number, quiet = false): number {
+    const avail = Math.floor(this.supplies[key] ?? 0);
+    const sellQty = Math.min(avail, Math.max(0, Math.floor(qty)));
+    if (sellQty <= 0) {
+      if (!quiet) {
+        soundEngine.playError();
+        this.pushNotification(`No ${SUPPLY_CATALOG[key].label} available to export.`, 'warning');
+      }
+      return 0;
+    }
+    const unitPrice = this.getSupplyUnitPrice(key);
+    const earned = sellQty * unitPrice;
+    this.supplies[key] = avail - sellQty;
+    this.credits += earned;
+    this.dailySupplyRevenue += earned;
+    this.dailyIncome += earned;
+    this.supplyUnitsSold += sellQty;
+
+    if (!quiet) {
+      const cur = this.getLayoutConfig().currencyLabel;
+      const lobby = this.rooms[0];
+      if (lobby) {
+        this.addFloatingText(`+${earned.toLocaleString()} ${cur} (${SUPPLY_CATALOG[key].label})`, lobby.col + lobby.width * 0.5, lobby.floor, SUPPLY_CATALOG[key].accentHex);
+      }
+      this.pushNotification(`Sold ${sellQty} ${SUPPLY_CATALOG[key].label} for +${earned.toLocaleString()} ${cur}.`, 'success');
+      soundEngine.playCash();
+      this.saveToLocal();
+    }
+    return earned;
+  }
+
+  public sellAllSurplus(reserve = 12): number {
+    let totalEarned = 0;
+    let totalUnits = 0;
+    for (const k of SUPPLY_KEYS) {
+      const excess = Math.floor((this.supplies[k] ?? 0) - reserve);
+      if (excess > 0) {
+        totalUnits += excess;
+        totalEarned += this.sellSupply(k, excess, true);
+      }
+    }
+    if (totalEarned <= 0) {
+      soundEngine.playClick();
+      this.pushNotification(`No surplus above ${reserve} reserve units to export yet.`, 'info');
+      return 0;
+    }
+    const cur = this.getLayoutConfig().currencyLabel;
+    const lobby = this.rooms[0];
+    if (lobby) {
+      this.addFloatingText(`+${totalEarned.toLocaleString()} ${cur} Export`, lobby.col + lobby.width * 0.5, lobby.floor, '#4ADE80');
+    }
+    this.pushNotification(`Exported ${totalUnits} surplus units for +${totalEarned.toLocaleString()} ${cur}!`, 'success');
+    soundEngine.playCash();
+    this.saveToLocal();
+    return totalEarned;
+  }
+
+  public toggleAutoSellSupply(key: SupplyKey): void {
+    this.autoSellSupplies[key] = !this.autoSellSupplies[key];
+    soundEngine.playClick();
+    this.saveToLocal();
   }
 
   private isTransitRoom(type: RoomType): boolean {
-    return type === 'transit' || type === 'ie_rail' || type === 'hangar' || type === 'ie_interceptor_bay';
+    return (
+      type === 'transit' ||
+      type === 'ie_rail' ||
+      type === 'hangar' ||
+      type === 'ie_interceptor_bay' ||
+      type === 'd3_spaceport' ||
+      type === 'd3_star_rail' ||
+      type === 'd3_kardashev_dock'
+    );
   }
 
   private isBioPrinterRoom(type: RoomType): boolean {
@@ -522,9 +829,34 @@ export class GameSimulation {
       type === 'research' ||
       type === 'vault' ||
       type === 'ie_armani_lab' ||
+      type === 'ie_med_bay' ||
       type === 'ie_venom_foundry' ||
       type === 'ie_photonic_sim' ||
-      type === 'ie_cryo_vault'
+      type === 'ie_cryo_vault' ||
+      type === 'd3_star_printer' ||
+      type === 'd3_ophanim_sanctum' ||
+      type === 'd3_bci_eeg_lab' ||
+      type === 'd3_mri_suite'
+    );
+  }
+
+  private isDimensionMarketRoom(type: RoomType): boolean {
+    return (
+      type === 'd3_portal_gate' ||
+      type === 'd3_dim_market' ||
+      type === 'd3_universe_exchange' ||
+      type === 'd3_stargate_bazaar'
+    );
+  }
+
+  private isLobbyOrHall(type: RoomType): boolean {
+    return (
+      type === 'lobby' ||
+      type === 'hallway' ||
+      type === 'ie_lobby' ||
+      type === 'ie_corridor' ||
+      type === 'd3_lobby' ||
+      type === 'd3_corridor'
     );
   }
 
@@ -541,15 +873,28 @@ export class GameSimulation {
     return floor >= r.floor && floor < r.floor + h && col >= r.col && col < r.col + r.width;
   }
 
+  public cycleRoomDimension(roomId: string): void {
+    const room = this.rooms.find((r) => r.id === roomId);
+    if (!room) return;
+    room.dimensionIdx = ((room.dimensionIdx ?? 0) + 1) % DIMENSION_REALMS.length;
+    const realm = DIMENSION_REALMS[room.dimensionIdx];
+    this.addFloatingText(`Realm: ${realm.name}`, room.col + room.width * 0.5, room.floor, realm.secondaryHex);
+    soundEngine.playElevatorDing();
+    this.saveToLocal();
+  }
+
   private loadMeta(): void {
     try {
       const raw = localStorage.getItem(META_KEY);
       if (!raw) return;
       const meta = JSON.parse(raw) as MetaSaveState;
       this.tier2Unlocked = Boolean(meta.tier2Unlocked);
+      this.highestUnlockedTier = (meta.highestUnlockedTier ?? (meta.tier2Unlocked ? 2 : 1)) as BaseTier;
       this.tier1CreditsSnapshot = meta.tier1Credits ?? 0;
       this.tier1SimulatedDailyNet = meta.tier1SimulatedDailyNet ?? 0;
       this.tier2TotalRemittedFromT1 = meta.tier2TotalRemittedFromT1 ?? 0;
+      this.tierCreditsMap = meta.tierCreditsMap ?? { 1: this.tier1CreditsSnapshot };
+      this.tierSimulatedNetMap = meta.tierSimulatedNetMap ?? { 1: this.tier1SimulatedDailyNet };
     } catch {
       // ignore
     }
@@ -557,12 +902,18 @@ export class GameSimulation {
 
   private saveMeta(): void {
     try {
+      this.tierCreditsMap[this.tier] = Math.round(this.credits);
+      this.tierSimulatedNetMap[this.tier] = this.estimateSimulatedDailyNet();
+      if (this.tier > this.highestUnlockedTier) this.highestUnlockedTier = this.tier;
       const meta: MetaSaveState = {
         activeTier: this.tier,
-        tier2Unlocked: this.tier2Unlocked,
+        highestUnlockedTier: this.highestUnlockedTier,
+        tier2Unlocked: this.tier2Unlocked || this.highestUnlockedTier >= 2,
         tier1Credits: this.tier === 1 ? Math.round(this.credits) : this.tier1CreditsSnapshot,
         tier1SimulatedDailyNet: this.tier === 1 ? this.estimateSimulatedDailyNet() : this.tier1SimulatedDailyNet,
         tier2TotalRemittedFromT1: Math.round(this.tier2TotalRemittedFromT1),
+        tierCreditsMap: { ...this.tierCreditsMap },
+        tierSimulatedNetMap: { ...this.tierSimulatedNetMap },
       };
       localStorage.setItem(META_KEY, JSON.stringify(meta));
     } catch {
@@ -583,6 +934,8 @@ export class GameSimulation {
     this.dailyRoomRevenue = 0;
     this.dailyBookingRevenue = 0;
     this.dailyEnergyIncome = 0;
+    this.dailySupplyRevenue = 0;
+    this.supplyUnitsSold = 0;
     this.victoryShown = false;
     this.lastDayProcessed = 1;
     this.lastStarRating = 1;
@@ -620,9 +973,14 @@ export class GameSimulation {
       food: 18,
       snacks: 14,
       parts: 12,
+      serums: 8,
+      crystals: 6,
+      exotics: 4,
+      coolant: 10,
       pairedCouples: 1,
       pairProgress: 0,
     };
+    this.rollDailyMarket();
 
     this.ledger = [
       {
@@ -696,6 +1054,8 @@ export class GameSimulation {
     this.dailyRoomRevenue = 0;
     this.dailyBookingRevenue = 0;
     this.dailyEnergyIncome = 0;
+    this.dailySupplyRevenue = 0;
+    this.supplyUnitsSold = 0;
     this.victoryShown = false;
     this.lastDayProcessed = 1;
     this.lastStarRating = 1;
@@ -733,9 +1093,14 @@ export class GameSimulation {
       food: 24,
       snacks: 18,
       parts: 16,
+      serums: 12,
+      crystals: 10,
+      exotics: 8,
+      coolant: 14,
       pairedCouples: 2,
       pairProgress: 0,
     };
+    this.rollDailyMarket();
 
     this.ledger = [
       {
@@ -800,27 +1165,129 @@ export class GameSimulation {
     );
   }
 
+  public initCosmicTierBase(targetTier: BaseTier, startingCredits: number): void {
+    this.tier = targetTier;
+    this.tier2Unlocked = true;
+    if (targetTier > this.highestUnlockedTier) this.highestUnlockedTier = targetTier;
+    this.descendOfferDismissed = true;
+    const cfg = TIER_CONFIGS[targetTier];
+    this.credits = Math.max(200_000, startingCredits);
+    this.research = 18 + (targetTier - 3) * 16;
+    this.day = 1;
+    this.hour = 9.0;
+    this.speed = 1;
+    this.totalVisits = 0;
+    this.dailyIncome = 0;
+    this.dailyRoomRevenue = 0;
+    this.dailyBookingRevenue = 0;
+    this.dailyEnergyIncome = 0;
+    this.dailySupplyRevenue = 0;
+    this.supplyUnitsSold = 0;
+    this.victoryShown = false;
+    this.lastDayProcessed = 1;
+    this.lastStarRating = 1;
+    this.selectedRoomId = null;
+    this.selectedShaftId = null;
+    this.floatingTexts = [];
+    this.notifications = [];
+    this.agents = [];
+    this.satisfactionHistory = [92, 93, 94];
+    this.claimedGoalIds = [];
+    this.acceptedBookingCount = 0;
+    this.printedCount = 0;
+    this.bioPrintCooldown = 0;
+    this.grantCooldown = 0;
+    this.temporaryCoverBonus = 0;
+    this.activeEvent = null;
+    this.activeCollision = null;
+    this.eventTimer = 20;
+    this.bookingTimer = 8;
+    this.energyTickAccum = 0;
+    this.remittanceToastAccum = 0;
+
+    this.supplies = {
+      food: 40,
+      snacks: 32,
+      parts: 28,
+      serums: 22,
+      crystals: 18,
+      exotics: 14,
+      coolant: 24,
+      pairedCouples: 3,
+      pairProgress: 0,
+    };
+    this.rollDailyMarket();
+    this.ledger = [{ day: 0, roomRevenue: 14000, bookingRevenue: 16000, energySurplus: 4500, grantIncome: 6000, upkeepExpense: 9200, net: 31300 }];
+
+    this.shafts = [
+      {
+        id: nextId('shaft'),
+        col: 5,
+        topFloor: 0,
+        bottomFloor: 9,
+        cars: [this.createCar(1), this.createCar(4.5), this.createCar(7.5)],
+      },
+    ];
+
+    this.rooms = [
+      this.createRoom('d3_lobby', 0, 6, 1),
+      this.createRoom('d3_spaceport', 1, 6, 1),
+      this.createRoom('d3_dim_market', 1, 22, 1),
+      this.createRoom('d3_aqueous_habitat', 3, 6, 1),
+      this.createRoom('d3_star_printer', 3, 20, 1),
+      this.createRoom('d3_mri_suite', 5, 6, 1),
+      this.createRoom('d3_sun_garden_cafe', 5, 18, 1),
+      this.createRoom('d3_portal_gate', 5, 30, 1),
+      this.createRoom('d3_singularity_core', 7, 6, 1),
+      this.createRoom('d3_theme_park', 7, 20, 1),
+    ];
+
+    this.syncTrainStates(2.2);
+    this.initSceneryActors();
+
+    this.bookings = [];
+    this.generateBooking(TIER3_BOOKING_TEMPLATES[0]);
+    this.generateBooking(TIER3_BOOKING_TEMPLATES[1]);
+    this.generateBooking(TIER3_BOOKING_TEMPLATES[2]);
+
+    this.spawnAgent('ophanim', 1, 10, 'd3_dim_market');
+    this.spawnAgent('aqueous', 3, 12, 'd3_aqueous_habitat');
+    this.spawnAgent('star_weird', 5, 34, 'd3_portal_gate', 'star_weird_morph');
+    this.spawnAgent('geometric_archon', 1, 26, 'd3_dim_market', 'tesseract');
+    this.spawnAgent('foam_hominoid', 5, 10, 'd3_mri_suite');
+    this.spawnAgent('vampiric_antimatter', 7, 12, 'd3_singularity_core', 'singularity_orb');
+    this.spawnAgent(targetTier >= 8 ? 'living_river' : 'chrono_spider', 3, 24, 'd3_star_printer', 'icosahedron');
+    if (targetTier >= 8) {
+      this.spawnAgent('living_scroll', 5, 22, 'd3_sun_garden_cafe', 'paradox_prism');
+      this.spawnAgent('living_star', 7, 26, 'd3_theme_park', 'aurora_seraph');
+    }
+    if (targetTier >= 10) {
+      this.spawnAgent('synthesis_being', 1, 16, 'd3_dim_market', 'void_crown');
+    }
+
+    this.recomputePower();
+    this.saveToLocal();
+    this.saveMeta();
+    this.pushNotification(`Entered ${cfg.name}! Treasury: ${this.credits.toLocaleString()} ${cfg.currencyLabel}`, 'success');
+  }
+
   private initSceneryActors(): void {
     this.sceneryActors = [];
-    if (this.tier !== 2) return;
+    if (this.tier < 2) return;
     const cols = this.getLayoutConfig().gridCols;
-    const mix: Array<'reptilian' | 'noble' | 'tall_white' | 'atlantean'> = [
-      'reptilian',
-      'noble',
-      'tall_white',
-      'atlantean',
-      'reptilian',
-      'tall_white',
-      'atlantean',
-      'noble',
-    ];
+    const mix: SceneryActor['species'][] =
+      this.tier === 2
+        ? ['reptilian', 'noble', 'tall_white', 'atlantean', 'reptilian', 'tall_white', 'atlantean', 'noble']
+        : this.tier >= 8
+          ? ['ophanim', 'living_river', 'living_scroll', 'living_star', 'synthesis_being', 'star_weird', 'aqueous', 'ophanim']
+          : ['ophanim', 'aqueous', 'star_weird', 'ophanim', 'aqueous', 'atlantean', 'tall_white', 'star_weird'];
     for (let i = 0; i < mix.length; i += 1) {
       const startCol = 2 + Math.random() * (cols - 4);
       this.sceneryActors.push({
         id: nextId('sc'),
         xCol: startCol,
         targetCol: 2 + Math.random() * (cols - 4),
-        speed: mix[i] === 'atlantean' ? 0.62 : mix[i] === 'tall_white' ? 0.92 : 0.78 + Math.random() * 0.45,
+        speed: mix[i] === 'atlantean' ? 0.62 : mix[i] === 'ophanim' ? 0.96 : 0.8 + Math.random() * 0.45,
         facing: Math.random() < 0.5 ? 1 : -1,
         walkPhase: Math.random() * Math.PI * 2,
         species: mix[i],
@@ -831,15 +1298,11 @@ export class GameSimulation {
 
   private syncTrainStates(baseDelay = 4.5): void {
     this.trains = {};
+    this.roomTrains = {};
     const hubs = this.rooms.filter((r) => this.isTransitRoom(r.type));
     hubs.forEach((hub, idx) => {
-      this.trains[hub.id] = {
-        active: true,
-        hubRoomId: hub.id,
-        xOffset: -1.8,
-        phase: 'away',
-        timer: baseDelay + idx * 4,
-      };
+      const list = this.ensureRoomTrains(hub, baseDelay + idx * 3.5);
+      this.trains[hub.id] = list[0];
     });
     const firstHub = hubs[0];
     this.train = firstHub
@@ -850,6 +1313,8 @@ export class GameSimulation {
           xOffset: -1.8,
           phase: 'away',
           timer: baseDelay,
+          laneIndex: 0,
+          direction: 1,
         };
   }
 
@@ -870,205 +1335,537 @@ export class GameSimulation {
 
   private createDefaultInventory(type: RoomType): RoomInventory | undefined {
     switch (type) {
-      case 'mess':
-        return {
-          supplyType: 'food',
-          label: 'Buffet Food',
-          stock: 8,
-          maxStock: 12,
-          autoAction: false,
-          manualLabel: 'Restock Food Supply',
-          autoLabel: 'Auto-restock food when supply comes in',
-          restockCost: 85,
-        };
-      case 'breakroom':
-        return {
-          supplyType: 'snacks',
-          label: 'Snacks & Espresso',
-          stock: 6,
-          maxStock: 10,
-          autoAction: false,
-          manualLabel: 'Restock Snacks',
-          autoLabel: 'Auto-restock snacks when supply comes in',
-          restockCost: 70,
-        };
+      // Tier 1 Producers
       case 'hydrofarm':
         return {
           supplyType: 'food',
-          label: 'Ripe Crops',
-          stock: 4,
-          maxStock: 10,
+          role: 'producer',
+          produces: ['food', 'snacks'],
+          label: 'Ripe Crops & Snacks',
+          stock: 6,
+          maxStock: 12,
           autoAction: true,
           manualLabel: 'Harvest Food & Snacks',
           autoLabel: 'Auto-harvest & route to Buffet/Lounge',
           restockCost: 0,
         };
-      case 'armory':
-        return {
-          supplyType: 'parts',
-          label: 'Gadget Parts',
-          stock: 5,
-          maxStock: 8,
-          autoAction: false,
-          manualLabel: 'Restock Parts',
-          autoLabel: 'Auto-restock gear parts from supply',
-          restockCost: 110,
-        };
-      case 'training':
-        return {
-          supplyType: 'parts',
-          label: 'Ammo & Targets',
-          stock: 6,
-          maxStock: 10,
-          autoAction: false,
-          manualLabel: 'Restock Training Kits',
-          autoLabel: 'Auto-restock kits from supply',
-          restockCost: 90,
-        };
       case 'utilities':
         return {
           supplyType: 'parts',
-          label: 'Filter Cells',
+          role: 'producer',
+          produces: ['parts', 'coolant'],
+          label: 'Parts & Coolant Cells',
+          stock: 6,
+          maxStock: 12,
+          autoAction: true,
+          manualLabel: 'Fabricate Parts & Coolant',
+          autoLabel: 'Auto-fabricate parts & cryo coolant',
+          restockCost: 0,
+        };
+      case 'research':
+        return {
+          supplyType: 'serums',
+          role: 'producer',
+          produces: ['serums'],
+          label: 'Cryo Bio-Serums',
+          stock: 5,
+          maxStock: 10,
+          autoAction: true,
+          manualLabel: 'Synthesize Bio-Serums',
+          autoLabel: 'Auto-synth serums for clinic & market',
+          restockCost: 0,
+        };
+      case 'power':
+      case 'zeropoint':
+        return {
+          supplyType: 'crystals',
+          role: 'producer',
+          produces: ['crystals'],
+          label: 'Charged Power Crystals',
+          stock: 5,
+          maxStock: 10,
+          autoAction: true,
+          manualLabel: 'Harvest Power Crystals',
+          autoLabel: 'Auto-crystallize surplus core output',
+          restockCost: 0,
+        };
+      case 'reptilian':
+        return {
+          supplyType: 'exotics',
+          role: 'producer',
+          produces: ['exotics'],
+          label: 'Treaty Relics & Artifacts',
+          stock: 4,
+          maxStock: 10,
+          autoAction: true,
+          manualLabel: 'Mint Alien Relics',
+          autoLabel: 'Auto-issue high-value envoy relics',
+          restockCost: 0,
+        };
+      // Tier 1 Consumers
+      case 'mess':
+        return {
+          supplyType: 'food',
+          role: 'consumer',
+          label: 'Buffet Rations',
+          stock: 8,
+          maxStock: 12,
+          autoAction: true,
+          manualLabel: 'Restock Food Supply',
+          autoLabel: 'Auto-restock rations from Supply',
+          restockCost: 85,
+        };
+      case 'breakroom':
+        return {
+          supplyType: 'snacks',
+          role: 'consumer',
+          label: 'Snacks & Espresso',
           stock: 6,
           maxStock: 10,
           autoAction: true,
-          manualLabel: 'Fabricate Parts',
-          autoLabel: 'Auto-fabricate supply parts',
-          restockCost: 0,
+          manualLabel: 'Restock Snacks',
+          autoLabel: 'Auto-restock snacks from Supply',
+          restockCost: 70,
         };
       case 'quarters':
         return {
           supplyType: 'snacks',
+          role: 'consumer',
           label: 'Welcome Packs',
           stock: 6,
           maxStock: 10,
-          autoAction: false,
-          manualLabel: 'Restock Linen & Snacks',
+          autoAction: true,
+          manualLabel: 'Restock Snacks',
           autoLabel: 'Auto-stock guest bunks for pairing',
           restockCost: 60,
         };
-      // Tier 2 Inventories
-      case 'ie_canteen':
+      case 'armory':
+      case 'training':
+      case 'hangar':
         return {
-          supplyType: 'food',
-          label: 'Protein Paste Vat',
-          stock: 10,
-          maxStock: 16,
-          autoAction: false,
-          manualLabel: 'Refill Buffet Line',
-          autoLabel: 'Auto-refill canteen line from nurseries',
-          restockCost: 220,
+          supplyType: 'parts',
+          role: 'consumer',
+          label: type === 'hangar' ? 'Airframe Parts' : 'Gadget & Training Parts',
+          stock: 6,
+          maxStock: 10,
+          autoAction: true,
+          manualLabel: 'Restock Alloy Parts',
+          autoLabel: 'Auto-restock parts from Supply',
+          restockCost: 95,
         };
-      case 'ie_banquet':
+      case 'memory':
         return {
-          supplyType: 'snacks',
-          label: 'Orchid Nectar Spread',
-          stock: 8,
-          maxStock: 14,
-          autoAction: false,
-          manualLabel: 'Restock Gilded Banquet',
-          autoLabel: 'Auto-stock royal banquet buffet',
-          restockCost: 340,
+          supplyType: 'serums',
+          role: 'consumer',
+          label: 'Neural Wipe Serums',
+          stock: 6,
+          maxStock: 10,
+          autoAction: true,
+          manualLabel: 'Restock Bio-Serums',
+          autoLabel: 'Auto-restock serums from Bio Labs',
+          restockCost: 130,
         };
+      case 'vault':
+        return {
+          supplyType: 'crystals',
+          role: 'consumer',
+          label: 'Containment Crystals',
+          stock: 6,
+          maxStock: 10,
+          autoAction: true,
+          manualLabel: 'Restock Power Crystals',
+          autoLabel: 'Auto-restock crystals from Reactors',
+          restockCost: 155,
+        };
+      case 'embassy':
+        return {
+          supplyType: 'exotics',
+          role: 'consumer',
+          label: 'Diplomatic Relics',
+          stock: 5,
+          maxStock: 10,
+          autoAction: true,
+          manualLabel: 'Restock Alien Relics',
+          autoLabel: 'Auto-stock envoy gift trays',
+          restockCost: 190,
+        };
+      case 'transit':
+      case 'aether':
+        return {
+          supplyType: 'coolant',
+          role: 'consumer',
+          label: 'Maglev / Core Coolant',
+          stock: 7,
+          maxStock: 12,
+          autoAction: true,
+          manualLabel: 'Refill Cryo Coolant',
+          autoLabel: 'Auto-route coolant from Utilities',
+          restockCost: 120,
+        };
+
+      // Tier 2 Producers
       case 'ie_worm_nursery':
         return {
           supplyType: 'food',
+          role: 'producer',
+          produces: ['food'],
           label: 'Grub Biomass',
-          stock: 7,
+          stock: 8,
           maxStock: 14,
           autoAction: true,
-          manualLabel: 'Harvest Larvae & Protein',
+          manualLabel: 'Harvest Larvae Protein',
           autoLabel: 'Auto-harvest larvae to canteens',
           restockCost: 0,
         };
       case 'ie_hydro_dome':
         return {
           supplyType: 'food',
+          role: 'producer',
+          produces: ['food', 'snacks'],
           label: 'Fern & Fungal Crops',
           stock: 10,
           maxStock: 18,
           autoAction: true,
-          manualLabel: 'Harvest Food & Nectar',
+          manualLabel: 'Harvest Crops & Nectar',
           autoLabel: 'Auto-harvest 2X dome crops into Supply',
           restockCost: 0,
-        };
-      case 'ie_med_bay':
-        return {
-          supplyType: 'snacks',
-          label: 'Telomere Serum Pods',
-          stock: 8,
-          maxStock: 14,
-          autoAction: false,
-          manualLabel: 'Restock Regen Serums',
-          autoLabel: 'Auto-restock serums for Med-Bay healing',
-          restockCost: 260,
-        };
-      case 'ie_armory_vault':
-        return {
-          supplyType: 'parts',
-          label: 'Orichalcum Components',
-          stock: 8,
-          maxStock: 14,
-          autoAction: false,
-          manualLabel: 'Restock Vault Parts',
-          autoLabel: 'Auto-restock Orichalcum parts',
-          restockCost: 290,
-        };
-      case 'ie_training_arena':
-        return {
-          supplyType: 'parts',
-          label: 'Holo-Gauntlet Charge',
-          stock: 8,
-          maxStock: 14,
-          autoAction: false,
-          manualLabel: 'Restock Arena Drills',
-          autoLabel: 'Auto-restock tactical gauntlet kits',
-          restockCost: 240,
-        };
-      case 'ie_atlantean_embassy':
-        return {
-          supplyType: 'snacks',
-          label: 'Sea-Gate Offerings',
-          stock: 8,
-          maxStock: 14,
-          autoAction: false,
-          manualLabel: 'Stock Treaty Offerings',
-          autoLabel: 'Auto-stock Atlantean diplomatic trays',
-          restockCost: 310,
         };
       case 'ie_orchid_house':
         return {
           supplyType: 'snacks',
-          label: 'Toxic Nectar Blooms',
-          stock: 6,
-          maxStock: 12,
+          role: 'producer',
+          produces: ['snacks', 'serums'],
+          label: 'Nectar & Orchid Extracts',
+          stock: 8,
+          maxStock: 14,
           autoAction: true,
-          manualLabel: 'Harvest Poison Orchids',
-          autoLabel: 'Auto-harvest rare orchid extracts',
+          manualLabel: 'Harvest Orchid Nectar',
+          autoLabel: 'Auto-harvest orchid nectar & serums',
           restockCost: 0,
         };
       case 'ie_geothermal':
         return {
           supplyType: 'parts',
-          label: 'Obsidian Alloys',
+          role: 'producer',
+          produces: ['parts', 'crystals'],
+          label: 'Orichalcum & Mantle Shards',
           stock: 8,
           maxStock: 14,
           autoAction: true,
-          manualLabel: 'Forge Sub-Crust Parts',
-          autoLabel: 'Auto-forge geothermal components',
+          manualLabel: 'Forge Parts & Shards',
+          autoLabel: 'Auto-forge alloy parts & shards',
           restockCost: 0,
         };
+      case 'ie_med_bay':
+      case 'ie_venom_foundry':
+        return {
+          supplyType: 'serums',
+          role: 'producer',
+          produces: ['serums'],
+          label: 'Telomere Serum Vats',
+          stock: 8,
+          maxStock: 14,
+          autoAction: true,
+          manualLabel: 'Distill Telomere Serums',
+          autoLabel: 'Auto-supply Inner Earth serums',
+          restockCost: 0,
+        };
+      case 'ie_free_energy':
+      case 'ie_dark_energy':
+      case 'ie_photonic_sim':
+        return {
+          supplyType: 'crystals',
+          role: 'producer',
+          produces: ['crystals'],
+          label: '5D Photonic Shards',
+          stock: 8,
+          maxStock: 14,
+          autoAction: true,
+          manualLabel: 'Synthesize 5D Shards',
+          autoLabel: 'Auto-harvest photonic crystals',
+          restockCost: 0,
+        };
+      case 'ie_atlantean_embassy':
+      case 'ie_high_conclave':
+        return {
+          supplyType: 'exotics',
+          role: 'producer',
+          produces: ['exotics'],
+          label: 'Abyssal Treaty Artifacts',
+          stock: 7,
+          maxStock: 14,
+          autoAction: true,
+          manualLabel: 'Collect Treaty Artifacts',
+          autoLabel: 'Auto-route artifacts to Supply Market',
+          restockCost: 0,
+        };
+      // Tier 2 Consumers
+      case 'ie_canteen':
+        return {
+          supplyType: 'food',
+          role: 'consumer',
+          label: 'Protein Paste Vat',
+          stock: 10,
+          maxStock: 16,
+          autoAction: true,
+          manualLabel: 'Refill Buffet Line',
+          autoLabel: 'Auto-refill canteen line from nurseries',
+          restockCost: 220,
+        };
       case 'ie_bunks':
-      case 'ie_penthouse':
         return {
           supplyType: 'snacks',
-          label: 'Chamber Supplies',
+          role: 'consumer',
+          label: 'Nectar Rations',
           stock: 8,
           maxStock: 12,
-          autoAction: false,
+          autoAction: true,
           manualLabel: 'Restock Berths',
           autoLabel: 'Auto-stock berths for caste pairing',
           restockCost: 190,
+        };
+      case 'ie_banquet':
+      case 'ie_penthouse':
+        return {
+          supplyType: 'exotics',
+          role: 'consumer',
+          label: 'Royal Treaty Spread',
+          stock: 8,
+          maxStock: 14,
+          autoAction: true,
+          manualLabel: 'Restock Treaty Goods',
+          autoLabel: 'Auto-stock royal hospitality spread',
+          restockCost: 340,
+        };
+      case 'ie_armory_vault':
+      case 'ie_training_arena':
+        return {
+          supplyType: 'parts',
+          role: 'consumer',
+          label: 'Orichalcum Gear',
+          stock: 8,
+          maxStock: 14,
+          autoAction: true,
+          manualLabel: 'Restock Orichalcum Parts',
+          autoLabel: 'Auto-restock Orichalcum parts',
+          restockCost: 260,
+        };
+      case 'ie_armani_lab':
+      case 'ie_cryo_vault':
+        return {
+          supplyType: 'serums',
+          role: 'consumer',
+          label: 'Cryo Regen Serums',
+          stock: 8,
+          maxStock: 14,
+          autoAction: true,
+          manualLabel: 'Restock Telomere Serums',
+          autoLabel: 'Auto-route serums from Med-Bay',
+          restockCost: 290,
+        };
+      case 'ie_neuro_salon':
+      case 'ie_interceptor_bay':
+        return {
+          supplyType: 'crystals',
+          role: 'consumer',
+          label: 'Optic & Cloaking Shards',
+          stock: 8,
+          maxStock: 14,
+          autoAction: true,
+          manualLabel: 'Restock 5D Shards',
+          autoLabel: 'Auto-route photonic crystals',
+          restockCost: 320,
+        };
+      case 'ie_rail':
+      case 'ie_chaos_reactor':
+        return {
+          supplyType: 'coolant',
+          role: 'consumer',
+          label: 'Abyssal Brine Coolant',
+          stock: 9,
+          maxStock: 14,
+          autoAction: true,
+          manualLabel: 'Refill Abyssal Coolant',
+          autoLabel: 'Auto-route brine coolant',
+          restockCost: 280,
+        };
+
+      // Tier 3–10 Producers
+      case 'd3_sun_garden_cafe':
+        return {
+          supplyType: 'food',
+          role: 'producer',
+          produces: ['food', 'snacks'],
+          label: 'Sun-Algae & Ambrosia',
+          stock: 10,
+          maxStock: 18,
+          autoAction: true,
+          manualLabel: 'Harvest Sun-Algae & Ambrosia',
+          autoLabel: 'Auto-harvest botanical rations & nectar',
+          restockCost: 0,
+        };
+      case 'd3_aqueous_habitat':
+        return {
+          supplyType: 'coolant',
+          role: 'producer',
+          produces: ['coolant', 'food'],
+          label: 'Pelagic Coolant & Kelp',
+          stock: 10,
+          maxStock: 16,
+          autoAction: true,
+          manualLabel: 'Pump Void Coolant',
+          autoLabel: 'Auto-route aqueous coolant & algae',
+          restockCost: 0,
+        };
+      case 'd3_star_printer':
+      case 'd3_mri_suite':
+      case 'd3_maid_pavilion':
+        return {
+          supplyType: 'serums',
+          role: 'producer',
+          produces: ['serums'],
+          label: 'Neural & Star Elixirs',
+          stock: 8,
+          maxStock: 16,
+          autoAction: true,
+          manualLabel: 'Synthesize Neural Elixirs',
+          autoLabel: 'Auto-synth cosmic bio-serums',
+          restockCost: 0,
+        };
+      case 'd3_singularity_core':
+      case 'd3_dyson_kythera':
+      case 'd3_bci_eeg_lab':
+        return {
+          supplyType: 'crystals',
+          role: 'producer',
+          produces: ['crystals'],
+          label: 'Singularity Prisms',
+          stock: 8,
+          maxStock: 16,
+          autoAction: true,
+          manualLabel: 'Harvest Singularity Gems',
+          autoLabel: 'Auto-crystallize cosmic flux',
+          restockCost: 0,
+        };
+      case 'd3_foam_reactor':
+      case 'd3_vampiric_antimatter':
+        return {
+          supplyType: 'parts',
+          role: 'producer',
+          produces: ['parts', 'coolant'],
+          label: 'Quantum Spares & Coolant',
+          stock: 9,
+          maxStock: 16,
+          autoAction: true,
+          manualLabel: 'Forge Spares & Coolant',
+          autoLabel: 'Auto-fabricate spares & antimatter coolant',
+          restockCost: 0,
+        };
+      case 'd3_dim_market':
+      case 'd3_stargate_bazaar':
+      case 'd3_esoteric_archive':
+        return {
+          supplyType: 'exotics',
+          role: 'producer',
+          produces: ['exotics'],
+          label: 'Bottled Pocket Realities',
+          stock: 8,
+          maxStock: 16,
+          autoAction: true,
+          manualLabel: 'Bottle Pocket Realities',
+          autoLabel: 'Auto-mint dimensional trade goods',
+          restockCost: 0,
+        };
+
+      // Tier 3–10 Consumers
+      case 'd3_celestial_banquet':
+        return {
+          supplyType: 'food',
+          role: 'consumer',
+          label: 'Sun-Algae Feast',
+          stock: 10,
+          maxStock: 18,
+          autoAction: true,
+          manualLabel: 'Restock Celestial Feast',
+          autoLabel: 'Auto-route sun-algae cuisine',
+          restockCost: 1400,
+        };
+      case 'd3_aqueous_suite':
+      case 'd3_theme_park':
+        return {
+          supplyType: 'snacks',
+          role: 'consumer',
+          label: 'Ambrosia Confections',
+          stock: 10,
+          maxStock: 18,
+          autoAction: true,
+          manualLabel: 'Restock Ambrosia',
+          autoLabel: 'Auto-stock guest ambrosia treats',
+          restockCost: 1500,
+        };
+      case 'd3_star_rail':
+        return {
+          supplyType: 'parts',
+          role: 'consumer',
+          label: 'Prism Rail Spares',
+          stock: 10,
+          maxStock: 16,
+          autoAction: true,
+          manualLabel: 'Restock Quantum Spares',
+          autoLabel: 'Auto-maintain multi-train rails',
+          restockCost: 1650,
+        };
+      case 'd3_lobotomy_clinic':
+        return {
+          supplyType: 'serums',
+          role: 'consumer',
+          label: 'Synaptic Stabilizers',
+          stock: 8,
+          maxStock: 14,
+          autoAction: true,
+          manualLabel: 'Restock Neural Elixirs',
+          autoLabel: 'Auto-route serums from MRI/Printers',
+          restockCost: 1800,
+        };
+      case 'd3_portal_gate':
+      case 'd3_ophanim_sanctum':
+      case 'd3_kardashev_dock':
+        return {
+          supplyType: 'crystals',
+          role: 'consumer',
+          label: 'Stargate Focus Gems',
+          stock: 10,
+          maxStock: 16,
+          autoAction: true,
+          manualLabel: 'Restock Singularity Gems',
+          autoLabel: 'Auto-route crystals from Cores',
+          restockCost: 2200,
+        };
+      case 'd3_universe_exchange':
+      case 'd3_paradox_theater':
+        return {
+          supplyType: 'exotics',
+          role: 'consumer',
+          label: 'Auctioned Realities',
+          stock: 9,
+          maxStock: 16,
+          autoAction: true,
+          manualLabel: 'Restock Pocket Realities',
+          autoLabel: 'Auto-stock rare auction goods',
+          restockCost: 2600,
+        };
+      case 'd3_spaceport':
+      case 'd3_foam_quarters':
+        return {
+          supplyType: 'coolant',
+          role: 'consumer',
+          label: 'Aqueous Hull Coolant',
+          stock: 10,
+          maxStock: 16,
+          autoAction: true,
+          manualLabel: 'Refill Void Coolant',
+          autoLabel: 'Auto-route coolant from Basins/Reactors',
+          restockCost: 1750,
         };
       default:
         return undefined;
@@ -1078,10 +1875,24 @@ export class GameSimulation {
   private createDefaultBioPrinter(type: RoomType): BioPrinterState | undefined {
     if (!this.isBioPrinterRoom(type)) return undefined;
     const variant = BIO_VARIANTS[Math.floor(Math.random() * BIO_VARIANTS.length)];
+    const defaultSpecies: SpeciesType =
+      this.tier >= 3
+        ? type === 'd3_ophanim_sanctum'
+          ? 'ophanim'
+          : type === 'd3_bci_eeg_lab'
+            ? 'geometric_archon'
+            : type === 'd3_mri_suite'
+              ? 'aqueous'
+              : 'star_weird'
+        : this.tier === 2
+          ? type === 'ie_photonic_sim'
+            ? 'tall_white'
+            : 'atlantean'
+          : 'grey';
     return {
       phase: 'idle',
       progress: 0,
-      targetSpecies: this.tier === 2 ? (type === 'ie_photonic_sim' ? 'tall_white' : 'atlantean') : 'grey',
+      targetSpecies: defaultSpecies,
       targetVariant: variant,
       autoPrint: false,
     };
@@ -1089,6 +1900,7 @@ export class GameSimulation {
 
   private createRoom(type: RoomType, floor: number, col: number, level = 1): PlacedRoom {
     const def = ROOM_CATALOG[type];
+    const artStyles = ['Baroque', 'Dalí', 'Moroccan', 'Pastel', 'Brass Orrery'];
     return {
       id: nextId('room'),
       type,
@@ -1104,6 +1916,9 @@ export class GameSimulation {
       rpProgress: 0,
       builtAtDay: this.day,
       specimenSeed: Math.floor(Math.random() * 10000),
+      dimensionIdx: this.isDimensionMarketRoom(type) ? Math.floor(Math.random() * DIMENSION_REALMS.length) : undefined,
+      artStyle: this.tier >= 8 ? artStyles[Math.floor(Math.random() * artStyles.length)] : undefined,
+      trainCount: this.isTransitRoom(type) ? 1 : undefined,
       inventory: this.createDefaultInventory(type),
       bioPrinter: this.createDefaultBioPrinter(type),
     };
@@ -1154,12 +1969,10 @@ export class GameSimulation {
 
   public hasSave(): boolean {
     try {
-      return Boolean(
-        localStorage.getItem(SAVE_KEY_TIER2) ||
-        localStorage.getItem(SAVE_KEY_TIER1) ||
-        localStorage.getItem('deep_base_save_v3') ||
-        localStorage.getItem('deep_base_save_v2')
-      );
+      for (let t = 1; t <= 10; t += 1) {
+        if (localStorage.getItem(saveKeyForTier(t as BaseTier))) return true;
+      }
+      return Boolean(localStorage.getItem('deep_base_save_v3') || localStorage.getItem('deep_base_save_v2'));
     } catch {
       return false;
     }
@@ -1167,9 +1980,9 @@ export class GameSimulation {
 
   public saveToLocal(): boolean {
     try {
-      const key = this.tier === 2 ? SAVE_KEY_TIER2 : SAVE_KEY_TIER1;
+      const key = saveKeyForTier(this.tier);
       const payload: SaveData = {
-        version: 4,
+        version: 5,
         tier: this.tier,
         credits: Math.round(this.credits),
         research: Number(this.research.toFixed(1)),
@@ -1187,6 +2000,9 @@ export class GameSimulation {
         claimedGoalIds: [...this.claimedGoalIds],
         acceptedBookingCount: this.acceptedBookingCount,
         printedCount: this.printedCount,
+        supplyUnitsSold: this.supplyUnitsSold,
+        dailySupplyRevenue: Math.round(this.dailySupplyRevenue),
+        autoSellSupplies: { ...this.autoSellSupplies },
         policies: { ...this.policies },
         supplies: { ...this.supplies },
         ledger: this.ledger.slice(-14),
@@ -1211,36 +2027,42 @@ export class GameSimulation {
         const metaRaw = localStorage.getItem(META_KEY);
         if (metaRaw) {
           const meta = JSON.parse(metaRaw) as MetaSaveState;
-          if (meta.activeTier === 2 && localStorage.getItem(SAVE_KEY_TIER2)) {
-            targetTier = 2;
+          const active = (meta.activeTier ?? 1) as BaseTier;
+          if (localStorage.getItem(saveKeyForTier(active))) {
+            targetTier = active;
           }
         }
       }
 
       const raw =
-        targetTier === 2
-          ? localStorage.getItem(SAVE_KEY_TIER2)
-          : localStorage.getItem(SAVE_KEY_TIER1) ||
-            localStorage.getItem('deep_base_save_v3') ||
-            localStorage.getItem('deep_base_save_v2');
+        localStorage.getItem(saveKeyForTier(targetTier)) ||
+        (targetTier === 1
+          ? localStorage.getItem('deep_base_save_v3') || localStorage.getItem('deep_base_save_v2')
+          : null);
 
       if (!raw) return false;
       const data = JSON.parse(raw) as SaveData;
       if (!data || !Array.isArray(data.rooms) || !Array.isArray(data.shafts)) return false;
 
-      this.tier = data.tier ?? targetTier;
+      this.tier = (data.tier ?? targetTier) as BaseTier;
+      if (this.tier > this.highestUnlockedTier) this.highestUnlockedTier = this.tier;
       this.credits = data.credits;
       this.research = data.research;
       this.day = data.day;
       this.hour = data.hour;
       this.totalVisits = data.totalVisits;
       this.dailyIncome = data.dailyIncome || 0;
+      this.dailySupplyRevenue = data.dailySupplyRevenue ?? 0;
+      this.supplyUnitsSold = data.supplyUnitsSold ?? 0;
+      this.autoSellSupplies = data.autoSellSupplies ?? {};
       this.victoryShown = Boolean(data.victoryShown);
       this.rooms = data.rooms
         .filter((r) => Boolean(ROOM_CATALOG[r.type]))
         .map((r) => ({
           ...r,
           height: r.height ?? ROOM_CATALOG[r.type].height ?? 1,
+          trainCount: r.trainCount ?? (this.isTransitRoom(r.type) ? 1 : undefined),
+          dimensionIdx: r.dimensionIdx ?? (this.isDimensionMarketRoom(r.type) ? Math.floor(Math.random() * DIMENSION_REALMS.length) : undefined),
           inventory: r.inventory ?? this.createDefaultInventory(r.type),
           bioPrinter: r.bioPrinter ?? this.createDefaultBioPrinter(r.type),
         }));
@@ -1259,13 +2081,19 @@ export class GameSimulation {
         autoResolveDispatches: data.policies?.autoResolveDispatches ?? false,
         autoHarvestFarms: data.policies?.autoHarvestFarms ?? true,
       };
-      this.supplies = data.supplies ?? {
-        food: 18,
-        snacks: 14,
-        parts: 12,
-        pairedCouples: 1,
-        pairProgress: 0,
+      const rawSup = data.supplies as Partial<BaseSupplies> | undefined;
+      this.supplies = {
+        food: rawSup?.food ?? 18,
+        snacks: rawSup?.snacks ?? 14,
+        parts: rawSup?.parts ?? 12,
+        serums: rawSup?.serums ?? 8,
+        crystals: rawSup?.crystals ?? 6,
+        exotics: rawSup?.exotics ?? 4,
+        coolant: rawSup?.coolant ?? 10,
+        pairedCouples: rawSup?.pairedCouples ?? 1,
+        pairProgress: rawSup?.pairProgress ?? 0,
       };
+      this.rollDailyMarket();
       this.ledger = data.ledger?.length ? data.ledger : this.ledger;
       this.agents = [];
       this.floatingTexts = [];
@@ -1277,7 +2105,7 @@ export class GameSimulation {
       this.syncTrainStates(3.5);
       this.initSceneryActors();
       this.recomputePower();
-      // Auto-start any bio-printers that have Auto-Print enabled and are currently idle on login
+      // Auto-start bio-printers that have autoPrint enabled
       for (const r of this.rooms) {
         if (r.powered && r.bioPrinter?.autoPrint && r.bioPrinter.phase === 'idle') {
           const nextVar = BIO_VARIANTS[(BIO_VARIANTS.indexOf(r.bioPrinter.targetVariant) + 1) % BIO_VARIANTS.length];
@@ -1287,7 +2115,11 @@ export class GameSimulation {
       this.bookings = [];
       this.generateBooking();
       this.generateBooking();
-      if (this.tier === 2) {
+      if (this.tier >= 3) {
+        this.spawnAgent('ophanim', 1, 10, 'd3_dim_market');
+        this.spawnAgent('aqueous', 3, 12, 'd3_aqueous_habitat');
+        this.spawnAgent('star_weird', 5, 32, 'd3_portal_gate', 'star_weird_morph');
+      } else if (this.tier === 2) {
         this.spawnAgent('reptilian', 0, 8, 'ie_throne_ops');
         this.spawnAgent('worker', 2, 10, 'ie_canteen');
         this.spawnAgent('noble', 3, 10, 'ie_orchid_house');
@@ -1297,45 +2129,52 @@ export class GameSimulation {
         this.spawnAgent('grey', 4, 6, 'research', 'jelly');
       }
       this.saveMeta();
-      this.pushNotification(
-        this.tier === 2 ? 'Inner Earth Dominion loaded.' : 'Base 1 loaded.',
-        'success'
-      );
+      this.pushNotification(`${TIER_CONFIGS[this.tier].name} loaded.`, 'success');
       return true;
     } catch {
       return false;
     }
   }
 
-  public descendToTier2(): boolean {
-    if (this.tier !== 1 || this.credits < TIER1_DESCENT_GOAL_CR) {
+  public descendToNextTier(): boolean {
+    if (this.tier >= 10) return false;
+    const cfg = TIER_CONFIGS[this.tier];
+    const nextTier = (this.tier + 1) as BaseTier;
+    const goal = cfg.descentGoal;
+    if (goal > 0 && this.credits < goal) {
       soundEngine.playError();
-      this.pushNotification(`Need ${TIER1_DESCENT_GOAL_CR.toLocaleString()} CR in Base 1 to descend.`, 'warning');
+      this.pushNotification(`Need ${goal.toLocaleString()} ${cfg.currencyLabel} to descend to Level ${nextTier}.`, 'warning');
       return false;
     }
-    const converted = Math.floor(this.credits / TIER2_EXCHANGE_DIVISOR);
-    this.tier1CreditsSnapshot = Math.round(this.credits);
-    this.tier1SimulatedDailyNet = this.estimateSimulatedDailyNet();
+    const converted = Math.floor(this.credits / cfg.exchangeDivisor);
+    if (this.tier === 1) {
+      this.tier1CreditsSnapshot = Math.round(this.credits);
+      this.tier1SimulatedDailyNet = this.estimateSimulatedDailyNet();
+    }
     this.saveToLocal();
-
     this.tier2Unlocked = true;
-    this.initTier2Base(converted);
+    if (nextTier > this.highestUnlockedTier) this.highestUnlockedTier = nextTier;
+    if (nextTier === 2) {
+      this.initTier2Base(converted);
+    } else {
+      this.initCosmicTierBase(nextTier, converted);
+    }
     soundEngine.playUpgradeStar();
     return true;
   }
 
+  public descendToTier2(): boolean {
+    return this.descendToNextTier();
+  }
+
   public switchBaseTier(targetTier: BaseTier): boolean {
     if (targetTier === this.tier) return false;
-    if (targetTier === 2 && !this.tier2Unlocked) return false;
+    if (targetTier > this.highestUnlockedTier && !(targetTier === 2 && this.tier2Unlocked)) return false;
     this.saveToLocal();
-    if (targetTier === 2) {
-      if (!this.loadFromLocal(2)) {
-        this.initTier2Base(Math.floor(this.tier1CreditsSnapshot / TIER2_EXCHANGE_DIVISOR));
-      }
-    } else {
-      if (!this.loadFromLocal(1)) {
-        this.initStarterBase();
-      }
+    if (!this.loadFromLocal(targetTier)) {
+      if (targetTier === 1) this.initStarterBase();
+      else if (targetTier === 2) this.initTier2Base(Math.floor(this.tier1CreditsSnapshot / TIER2_EXCHANGE_DIVISOR));
+      else this.initCosmicTierBase(targetTier, 250_000);
     }
     soundEngine.playClick();
     return true;
@@ -1507,6 +2346,56 @@ export class GameSimulation {
       };
     };
 
+    const countOf = (...types: RoomType[]) => this.rooms.filter((r) => types.includes(r.type)).length;
+    const repeatMax = (exclude: RoomType[]) => {
+      const m = new Map<RoomType, number>();
+      for (const r of this.rooms) {
+        if (exclude.includes(r.type)) continue;
+        m.set(r.type, (m.get(r.type) ?? 0) + 1);
+      }
+      return Math.max(0, ...Array.from(m.values()));
+    };
+
+    if (this.tier >= 3) {
+      const cfg = TIER_CONFIGS[this.tier];
+      const cur = cfg.currencyLabel;
+      const mult = Math.pow(1.6, Math.max(0, this.tier - 3));
+      const rew = (n: number) => Math.round(n * mult);
+      const nextT = this.tier < 10 ? this.tier + 1 : 10;
+      const goalGoal = cfg.descentGoal || TIER3_DESCENT_GOAL_LX;
+      const maxRepeat = repeatMax(['d3_lobby', 'd3_corridor']);
+      const portalCount = countOf('d3_portal_gate', 'd3_dim_market', 'd3_universe_exchange', 'd3_stargate_bazaar');
+      const medCount = countOf('d3_mri_suite', 'd3_bci_eeg_lab', 'd3_maid_pavilion', 'd3_lobotomy_clinic');
+      const powerCount = countOf('d3_singularity_core', 'd3_foam_reactor', 'd3_vampiric_antimatter', 'd3_dyson_kythera');
+      const parkCount = countOf('d3_theme_park', 'd3_paradox_theater');
+      const portCount = countOf('d3_spaceport', 'd3_kardashev_dock', 'd3_star_rail');
+      const maxHubFleet = Math.max(0, ...this.rooms.filter((r) => this.isTransitRoom(r.type)).map((r) => r.trainCount ?? 1));
+
+      return [
+        make('d3_portals_2', '2× Dimension Portals', 'Own 2 Dimension Markets, Stargates, or Universe Exchanges.', portalCount, 2, rew(18000), 16),
+        make('d3_portals_3', '3× Dimension Portals (3X Bonus)', 'Scale to 3 active Dimension sales chambers.', portalCount, 3, rew(36000), 28),
+        make('d3_multi_train_4', '4-Track Terminal Fleet', 'Add up to 4 trains/vessels to any Prism Rail or Spaceport.', maxHubFleet, 4, rew(42000), 30),
+        make('d3_supply_export_60', 'Export 60 Cosmic Supply Units', 'Produce & sell Serums, Crystals, Relics, or Coolant via Ops → Supply.', this.supplyUnitsSold, 60, rew(46000), 32),
+        make('d3_repeat_double', 'Duplicate Architect (2× Match)', 'Build 2 copies of the same module type for synergy.', maxRepeat, 2, rew(22000), 18),
+        make('d3_repeat_triple', 'Triplicate Architect (3× Match)', 'Build 3 copies of the same module type for a 3X bonus.', maxRepeat, 3, rew(55000), 38),
+        make('d3_med_2', 'Neuro-Med Wing (2×)', 'Construct 2 MRI, BCI/EEG, MAID, or Lobotomy bays.', medCount, 2, rew(24000), 20),
+        make('d3_med_3', 'Neuro-Med Campus (3×)', 'Operate 3 advanced medical suites simultaneously.', medCount, 3, rew(48000), 36),
+        make('d3_power_2', 'Cosmic Power Duo (2×)', 'Run 2 Singularity, Foam, Antimatter, or Dyson-Kythera cores.', powerCount, 2, rew(32000), 26),
+        make('d3_power_3', 'Cosmic Power Triad (3×)', 'Run 3 exotic cosmic power generators.', powerCount, 3, rew(68000), 48),
+        make('d3_park_1', 'Build Alien Mirage Theme Park', 'Open a 3-story theme park or paradox amphitheater.', parkCount, 1, rew(26000), 18),
+        make('d3_park_2', 'Entertainment District (2×)', 'Operate 2 alien theme parks or stages.', parkCount, 2, rew(52000), 32),
+        make('d3_spaceport_2', 'Dual Spaceport Network (2×)', 'Operate 2 Spaceports, Prism Rails, or Galaxy Docks.', portCount, 2, rew(28000), 22),
+        make('d3_dyson_build', 'Construct Dyson-Kythera Orrery', 'Unlock at 48 RP and place the 4-floor clockwork star core.', countOf('d3_dyson_kythera'), 1, rew(85000), 55),
+        make('d3_galaxy_dock', 'Open Galaxy-Class Docking Bay', 'Unlock at 80 RP for 4-floor Kardashev arrivals.', countOf('d3_kardashev_dock'), 1, rew(95000), 60),
+        make('d3_print_5', 'Print 5 Cosmic Beings', 'Synthesize 5 Star Weirds, Ophanim, or morphs.', this.printedCount, 5, rew(30000), 25),
+        make('d3_print_12', 'Print 12 Cosmic Beings', 'Run continuous automated bio-printers.', this.printedCount, 12, rew(65000), 44),
+        make('d3_visits_100', 'Serve 100 Inter-Dimensional Guests', 'Welcome ships and stargate shoppers.', this.totalVisits, 100, rew(40000), 30),
+        make('d3_sat_92', '92% Bliss Across Realms', 'Keep MRI, Theme Parks, and Aqueous Villas stocked.', avgSat, 92, rew(35000), 22, '%'),
+        make('d3_star_5', `5-Star Level ${this.tier} Citadel`, 'Reach maximum star prestige on this plane.', rating, 5, rew(90000), 45, '★'),
+        make('d3_next_tier', this.tier < 10 ? `Descend to Level ${nextT}` : 'Synthesis Horizon Mastery', `Accumulate ${goalGoal.toLocaleString()} ${cur} to unlock the next dimension.`, Math.round(this.credits), goalGoal, rew(120000), 60, ` ${cur}`),
+      ];
+    }
+
     if (this.tier === 2) {
       const hasHydroDome = this.rooms.some((r) => r.type === 'ie_hydro_dome');
       const hasMedBay = this.rooms.some((r) => r.type === 'ie_med_bay');
@@ -1517,213 +2406,69 @@ export class GameSimulation {
       const hasToxin = this.rooms.some((r) => r.type === 'ie_venom_foundry');
       const hasConclave = this.rooms.some((r) => r.type === 'ie_high_conclave');
       const hasChaos = this.rooms.some((r) => r.type === 'ie_chaos_reactor');
+      const maxRepeat = repeatMax(['ie_lobby', 'ie_corridor']);
+      const labCount = countOf('ie_armani_lab', 'ie_photonic_sim', 'ie_med_bay', 'ie_venom_foundry', 'ie_cryo_vault');
+      const powerCount = countOf('ie_free_energy', 'ie_dark_energy', 'ie_chaos_reactor');
+      const maxHubFleet = Math.max(0, ...this.rooms.filter((r) => this.isTransitRoom(r.type)).map((r) => r.trainCount ?? 1));
 
       return [
-        make(
-          'ie_orchid_harvest',
-          'Cultivate Poison Orchids & Hydro-Dome',
-          'Expand food/nectar supply via the Worm Nursery, Poison Orchids, or the 2X×2X Hydro-Bio Dome.',
-          this.supplies.food >= 20 && (hasHydroDome || this.supplies.snacks >= 16) ? 1 : 0,
-          1,
-          3500,
-          6
-        ),
-        make(
-          'ie_med_bay_goal',
-          'Open Regenerative Med-Bay',
-          'Reach 10 RP and construct the telomere repair Med-Bay to heal visiting species & boost morale.',
-          hasMedBay ? 1 : 0,
-          1,
-          6200,
-          9
-        ),
-        make(
-          'ie_first_banquet',
-          'Open Gilded Scale Banquet',
-          'Reach 12 RP and construct the gilded banquet buffet hall for Inner Earth Reptilian aristocrats.',
-          hasBanquet ? 1 : 0,
-          1,
-          5500,
-          8
-        ),
-        make(
-          'ie_atlantean_gate',
-          'Open Atlantean Diplomacy Atrium',
-          'Reach 16 RP and clear a 2-story chamber to welcome towering Atlantean sea-gate ambassadors.',
-          hasAtlantean ? 1 : 0,
-          1,
-          10500,
-          14
-        ),
-        make(
-          'ie_photonic_universe',
-          'Boot Photonic Universe Sim Lab',
-          'Reach 24 RP and build the 2-story laser-crystal simulation sanctuary to harvest 5D cosmic research.',
-          hasPhotonicSim ? 1 : 0,
-          1,
-          12500,
-          18
-        ),
-        make(
-          'ie_dark_energy',
-          'Tap Dark Energy Abyssal Well',
-          'Unlock at 22 RP to harvest +920 MW from negative-pressure vacuum wells.',
-          hasDarkEnergy ? 1 : 0,
-          1,
-          9000,
-          12
-        ),
-        make(
-          'ie_toxin_atelier',
-          'Build Haute Toxin Synthesizer',
-          'Unlock at 32 RP to refine poisonous orchid nectar inside sleek Armani glassware.',
-          hasToxin ? 1 : 0,
-          1,
-          10500,
-          14
-        ),
-        make(
-          'ie_conclave',
-          'Convene Sovereign Archon Hall',
-          'Reach 45 RP and excavate the colossal 16-wide Sovereign Archon Hall.',
-          hasConclave ? 1 : 0,
-          1,
-          16000,
-          18
-        ),
-        make(
-          'ie_chaos_power',
-          'Ignite Paradox Rift Singularity',
-          'Reach 55 RP and construct the ultimate chaotic power core below Level S8 (+2,200 MW).',
-          hasChaos ? 1 : 0,
-          1,
-          28000,
-          30
-        ),
-        make(
-          'ie_sat_goal',
-          'Maintain 88% Dominion Satisfaction',
-          'Balance lower-caste rations, Regenerative Med-Bays, and deep elevator capacity.',
-          avgSat,
-          88,
-          7500,
-          10,
-          '%'
-        ),
-        make(
-          'ie_five_star',
-          'Achieve 5-Star Inner Earth Citadel',
-          'Reach maximum prestige across the 16-floor Inner Earth metropolis.',
-          rating,
-          5,
-          35000,
-          25,
-          '★'
-        ),
+        make('ie_orchid_harvest', 'Cultivate Poison Orchids & Hydro-Dome', 'Expand supply via Worm Nursery, Orchids, or Hydro-Bio Dome.', this.supplies.food >= 20 && (hasHydroDome || this.supplies.snacks >= 16) ? 1 : 0, 1, 3500, 6),
+        make('ie_multi_train_3', 'Triple Spine Express (3×)', 'Add 3 trains/interceptors to a Spine Rail Hub or Interceptor Bay.', maxHubFleet, 3, 12500, 14),
+        make('ie_supply_export_40', 'Export 40 Inner Earth Supplies', 'Sell Nectar, Telomere Serums, or 5D Shards via Ops → Supply.', this.supplyUnitsSold, 40, 14500, 16),
+        make('ie_med_bay_goal', 'Open Regenerative Med-Bay', 'Reach 10 RP and construct the telomere repair Med-Bay.', hasMedBay ? 1 : 0, 1, 6200, 9),
+        make('ie_first_banquet', 'Open Gilded Scale Banquet', 'Reach 12 RP and construct the gilded banquet buffet hall.', hasBanquet ? 1 : 0, 1, 5500, 8),
+        make('ie_atlantean_gate', 'Open Atlantean Diplomacy Atrium', 'Reach 16 RP for the 2-story Atlantean gateway.', hasAtlantean ? 1 : 0, 1, 10500, 14),
+        make('ie_photonic_universe', 'Boot Photonic Universe Sim Lab', 'Reach 24 RP and build the 2-story laser crystal lab.', hasPhotonicSim ? 1 : 0, 1, 12500, 18),
+        make('ie_dark_energy', 'Tap Dark Energy Abyssal Well', 'Unlock at 22 RP (+920 MW).', hasDarkEnergy ? 1 : 0, 1, 9000, 12),
+        make('ie_toxin_atelier', 'Build Haute Toxin Synthesizer', 'Unlock at 32 RP.', hasToxin ? 1 : 0, 1, 10500, 14),
+        make('ie_conclave', 'Convene Sovereign Archon Hall', 'Reach 45 RP.', hasConclave ? 1 : 0, 1, 16000, 18),
+        make('ie_chaos_power', 'Ignite Paradox Rift Singularity', 'Reach 55 RP (+2,200 MW).', hasChaos ? 1 : 0, 1, 28000, 30),
+        make('ie_repeat_2', 'Duplicate Chamber (2× Match)', 'Build 2 copies of any Inner Earth chamber.', maxRepeat, 2, 11000, 12),
+        make('ie_repeat_3', 'Triplicate Chamber (3× Match)', 'Build 3 copies of the same module type for a 3X bonus.', maxRepeat, 3, 27000, 26),
+        make('ie_labs_2', '2× Atelier & Med Labs', 'Operate 2 labs or med-bays in Inner Earth.', labCount, 2, 9500, 12),
+        make('ie_labs_3', '3× Atelier & Med Labs (3X Bonus)', 'Operate 3 scientific or medical chambers.', labCount, 3, 22000, 24),
+        make('ie_power_2', '2× Exotic Power Cores', 'Operate 2 power modules simultaneously.', powerCount, 2, 14000, 14),
+        make('ie_power_3', '3× Exotic Power Cores (3X Bonus)', 'Operate 3 exotic power cores.', powerCount, 3, 34000, 28),
+        make('ie_print_4', 'Print 4 Exotic Beings', 'Use Inner Earth bio-printers to print 4 residents.', this.printedCount, 4, 12000, 16),
+        make('ie_sat_goal', 'Maintain 88% Dominion Satisfaction', 'Balance rations, Med-Bays, and elevators.', avgSat, 88, 7500, 10, '%'),
+        make('ie_five_star', 'Achieve 5-Star Inner Earth Citadel', 'Reach maximum prestige.', rating, 5, 35000, 25, '★'),
+        make('ie_descent_l3', 'Earn 2,000,000 IE · Unlock Helios Garden (L3)', 'Reach 2M IE to descend to the tropical Laser-Sun Geometric Marketplace.', Math.round(this.credits), TIER2_DESCENT_GOAL_IE, 60000, 40, ' IE'),
       ];
     }
 
-    const powerRoomCount = this.rooms.filter((r) => r.type === 'power' || r.type === 'zeropoint' || r.type === 'aether').length;
+    const powerRoomCount = countOf('power', 'zeropoint', 'aether');
     const upgradedPower = this.rooms.some((r) => (r.type === 'power' || r.type === 'zeropoint' || r.type === 'aether') && r.level >= 2);
-    const hasCouncil = this.rooms.some((r) => r.type === 'reptilian');
-    const hasArmory = this.rooms.some((r) => r.type === 'armory');
-    const hasMemory = this.rooms.some((r) => r.type === 'memory');
-    const hasHydrofarm = this.rooms.some((r) => r.type === 'hydrofarm');
-    const hasAether = this.rooms.some((r) => r.type === 'aether');
+    const hasCouncil = countOf('reptilian') > 0;
+    const hasArmory = countOf('armory') > 0;
+    const hasMemory = countOf('memory') > 0;
+    const hasHydrofarm = countOf('hydrofarm') > 0;
+    const hasAether = countOf('aether') > 0;
     const breakroomStocked = this.rooms.some((r) => r.type === 'breakroom' && (r.inventory?.stock ?? 0) >= 8);
+    const maxRepeatT1 = repeatMax(['lobby', 'hallway']);
+    const transitCount = countOf('transit', 'hangar');
+    const researchCount = countOf('research', 'vault', 'armory');
+    const maxHubFleet = Math.max(0, ...this.rooms.filter((r) => this.isTransitRoom(r.type)).map((r) => r.trainCount ?? 1));
 
     return [
-      make(
-        'build_hydrofarm',
-        'Run Underground Hydro-Farm',
-        'Tap your Hydro-Farm to harvest fresh Food & Snacks, or enable auto-harvest so Cafeteria & Lounge stay stocked.',
-        hasHydrofarm ? 1 : 0,
-        1,
-        900,
-        3
-      ),
-      make(
-        'stock_breakroom',
-        'Restock Snack Lounge',
-        'Select your Break Room & Snacks chamber and restock snacks (or enable auto-restock).',
-        breakroomStocked ? 1 : 0,
-        1,
-        750,
-        2
-      ),
-      make(
-        'first_booking',
-        'Accept First Delegation Booking',
-        'Open Manage → Bookings and accept an incoming group reservation for guaranteed credits.',
-        this.acceptedBookingCount,
-        1,
-        1200,
-        3
-      ),
-      make(
-        'build_armory',
-        'Build Advanced Equipment Lab',
-        'Unlocked at 6 RP. Place the weapon wall & saucer workbench to earn tech credits and RP.',
-        hasArmory ? 1 : 0,
-        1,
-        1600,
-        5
-      ),
-      make(
-        'build_memory',
-        'Open Neuralyzer Bureau',
-        'Reach 10 RP and build the Neuralyzer Bureau to neuralyze witnesses and boost Cover.',
-        hasMemory ? 1 : 0,
-        1,
-        1800,
-        6
-      ),
-      make(
-        'boost_energy',
-        'Expand Energy Capacity',
-        'Build a 2nd Power Core or upgrade your existing Power Core to Tier 2 to earn surplus grid credits.',
-        upgradedPower ? 2 : powerRoomCount,
-        2,
-        1500,
-        5
-      ),
-      make(
-        'print_life',
-        'Bio-Print New Resident',
-        'Select your Bio Lab and incubate a new alien specimen until the tank drains and opens.',
-        this.printedCount,
-        1,
-        950,
-        4
-      ),
-      make(
-        'build_council',
-        'Build Alien Conference Hall',
-        'Reach 24 RP in Bio Labs, then build the gilded Reptilian Chambers on Level 04+.',
-        hasCouncil ? 1 : 0,
-        1,
-        3000,
-        12
-      ),
-      make(
-        'build_aether',
-        'Construct Free Energy Harvester',
-        'Reach 65 RP and build the toroidal Free Energy Harvester on Level 06–09 for +260 MW free power.',
-        hasAether ? 1 : 0,
-        1,
-        5200,
-        18
-      ),
-      make(
-        'reach_million_descent',
-        'Earn 1,000,000 CR · Descend to Inner Earth',
-        'Accumulate 1,000,000 CR in Base 1 to unlock the 1:10 descent into the 2X-scale Inner Earth Reptilian Dominion.',
-        Math.round(this.credits),
-        TIER1_DESCENT_GOAL_CR,
-        25000,
-        20,
-        ' CR'
-      ),
+      make('build_hydrofarm', 'Run Underground Hydro-Farm', 'Harvest Food & Snacks or enable auto-harvest.', hasHydrofarm ? 1 : 0, 1, 900, 3),
+      make('stock_breakroom', 'Restock Snack Lounge', 'Select Break Room & restock snacks.', breakroomStocked ? 1 : 0, 1, 750, 2),
+      make('supply_sell_25', 'Export 25 Supply Units', 'Sell Crops, Serums, Crystals, or Coolant via Ops → Supply.', this.supplyUnitsSold, 25, 2200, 6),
+      make('multi_train_2', '2-Train Express Line', 'Select Transit Hub or Hangar & add a 2nd Train/Craft.', maxHubFleet, 2, 2800, 8),
+      make('first_booking', 'Accept First Delegation Booking', 'Accept a booking in Ops → Bookings.', this.acceptedBookingCount, 1, 1200, 3),
+      make('build_armory', 'Build Advanced Equipment Lab', 'Unlocked at 6 RP.', hasArmory ? 1 : 0, 1, 1600, 5),
+      make('build_memory', 'Open Neuralyzer Bureau', 'Reach 10 RP.', hasMemory ? 1 : 0, 1, 1800, 6),
+      make('boost_energy', 'Expand Energy Capacity (2×)', 'Build a 2nd Power Core or upgrade.', upgradedPower ? 2 : powerRoomCount, 2, 1500, 5),
+      make('power_3x', 'Triad Power Grid (3×)', 'Build 3 reactors for a 3X energy bonus.', powerRoomCount, 3, 4200, 12),
+      make('repeat_2x', 'Duplicate Room (2× Match)', 'Build 2 copies of the same module type.', maxRepeatT1, 2, 1800, 6),
+      make('repeat_3x', 'Triplicate Room (3× Match)', 'Build 3 copies of the same module type.', maxRepeatT1, 3, 5200, 14),
+      make('transit_2x', 'Dual Transit Network (2×)', 'Build a 2nd Maglev or Interceptor Hangar.', transitCount, 2, 3400, 10),
+      make('labs_2x', 'Science Wing (2×)', 'Operate 2 Bio Labs, Equipment Labs, or Vaults.', researchCount, 2, 2400, 8),
+      make('labs_3x', 'Science Campus (3×)', 'Operate 3 science facilities simultaneously.', researchCount, 3, 6200, 16),
+      make('print_life', 'Bio-Print New Resident', 'Incubate a specimen in Bio Lab.', this.printedCount, 1, 950, 4),
+      make('print_5', 'Bio-Print 5 Specimens', 'Grow 5 custom alien specimens.', this.printedCount, 5, 3800, 12),
+      make('build_council', 'Build Alien Conference Hall', 'Reach 24 RP.', hasCouncil ? 1 : 0, 1, 3000, 12),
+      make('build_aether', 'Construct Free Energy Harvester', 'Reach 65 RP (+260 MW FREE).', hasAether ? 1 : 0, 1, 5200, 18),
+      make('reach_million_descent', 'Earn 1,000,000 CR · Descend to Inner Earth', 'Unlock 1:10 descent to Tier 2 Inner Earth.', Math.round(this.credits), TIER1_DESCENT_GOAL_CR, 25000, 20, ' CR'),
     ];
   }
 
@@ -1746,7 +2491,12 @@ export class GameSimulation {
     const pendingCount = this.bookings.filter((b) => b.status === 'pending').length;
     if (pendingCount >= 5) return;
 
-    const templates = this.tier === 2 ? TIER2_BOOKING_TEMPLATES : TIER1_BOOKING_TEMPLATES;
+    const templates =
+      this.tier >= 3
+        ? TIER3_BOOKING_TEMPLATES
+        : this.tier === 2
+          ? TIER2_BOOKING_TEMPLATES
+          : TIER1_BOOKING_TEMPLATES;
     const availableTypes = new Set(this.rooms.map((r) => r.type));
     const eligible = templates.filter((t) => availableTypes.has(t.targetType));
     const pool = eligible.length > 0 ? eligible : templates.slice(0, 4);
@@ -1877,38 +2627,30 @@ export class GameSimulation {
     if (!room || !room.inventory) return false;
     const inv = room.inventory;
 
-    const foodGain = (room.type === 'ie_hydro_dome' ? 12 : room.type === 'ie_worm_nursery' ? 7 : 4) + Math.max(0, Math.floor(inv.stock * 0.5)) + (room.level - 1) * 2;
-      const snackGain = (room.type === 'ie_hydro_dome' ? 8 : room.type === 'ie_worm_nursery' ? 4 : 3) + (room.level - 1) * 2;
-      if (room.type === 'hydrofarm' || room.type === 'ie_worm_nursery' || room.type === 'ie_hydro_dome') {
-      this.supplies.food = Math.min(99, this.supplies.food + foodGain);
-      this.supplies.snacks = Math.min(99, this.supplies.snacks + snackGain);
-      inv.stock = Math.max(1, Math.min(inv.maxStock, inv.stock + 2));
-      this.addFloatingText(`+${foodGain} Food · +${snackGain} Snacks`, room.col + room.width * 0.5, room.floor, '#4ADE80');
-      this.pushNotification(`Harvested +${foodGain} Food & +${snackGain} Snacks into Supply.`, 'success');
+    if (inv.role === 'producer' || (inv.produces && inv.produces.length > 0)) {
+      const outputs = inv.produces && inv.produces.length > 0 ? inv.produces : [inv.supplyType];
+      const baseAmt =
+        room.type.startsWith('d3_')
+          ? 7
+          : room.type === 'ie_hydro_dome'
+            ? 10
+            : room.type.startsWith('ie_')
+              ? 6
+              : 4;
+      const bonus = (room.level - 1) * 2;
+      const gainedSummary: string[] = [];
+      outputs.forEach((key, idx) => {
+        const amt = Math.max(2, Math.round((baseAmt + bonus) * (idx === 0 ? 1 : 0.65)));
+        this.supplies[key] = Math.min(99, (this.supplies[key] ?? 0) + amt);
+        gainedSummary.push(`+${amt} ${SUPPLY_CATALOG[key].label}`);
+      });
+      if (room.type === 'ie_orchid_house' || room.type.startsWith('d3_')) {
+        this.research += 2.5;
+      }
+      inv.stock = Math.max(2, Math.min(inv.maxStock, inv.stock + 3));
+      this.addFloatingText(gainedSummary.join(' · '), room.col + room.width * 0.5, room.floor, SUPPLY_CATALOG[outputs[0]].accentHex);
+      this.pushNotification(`Produced ${gainedSummary.join(', ')} into Supply Chain.`, 'success');
       soundEngine.playCash();
-      this.saveToLocal();
-      return true;
-    }
-
-    if (room.type === 'ie_orchid_house') {
-      const snackGain = 7 + (room.level - 1) * 3;
-      this.supplies.snacks = Math.min(99, this.supplies.snacks + snackGain);
-      this.research += 2.5;
-      inv.stock = Math.max(2, Math.min(inv.maxStock, inv.stock + 2));
-      this.addFloatingText(`+${snackGain} Nectar · +2.5 RP`, room.col + room.width * 0.5, room.floor, '#EC4899');
-      this.pushNotification(`Harvested +${snackGain} Exotic Orchid Nectar & +2.5 RP.`, 'success');
-      soundEngine.playCash();
-      this.saveToLocal();
-      return true;
-    }
-
-    if (room.type === 'utilities' || room.type === 'ie_geothermal') {
-      const partsGain = (room.type === 'ie_geothermal' ? 7 : 4) + (room.level - 1) * 2;
-      this.supplies.parts = Math.min(99, this.supplies.parts + partsGain);
-      inv.stock = inv.maxStock;
-      this.addFloatingText(`+${partsGain} Parts`, room.col + room.width * 0.5, room.floor, '#67E8F9');
-      this.pushNotification(`Fabricated +${partsGain} Maintenance Parts into Supply.`, 'success');
-      soundEngine.playBuild();
       this.saveToLocal();
       return true;
     }
@@ -1920,13 +2662,13 @@ export class GameSimulation {
     }
 
     const needed = inv.maxStock - inv.stock;
-    const available = this.supplies[inv.supplyType];
+    const available = Math.floor(this.supplies[inv.supplyType] ?? 0);
     if (available > 0) {
       const pull = Math.min(needed, available);
       this.supplies[inv.supplyType] -= pull;
       inv.stock += pull;
-      this.addFloatingText(`Restocked +${pull}`, room.col + room.width * 0.5, room.floor, '#2DD4BF');
-      this.pushNotification(`Moved ${pull} ${inv.supplyType} from supply to ${ROOM_CATALOG[room.type].shortName}.`, 'success');
+      this.addFloatingText(`Restocked +${pull} ${SUPPLY_CATALOG[inv.supplyType].label}`, room.col + room.width * 0.5, room.floor, '#2DD4BF');
+      this.pushNotification(`Routed ${pull} ${SUPPLY_CATALOG[inv.supplyType].label} to ${ROOM_CATALOG[room.type].shortName}.`, 'success');
       soundEngine.playClick();
       this.saveToLocal();
       return true;
@@ -1934,12 +2676,12 @@ export class GameSimulation {
 
     if (this.credits < inv.restockCost) {
       soundEngine.playError();
-      this.pushNotification(`Need ${inv.restockCost} ${this.getLayoutConfig().currencyLabel} or harvest ${inv.supplyType} first.`, 'warning');
+      this.pushNotification(`Need ${inv.restockCost.toLocaleString()} ${this.getLayoutConfig().currencyLabel} or produce ${SUPPLY_CATALOG[inv.supplyType].label} first.`, 'warning');
       return false;
     }
     this.credits -= inv.restockCost;
     inv.stock = inv.maxStock;
-    this.addFloatingText(`-${inv.restockCost} · Stocked`, room.col + room.width * 0.5, room.floor, '#EAB656');
+    this.addFloatingText(`-${inv.restockCost.toLocaleString()} · Stocked`, room.col + room.width * 0.5, room.floor, '#EAB656');
     this.pushNotification(`Emergency delivery restocked ${ROOM_CATALOG[room.type].shortName}.`, 'success');
     soundEngine.playCash();
     this.saveToLocal();
@@ -1958,6 +2700,18 @@ export class GameSimulation {
   }
 
   private getBioPrintCost(species: SpeciesType): number {
+    if (this.tier >= 3) {
+      const mult = Math.pow(1.4, Math.max(0, this.tier - 3));
+      const base =
+        species === 'ophanim' || species === 'synthesis_being' || species === 'living_star'
+          ? 6400
+          : species === 'star_weird' || species === 'demon_scribe' || species === 'vampiric_antimatter'
+            ? 5200
+            : species === 'aqueous' || species === 'geometric_archon' || species === 'chrono_spider'
+              ? 4200
+              : 3000;
+      return Math.round(base * mult);
+    }
     if (this.tier === 2) {
       return species === 'atlantean'
         ? 3200
@@ -2158,14 +2912,14 @@ export class GameSimulation {
   }
 
   public canPlaceRoom(type: RoomType, floor: number, col: number): { ok: boolean; reason?: string } {
-    const def = ROOM_CATALOG[type];
+    const def = getThemedRoomDef(type, this.tier);
     const cfg = this.getLayoutConfig();
     const h = def.height ?? 1;
     if (def.tier !== this.tier) {
       return { ok: false, reason: 'Wrong base sector' };
     }
     if (floor < def.minFloor || floor > def.maxFloor || floor + h - 1 > cfg.maxFloor) {
-      return { ok: false, reason: `Requires L${cfg.floorLabels[def.minFloor]}–${cfg.floorLabels[def.maxFloor]}` };
+      return { ok: false, reason: `Requires L${cfg.floorLabels[def.minFloor] ?? def.minFloor}–${cfg.floorLabels[def.maxFloor] ?? def.maxFloor}` };
     }
     if (this.research < def.unlockRp) {
       return { ok: false, reason: `Requires ${def.unlockRp} RP` };
@@ -2198,15 +2952,16 @@ export class GameSimulation {
       if (check.reason) this.pushNotification(check.reason, 'warning');
       return false;
     }
-    const def = ROOM_CATALOG[type];
+    const def = getThemedRoomDef(type, this.tier);
     const cfg = this.getLayoutConfig();
     this.credits -= def.cost;
     const room = this.createRoom(type, floor, col, 1);
     this.rooms.push(room);
     if (this.isTransitRoom(type)) {
-      const ts = this.ensureTrainState(room.id, 2.5);
+      const list = this.ensureRoomTrains(room, 2.5);
+      this.trains[room.id] = list[0];
       if (!this.train.hubRoomId) {
-        this.train = ts;
+        this.train = list[0];
       }
     }
     this.recomputePower();
@@ -2330,12 +3085,12 @@ export class GameSimulation {
 
   public upgradeRoom(roomId: string): boolean {
     const room = this.rooms.find((r) => r.id === roomId);
-    if (!room || room.type === 'lobby' || room.type === 'hallway' || room.type === 'ie_lobby' || room.type === 'ie_corridor') return false;
+    if (!room || this.isLobbyOrHall(room.type)) return false;
     if (room.level >= 3) {
       soundEngine.playError();
       return false;
     }
-    const def = ROOM_CATALOG[room.type];
+    const def = getThemedRoomDef(room.type, this.tier);
     const cfg = this.getLayoutConfig();
     const cost = Math.round(def.cost * (room.level === 1 ? 0.65 : 1.1));
     if (this.credits < cost) {
@@ -2356,7 +3111,7 @@ export class GameSimulation {
     const roomIdx = this.rooms.findIndex((r) => this.roomOccupiesCell(r, floor, col));
     if (roomIdx >= 0) {
       const room = this.rooms[roomIdx];
-      if (room.type === 'lobby' || room.type === 'ie_lobby') {
+      if (room.type === 'lobby' || room.type === 'ie_lobby' || room.type === 'd3_lobby') {
         soundEngine.playError();
         this.pushNotification('Entry Gatehouse cannot be demolished.', 'warning');
         return false;
@@ -2372,16 +3127,19 @@ export class GameSimulation {
       this.rooms.splice(roomIdx, 1);
       if (this.selectedRoomId === room.id) this.selectedRoomId = null;
       delete this.trains[room.id];
+      delete this.roomTrains[room.id];
       if (this.train.hubRoomId === room.id) {
         const nextHub = this.rooms.find((r) => this.isTransitRoom(r.type));
         this.train = nextHub
-          ? this.ensureTrainState(nextHub.id, 4.0)
+          ? this.ensureRoomTrains(nextHub, 4.0)[0]
           : {
               active: false,
               hubRoomId: null,
               xOffset: -1.8,
               phase: 'away',
               timer: 4.5,
+              laneIndex: 0,
+              direction: 1,
             };
       }
       this.recomputePower();
@@ -2514,12 +3272,10 @@ export class GameSimulation {
     const reachable = this.getReachableFloorsFrom(currentFloor);
     const candidates = this.rooms.filter((r) => {
       if (
-        r.type === 'lobby' ||
-        r.type === 'hallway' ||
+        this.isLobbyOrHall(r.type) ||
         r.type === 'transit' ||
-        r.type === 'ie_lobby' ||
-        r.type === 'ie_corridor' ||
-        r.type === 'ie_rail'
+        r.type === 'ie_rail' ||
+        r.type === 'd3_star_rail'
       ) {
         return false;
       }
@@ -2578,11 +3334,11 @@ export class GameSimulation {
         reason = r.type === 'ie_med_bay' ? 'Healing Pod' : r.type === 'breakroom' ? 'Snacks' : r.type === 'quarters' || r.type === 'ie_bunks' ? 'Rest' : 'Buffet';
       }
 
-      if (r.inventory && r.type !== 'hydrofarm' && r.type !== 'utilities' && r.type !== 'ie_worm_nursery' && r.type !== 'ie_orchid_house' && r.type !== 'ie_geothermal' && r.type !== 'ie_hydro_dome') {
+      if (r.inventory && r.inventory.role !== 'producer') {
         const stockRatio = r.inventory.stock / Math.max(1, r.inventory.maxStock);
-        const stockMult = 0.35 + stockRatio * 1.1;
+        const stockMult = 0.4 + stockRatio * 1.15;
         score *= stockMult;
-        if (stockRatio > 0.7 && reason === 'Duty') reason = 'Stocked';
+        if (stockRatio > 0.65 && reason === 'Duty') reason = 'Supplied';
       }
 
       score *= r.powered ? 1.15 : 0.35;
@@ -2624,13 +3380,23 @@ export class GameSimulation {
     preferType?: RoomType,
     bioVariant?: AlienVariant
   ): Agent | null {
-    const maxAgents = this.tier === 2 ? 84 : 64;
+    const maxAgents = this.tier >= 3 ? 96 : this.tier === 2 ? 84 : 64;
     if (this.agents.length >= maxAgents) return null;
 
-    let pickedSpecies: SpeciesType = species ?? (this.tier === 2 ? 'reptilian' : 'operative');
+    let pickedSpecies: SpeciesType = species ?? (this.tier >= 3 ? 'ophanim' : this.tier === 2 ? 'reptilian' : 'operative');
     if (!species) {
       const roll = Math.random();
-      if (this.tier === 2) {
+      if (this.tier >= 3) {
+        const l3Pool: SpeciesType[] =
+          this.tier >= 10
+            ? ['synthesis_being', 'ophanim', 'demon_scribe', 'living_star', 'living_river', 'star_weird', 'aqueous']
+            : this.tier >= 8
+              ? ['living_river', 'living_scroll', 'living_star', 'ophanim', 'star_weird', 'mycelian', 'synthesis_being']
+              : this.tier >= 5
+                ? ['ophanim', 'demon_scribe', 'chrono_spider', 'geometric_archon', 'vampiric_antimatter', 'foam_hominoid', 'star_weird']
+                : ['ophanim', 'aqueous', 'star_weird', 'geometric_archon', 'foam_hominoid', 'vampiric_antimatter', 'chrono_spider', 'atlantean', 'tall_white'];
+        pickedSpecies = l3Pool[Math.floor(roll * l3Pool.length)] ?? 'ophanim';
+      } else if (this.tier === 2) {
         const hasAtlantean = this.rooms.some((r) => r.type === 'ie_atlantean_embassy');
         const hasPhotonic = this.rooms.some((r) => r.type === 'ie_photonic_sim' || r.type === 'ie_med_bay');
         if (hasAtlantean && roll > 0.84) pickedSpecies = 'atlantean';
@@ -2653,7 +3419,7 @@ export class GameSimulation {
       }
     }
 
-    const lobby = this.rooms.find((r) => r.type === 'lobby' || r.type === 'ie_lobby');
+    const lobby = this.rooms.find((r) => r.type === 'lobby' || r.type === 'ie_lobby' || r.type === 'd3_lobby');
     const startFloor = spawnFloor ?? 0;
     const startCol = spawnCol ?? (lobby ? lobby.col + lobby.width - 1.5 : 6);
 
@@ -2670,19 +3436,26 @@ export class GameSimulation {
 
     const pickedVariant: AlienVariant =
       bioVariant ??
-      (pickedSpecies === 'grey' && Math.random() < 0.6
+      (this.tier >= 3 && Math.random() < 0.72
         ? BIO_VARIANTS[Math.floor(Math.random() * BIO_VARIANTS.length)]
-        : pickedSpecies === 'crystalline' && Math.random() < 0.65
-          ? 'monolith'
-          : pickedSpecies === 'mycelian' && Math.random() < 0.65
-            ? 'spore_drifter'
-            : pickedSpecies === 'reptilian' && Math.random() < 0.22
-              ? 'serpent'
-              : 'standard');
+        : pickedSpecies === 'grey' && Math.random() < 0.6
+          ? BIO_VARIANTS[Math.floor(Math.random() * 10)]
+          : pickedSpecies === 'crystalline' && Math.random() < 0.65
+            ? 'monolith'
+            : pickedSpecies === 'mycelian' && Math.random() < 0.65
+              ? 'spore_drifter'
+              : pickedSpecies === 'reptilian' && Math.random() < 0.22
+                ? 'serpent'
+                : 'standard');
 
     const names = FIRST_NAMES[pickedSpecies];
     const roles = ROLE_TITLES[pickedSpecies];
     const { tariffSatisfactionShift } = this.getPolicyMultipliers();
+    // Level 3+ expressive size variation (0.75x to 2.8x natural model scale)
+    const sizeScale =
+      this.tier >= 3
+        ? Number((0.75 + Math.pow(Math.random(), 1.35) * 2.05).toFixed(2))
+        : 1.0;
 
     const agent: Agent = {
       id: nextId('ag'),
@@ -2711,6 +3484,7 @@ export class GameSimulation {
       facing: -1,
       visitsRemaining: 1 + (Math.random() < 0.5 ? 1 : 0),
       accentColor: SPECIES_ACCENT[pickedSpecies],
+      sizeScale,
     };
 
     if (agent.floor !== agent.targetFloor) {
@@ -2750,20 +3524,40 @@ export class GameSimulation {
       atlantean: 0,
       crystalline: 0,
       mycelian: 0,
+      ophanim: 0,
+      aqueous: 0,
+      foam_hominoid: 0,
+      vampiric_antimatter: 0,
+      star_weird: 0,
+      geometric_archon: 0,
+      chrono_spider: 0,
+      demon_scribe: 0,
+      living_river: 0,
+      living_scroll: 0,
+      living_star: 0,
+      synthesis_being: 0,
     };
-    for (const a of this.agents) speciesCounts[a.species] += 1;
+    for (const a of this.agents) speciesCounts[a.species] = (speciesCounts[a.species] ?? 0) + 1;
 
     const upperBaseSimulatedDailyNet =
       this.tier === 1 ? this.estimateSimulatedDailyNet() : this.tier1SimulatedDailyNet;
     const upperBaseRemittancePerDay =
-      this.tier2Unlocked && upperBaseSimulatedDailyNet > 0
+      this.tier >= 2 && upperBaseSimulatedDailyNet > 0
         ? Math.round(upperBaseSimulatedDailyNet / TIER2_EXCHANGE_DIVISOR)
         : 0;
+    const nextTier = this.tier < 10 ? ((this.tier + 1) as BaseTier) : null;
+    const tierDescentGoal = cfg.descentGoal;
+    const canDescendToNext = Boolean(nextTier && tierDescentGoal > 0 && this.credits >= tierDescentGoal);
 
     return {
       tier: this.tier,
-      tier2Unlocked: this.tier2Unlocked,
-      canDescendToTier2: this.tier === 1 && this.credits >= TIER1_DESCENT_GOAL_CR,
+      highestUnlockedTier: this.highestUnlockedTier,
+      tier2Unlocked: this.tier2Unlocked || this.highestUnlockedTier >= 2,
+      canDescendToTier2: canDescendToNext,
+      nextTier,
+      tierDescentGoal,
+      canDescendToNext,
+      tierSavedCredits: { ...this.tierCreditsMap },
       descendOfferDismissed: this.descendOfferDismissed,
       upperBaseCredits: this.tier === 1 ? Math.round(this.credits) : this.tier1CreditsSnapshot,
       upperBaseSimulatedDailyNet,
@@ -2786,9 +3580,13 @@ export class GameSimulation {
       dailyRoomRevenue: Math.round(this.dailyRoomRevenue),
       dailyBookingRevenue: Math.round(this.dailyBookingRevenue),
       dailyEnergyIncome: Math.round(this.dailyEnergyIncome),
+      dailySupplyRevenue: Math.round(this.dailySupplyRevenue),
       dailyUpkeep,
-      roomCount: this.rooms.filter((r) => r.type !== 'lobby' && r.type !== 'hallway' && r.type !== 'ie_lobby' && r.type !== 'ie_corridor').length,
+      roomCount: this.rooms.filter((r) => r.type !== 'lobby' && r.type !== 'hallway' && r.type !== 'ie_lobby' && r.type !== 'ie_corridor' && r.type !== 'd3_lobby' && r.type !== 'd3_corridor').length,
       elevatorCount: this.shafts.length,
+      totalTrainsFleet: this.rooms
+        .filter((r) => this.isTransitRoom(r.type))
+        .reduce((sum, r) => sum + (r.trainCount ?? 1), 0),
       queuedCount,
       selectedRoomId: this.selectedRoomId,
       selectedShaftId: this.selectedShaftId,
@@ -2796,6 +3594,18 @@ export class GameSimulation {
       notifications: [...this.notifications],
       needs,
       supplies: { ...this.supplies },
+      supplyMarketPrices: {
+        food: this.getSupplyUnitPrice('food'),
+        snacks: this.getSupplyUnitPrice('snacks'),
+        parts: this.getSupplyUnitPrice('parts'),
+        serums: this.getSupplyUnitPrice('serums'),
+        crystals: this.getSupplyUnitPrice('crystals'),
+        exotics: this.getSupplyUnitPrice('exotics'),
+        coolant: this.getSupplyUnitPrice('coolant'),
+      },
+      hotSupply: this.hotSupply,
+      autoSellSupplies: { ...this.autoSellSupplies },
+      supplyUnitsSold: this.supplyUnitsSold,
       policies: { ...this.policies },
       goals,
       unclaimedGoals: goals.filter((g) => g.completed && !g.claimed).length,
@@ -2879,8 +3689,8 @@ export class GameSimulation {
       }
     }
 
-    // 1c. Ambient Inner Earth scenery reptilians patrolling Floor 0 promenade
-    if (this.tier === 2 && this.sceneryActors.length > 0) {
+    // 1c. Ambient scenery actors patrolling Floor 0 promenade (Tier 2+)
+    if (this.tier >= 2 && this.sceneryActors.length > 0) {
       const maxCol = this.getLayoutConfig().gridCols - 2;
       for (const sc of this.sceneryActors) {
         if (sc.pauseTimer > 0) {
@@ -2924,33 +3734,31 @@ export class GameSimulation {
 
       for (const r of this.rooms) {
         if (!r.powered || !r.inventory) continue;
-        if (r.type === 'hydrofarm' || r.type === 'ie_worm_nursery' || r.type === 'ie_hydro_dome') {
-          const grown = r.type === 'ie_hydro_dome' ? r.level * 2 : r.level;
-          r.inventory.stock = Math.min(r.inventory.maxStock, r.inventory.stock + grown);
-          if (r.inventory.autoAction || this.policies.autoHarvestFarms) {
-            const fGain = (r.type === 'ie_hydro_dome' ? 4 : 2) + (r.level - 1);
-            const sGain = (r.type === 'ie_hydro_dome' ? 3 : 1) + (r.level - 1);
-            this.supplies.food = Math.min(99, this.supplies.food + fGain);
-            this.supplies.snacks = Math.min(99, this.supplies.snacks + sGain);
-            r.inventory.stock = Math.max(2, r.inventory.stock - 1);
+        const inv = r.inventory;
+        if (inv.role === 'producer' || (inv.produces && inv.produces.length > 0)) {
+          inv.stock = Math.min(inv.maxStock, inv.stock + r.level);
+          if (inv.autoAction || this.policies.autoHarvestFarms) {
+            const outputs = inv.produces && inv.produces.length > 0 ? inv.produces : [inv.supplyType];
+            outputs.forEach((key, idx) => {
+              const gain = Math.max(1, (idx === 0 ? 2 : 1) + (r.level - 1) + (r.type === 'ie_hydro_dome' ? 1 : 0));
+              this.supplies[key] = Math.min(99, (this.supplies[key] ?? 0) + gain);
+            });
+            inv.stock = Math.max(2, inv.stock - 1);
           }
-        } else if (r.type === 'ie_orchid_house') {
-          r.inventory.stock = Math.min(r.inventory.maxStock, r.inventory.stock + r.level);
-          if (r.inventory.autoAction) {
-            this.supplies.snacks = Math.min(99, this.supplies.snacks + 2 + r.level);
-            r.inventory.stock = Math.max(2, r.inventory.stock - 1);
-          }
-        } else if (r.type === 'utilities' || r.type === 'ie_geothermal') {
-          if (r.inventory.autoAction && this.supplies.parts < 99) {
-            this.supplies.parts = Math.min(99, this.supplies.parts + r.level);
-          }
-        } else if (r.inventory.autoAction && r.inventory.stock < Math.ceil(r.inventory.maxStock * 0.55)) {
-          const available = this.supplies[r.inventory.supplyType];
+        } else if (inv.autoAction && inv.stock < Math.ceil(inv.maxStock * 0.65)) {
+          const available = Math.floor(this.supplies[inv.supplyType] ?? 0);
           if (available > 0) {
-            const pull = Math.min(r.inventory.maxStock - r.inventory.stock, Math.min(4, available));
-            this.supplies[r.inventory.supplyType] -= pull;
-            r.inventory.stock += pull;
+            const pull = Math.min(inv.maxStock - inv.stock, Math.min(4, available));
+            this.supplies[inv.supplyType] -= pull;
+            inv.stock += pull;
           }
+        }
+      }
+
+      // Auto-export surplus supply chain products above reserve threshold (24) when toggled on
+      for (const k of SUPPLY_KEYS) {
+        if (this.autoSellSupplies[k] && (this.supplies[k] ?? 0) > 24) {
+          this.sellSupply(k, Math.floor(this.supplies[k] - 20), true);
         }
       }
 
@@ -2965,9 +3773,9 @@ export class GameSimulation {
           for (const a of this.agents) {
             a.happiness = Math.min(100, a.happiness + 4);
           }
-          const q = this.rooms.find((r) => r.type === 'quarters' || r.type === 'ie_bunks' || r.type === 'ie_penthouse');
+          const q = this.rooms.find((r) => r.type === 'quarters' || r.type === 'ie_bunks' || r.type === 'ie_penthouse' || r.type === 'd3_foam_quarters');
           if (q) this.addFloatingText('New Pair +Morale', q.col + q.width * 0.5, q.floor, '#F472B6');
-          this.spawnAgent(this.tier === 2 ? 'reptilian' : 'operative', q?.floor ?? 2, q ? q.col + q.width * 0.5 : 6);
+          this.spawnAgent(this.tier >= 3 ? 'aqueous' : this.tier === 2 ? 'reptilian' : 'operative', q?.floor ?? 2, q ? q.col + q.width * 0.5 : 6);
         }
       }
     }
@@ -3036,27 +3844,30 @@ export class GameSimulation {
       const netDelta = grant - upkeep;
       this.credits += netDelta;
 
-      const totalRev = this.dailyRoomRevenue + this.dailyBookingRevenue + this.dailyEnergyIncome + grant;
+      const totalRev = this.dailyRoomRevenue + this.dailyBookingRevenue + this.dailyEnergyIncome + this.dailySupplyRevenue + grant;
       this.ledger.push({
         day: this.day - 1,
         roomRevenue: Math.round(this.dailyRoomRevenue),
         bookingRevenue: Math.round(this.dailyBookingRevenue),
         energySurplus: Math.round(this.dailyEnergyIncome),
+        supplyRevenue: Math.round(this.dailySupplyRevenue),
         grantIncome: Math.round(grant),
         upkeepExpense: Math.round(upkeep),
         net: Math.round(totalRev - upkeep),
       });
       if (this.ledger.length > 14) this.ledger.shift();
+      this.rollDailyMarket();
 
       const cur = this.getLayoutConfig().currencyLabel;
       this.pushNotification(
-        `Day ${this.day} ledger: +${Math.round(totalRev).toLocaleString()} · Upkeep -${upkeep.toLocaleString()} ${cur}`,
+        `Day ${this.day} ledger: +${Math.round(totalRev).toLocaleString()} · Hot Market: ${SUPPLY_CATALOG[this.hotSupply].label}!`,
         totalRev >= upkeep ? 'success' : 'warning'
       );
       this.dailyIncome = 0;
       this.dailyRoomRevenue = 0;
       this.dailyBookingRevenue = 0;
       this.dailyEnergyIncome = 0;
+      this.dailySupplyRevenue = 0;
       const sat = this.agents.length > 0
         ? Math.round(this.agents.reduce((s, a) => s + a.happiness, 0) / this.agents.length)
         : 88;
@@ -3083,7 +3894,7 @@ export class GameSimulation {
     if (allowEvents && !this.activeEvent) {
       this.eventTimer -= scaledDt;
       if (this.eventTimer <= 0 && this.simTime > 12) {
-        const pool = this.tier === 2 ? TIER2_EVENT_POOL : TIER1_EVENT_POOL;
+        const pool = this.tier >= 3 ? TIER3_EVENT_POOL : this.tier === 2 ? TIER2_EVENT_POOL : TIER1_EVENT_POOL;
         const tpl = pool[Math.floor(Math.random() * pool.length)];
         this.activeEvent = { id: nextId('ev'), ...tpl };
         if (this.policies.autoResolveDispatches) {
@@ -3156,6 +3967,7 @@ export class GameSimulation {
     const hubs = this.rooms.filter((r) => this.isTransitRoom(r.type));
     if (hubs.length === 0) {
       this.trains = {};
+      this.roomTrains = {};
       this.train.active = false;
       this.train.hubRoomId = null;
       this.train.phase = 'away';
@@ -3168,104 +3980,132 @@ export class GameSimulation {
         delete this.trains[id];
       }
     }
+    for (const id of Object.keys(this.roomTrains)) {
+      if (!hubIds.has(id)) {
+        delete this.roomTrains[id];
+      }
+    }
 
     const { shuttleTimerMult, tariffIncomeMult } = this.getPolicyMultipliers();
 
     hubs.forEach((hub, idx) => {
-      const ts = this.ensureTrainState(hub.id, 3.0 + idx * 3.5);
-      ts.active = true;
-      ts.hubRoomId = hub.id;
+      const fleet = this.ensureRoomTrains(hub, 3.0 + idx * 3.5);
 
-      if (ts.phase === 'away') {
-        ts.timer -= dt;
-        if (ts.timer <= 0) {
-          ts.phase = 'approaching';
-          ts.xOffset = -1.9;
-          soundEngine.playMaglevArrive();
-        }
-      } else if (ts.phase === 'approaching') {
-        const dist = 0 - ts.xOffset;
-        const speed = Math.max(0.32, Math.abs(dist) * 1.48);
-        ts.xOffset += speed * dt;
-        if (ts.xOffset >= -0.01) {
-          ts.xOffset = 0;
-          ts.phase = 'stopped';
-          ts.timer = 4.0;
-          const isHangar = hub.type === 'hangar' || hub.type === 'ie_interceptor_bay';
-          const waveCount = hub.powered ? 3 + Math.min(2, hub.level) : 1;
-          const arrivalFloor = this.getRoomEntryFloor(hub);
-          for (let i = 0; i < waveCount; i += 1) {
-            const sp: SpeciesType =
-              this.tier === 2
-                ? hub.type === 'ie_interceptor_bay'
-                  ? i === 0
-                    ? 'atlantean'
-                    : i === 1
-                      ? 'tall_white'
-                      : i === 2
-                        ? 'noble'
-                        : 'crystalline'
-                  : i === 0
-                    ? 'noble'
-                    : i === 1
-                      ? 'tall_white'
-                      : i === 2
-                        ? 'grey'
-                        : i === 3
-                          ? 'worker'
-                          : 'reptilian'
-                : isHangar
-                  ? i === 0
-                    ? 'grey'
-                    : i === 1 && this.rooms.some((r) => r.type === 'reptilian')
-                      ? 'reptilian'
-                      : 'operative'
-                  : i === 0
-                    ? 'grey'
-                    : i === 1 && this.rooms.some((r) => r.type === 'reptilian')
-                      ? 'reptilian'
-                      : Math.random() < 0.5
-                        ? 'scientist'
-                        : 'operative';
-            this.spawnAgent(sp, arrivalFloor, hub.col + 2 + i * 1.1);
+      for (const ts of fleet) {
+        const dir: 1 | -1 = ts.direction ?? 1;
+        ts.active = true;
+        ts.hubRoomId = hub.id;
+
+        if (ts.phase === 'away') {
+          ts.timer -= dt;
+          if (ts.timer <= 0) {
+            ts.phase = 'approaching';
+            ts.xOffset = dir === 1 ? -1.9 : 1.9;
+            soundEngine.playMaglevArrive();
           }
-          const basePerGuest = this.tier === 2 ? (hub.type === 'ie_interceptor_bay' ? 420 : 280) : isHangar ? 145 : 95;
-          const fare = Math.round(waveCount * basePerGuest * hub.level * tariffIncomeMult);
-          this.credits += fare;
-          this.dailyRoomRevenue += fare;
-          this.dailyIncome += fare;
-          hub.totalRevenue += fare;
-          hub.totalVisits += waveCount;
-          this.totalVisits += waveCount;
-          this.addFloatingText(
-            `${isHangar ? 'Flight ' : ''}+${fare} ${this.getLayoutConfig().currencyLabel}`,
-            hub.col + hub.width / 2,
-            hub.floor,
-            isHangar ? '#60A5FA' : '#2DD4BF'
-          );
-        }
-      } else if (ts.phase === 'stopped') {
-        ts.timer -= dt;
-        if (ts.timer <= 0) {
-          ts.phase = 'departing';
-          ts.timer = 0;
-        }
-      } else if (ts.phase === 'departing') {
-        ts.timer += dt;
-        ts.xOffset += (0.65 + ts.timer * 1.8) * dt;
-        if (ts.xOffset >= 2.0) {
-          ts.phase = 'away';
-          ts.timer = (13 + Math.random() * 4) * shuttleTimerMult;
+        } else if (ts.phase === 'approaching') {
+          const dist = Math.abs(ts.xOffset);
+          const speed = Math.max(0.35, dist * 1.52);
+          ts.xOffset += dir * speed * dt;
+          const arrived = dir === 1 ? ts.xOffset >= -0.015 : ts.xOffset <= 0.015;
+          if (arrived) {
+            ts.xOffset = 0;
+            ts.phase = 'stopped';
+            ts.timer = 3.8;
+            const isHangar =
+              hub.type === 'hangar' ||
+              hub.type === 'ie_interceptor_bay' ||
+              hub.type === 'd3_spaceport' ||
+              hub.type === 'd3_kardashev_dock';
+            const waveCount = hub.powered ? 2 + Math.min(3, hub.level) : 1;
+            const arrivalFloor = this.getRoomEntryFloor(hub);
+            for (let i = 0; i < waveCount; i += 1) {
+              const sp: SpeciesType =
+                this.tier >= 3
+                  ? (['ophanim', 'aqueous', 'star_weird', 'geometric_archon', 'foam_hominoid', 'living_star'][i % 6] as SpeciesType)
+                  : this.tier === 2
+                    ? hub.type === 'ie_interceptor_bay'
+                      ? i === 0
+                        ? 'atlantean'
+                        : i === 1
+                          ? 'tall_white'
+                          : i === 2
+                            ? 'noble'
+                            : 'crystalline'
+                      : i === 0
+                        ? 'noble'
+                        : i === 1
+                          ? 'tall_white'
+                          : i === 2
+                            ? 'grey'
+                            : i === 3
+                              ? 'worker'
+                              : 'reptilian'
+                    : isHangar
+                      ? i === 0
+                        ? 'grey'
+                        : i === 1 && this.rooms.some((r) => r.type === 'reptilian')
+                          ? 'reptilian'
+                          : 'operative'
+                      : i === 0
+                        ? 'grey'
+                        : i === 1 && this.rooms.some((r) => r.type === 'reptilian')
+                          ? 'reptilian'
+                          : Math.random() < 0.5
+                            ? 'scientist'
+                            : 'operative';
+              this.spawnAgent(sp, arrivalFloor, hub.col + 2 + i * 1.1);
+            }
+            const basePerGuest =
+              this.tier >= 3
+                ? (hub.type === 'd3_kardashev_dock' ? 2800 : 1200) * Math.pow(1.4, Math.max(0, this.tier - 3))
+                : this.tier === 2
+                  ? hub.type === 'ie_interceptor_bay'
+                    ? 420
+                    : 280
+                  : isHangar
+                    ? 145
+                    : 95;
+            const fare = Math.round(waveCount * basePerGuest * hub.level * tariffIncomeMult);
+            this.credits += fare;
+            this.dailyRoomRevenue += fare;
+            this.dailyIncome += fare;
+            hub.totalRevenue += fare;
+            hub.totalVisits += waveCount;
+            this.totalVisits += waveCount;
+            const lineTag = (hub.trainCount ?? 1) > 1 ? `L${(ts.laneIndex ?? 0) + 1} ` : '';
+            this.addFloatingText(
+              `${lineTag}${isHangar ? 'Ship ' : 'Train '}+${fare.toLocaleString()}`,
+              hub.col + hub.width / 2,
+              hub.floor,
+              isHangar ? '#60A5FA' : '#2DD4BF'
+            );
+          }
+        } else if (ts.phase === 'stopped') {
+          ts.timer -= dt;
+          if (ts.timer <= 0) {
+            ts.phase = 'departing';
+            ts.timer = 0;
+          }
+        } else if (ts.phase === 'departing') {
+          ts.timer += dt;
+          ts.xOffset += dir * (0.72 + ts.timer * 1.85) * dt;
+          if (Math.abs(ts.xOffset) >= 2.0) {
+            ts.phase = 'away';
+            ts.timer = (9 + Math.random() * 4) * shuttleTimerMult;
+          }
         }
       }
+      this.trains[hub.id] = fleet[0];
     });
 
     this.train = this.trains[hubs[0].id];
   }
 
   private updateElevators(dt: number): void {
-    const MAX_SPEED = this.tier === 2 ? 3.5 : 2.8;
-    const ACCEL = 6.2;
+    const elevStyle = getElevatorStyle(this.tier);
+    const MAX_SPEED = elevStyle.speedFloorsPerSec;
+    const ACCEL = elevStyle.accel;
 
     for (const shaft of this.shafts) {
       const waitingOnShaft = this.agents.filter((a) => a.elevatorId === shaft.id && a.state === 'waiting_elevator');
@@ -3342,6 +4182,15 @@ export class GameSimulation {
         }
 
         if (targetFloors.size === 0) {
+          // On Base 2 & 3+, idle cars occasionally park at fractional mid-floor mezzanine stops inside tall chambers!
+          if (this.tier >= 2 && shaft.bottomFloor - shaft.topFloor >= 2 && Math.abs(car.floorPos - Math.round(car.floorPos)) < 0.02) {
+            const halfStop = Math.max(shaft.topFloor + 0.5, Math.min(shaft.bottomFloor - 0.5, Math.floor(car.floorPos) + 0.5));
+            if (Math.random() < 0.015) {
+              car.targetFloor = halfStop;
+              car.state = 'moving';
+              continue;
+            }
+          }
           car.state = 'idle';
           car.velocity = 0;
           car.direction = 0;
@@ -3380,7 +4229,8 @@ export class GameSimulation {
         car.targetFloor = bestFloor;
 
         const diff = bestFloor - car.floorPos;
-        if (Math.abs(diff) < 0.04) {
+        const arrivalEps = Math.max(0.04, Math.min(0.18, MAX_SPEED * dt * 1.1));
+        if (Math.abs(diff) < arrivalEps) {
           car.floorPos = bestFloor;
           car.velocity = 0;
           car.direction = 0;
@@ -3409,7 +4259,7 @@ export class GameSimulation {
   }
 
   private updateAgents(dt: number): void {
-    const WALK_SPEED = this.tier === 2 ? 2.75 : 2.25;
+    const WALK_SPEED = this.tier === 1 ? 2.25 : 2.75 + (this.tier - 2) * 0.42;
     const needs = this.getNeeds();
     const needsPenalty =
       (needs.lodgingCap < needs.lodgingNeed ? 1 : 0) +
@@ -3462,32 +4312,40 @@ export class GameSimulation {
           const room = this.rooms.find((r) => r.id === a.targetRoomId);
           if (room) {
             room.occupantIds = room.occupantIds.filter((id) => id !== a.id);
-            const def = ROOM_CATALOG[room.type];
+            const def = getThemedRoomDef(room.type, this.tier);
             const speciesMult =
-              a.species === 'atlantean'
-                ? 2.15
-                : a.species === 'noble' || a.species === 'tall_white'
-                  ? 1.85
-                  : a.species === 'reptilian' || a.species === 'crystalline'
-                    ? 1.6
-                    : a.species === 'grey' || a.species === 'mycelian'
-                      ? 1.35
-                      : 1.0;
+              a.species === 'synthesis_being' || a.species === 'ophanim'
+                ? 2.8
+                : a.species === 'star_weird' || a.species === 'living_star' || a.species === 'demon_scribe'
+                  ? 2.4
+                  : a.species === 'atlantean' || a.species === 'aqueous' || a.species === 'geometric_archon'
+                    ? 2.15
+                    : a.species === 'noble' || a.species === 'tall_white'
+                      ? 1.85
+                      : a.species === 'reptilian' || a.species === 'crystalline'
+                        ? 1.6
+                        : a.species === 'grey' || a.species === 'mycelian'
+                          ? 1.35
+                          : 1.0;
             const levelMult = 1 + (room.level - 1) * 0.45;
             const powerMult = room.powered ? 1.0 : 0.4;
             let stockMult = 1.0;
-            if (room.inventory && room.type !== 'hydrofarm' && room.type !== 'utilities' && room.type !== 'ie_worm_nursery' && room.type !== 'ie_orchid_house' && room.type !== 'ie_geothermal' && room.type !== 'ie_hydro_dome') {
+            if (room.inventory && room.inventory.role !== 'producer') {
               if (room.inventory.stock > 0) {
                 room.inventory.stock -= 1;
-                stockMult = 1.25;
-                a.happiness = Math.min(100, a.happiness + 4);
+                stockMult = 1.3;
+                a.happiness = Math.min(100, a.happiness + 5);
               } else {
                 stockMult = 0.6;
                 a.happiness = Math.max(25, a.happiness - 6);
               }
             }
+            const dimRealm = this.isDimensionMarketRoom(room.type)
+              ? DIMENSION_REALMS[room.dimensionIdx ?? 0]
+              : null;
+            const dimMult = dimRealm ? dimRealm.payoutMult : 1.0;
             const tipMult = a.happiness >= 85 ? 1.15 : a.happiness < 60 ? 0.85 : 1.0;
-            const earn = Math.round(def.incomePerVisit * speciesMult * levelMult * powerMult * stockMult * tariffIncomeMult * tipMult);
+            const earn = Math.round(def.incomePerVisit * speciesMult * levelMult * powerMult * stockMult * tariffIncomeMult * tipMult * dimMult);
             if (earn > 0) {
               this.credits += earn;
               this.dailyRoomRevenue += earn;
@@ -3495,13 +4353,19 @@ export class GameSimulation {
               room.totalRevenue += earn;
               room.totalVisits += 1;
               this.totalVisits += 1;
-              this.addFloatingText(`+${earn}`, room.col + room.width * 0.5, room.floor, '#EAB656');
+              if (dimRealm) {
+                room.dimensionIdx = ((room.dimensionIdx ?? 0) + 1 + Math.floor(Math.random() * 2)) % DIMENSION_REALMS.length;
+                const nextRealm = DIMENSION_REALMS[room.dimensionIdx];
+                this.addFloatingText(`+${earn.toLocaleString()} [${nextRealm.name}]`, room.col + room.width * 0.5, room.floor, nextRealm.secondaryHex);
+              } else {
+                this.addFloatingText(`+${earn.toLocaleString()}`, room.col + room.width * 0.5, room.floor, '#EAB656');
+              }
               if (earn >= 400) soundEngine.playCash();
             }
-            if (room.type === 'ie_med_bay' && room.powered) {
-              a.happiness = Math.min(100, a.happiness + 18);
-            } else if (room.type === 'ie_photonic_sim' && room.powered) {
-              this.research += 1.4;
+            if ((room.type === 'ie_med_bay' || room.type === 'd3_mri_suite' || room.type === 'd3_theme_park' || room.type === 'd3_maid_pavilion') && room.powered) {
+              a.happiness = Math.min(100, a.happiness + 20);
+            } else if ((room.type === 'ie_photonic_sim' || room.type === 'd3_bci_eeg_lab' || room.type === 'd3_esoteric_archive') && room.powered) {
+              this.research += 2.2;
             }
             if (room.powered && needsPenalty === 0) {
               a.happiness = Math.min(100, a.happiness + 8);
