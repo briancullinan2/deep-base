@@ -12,6 +12,7 @@ import {
   ROOM_CATALOG,
   RoomType,
   SceneryActor,
+  SEED_ART,
   SpeciesType,
   TIER2_ART,
   TIER3_ART,
@@ -72,6 +73,13 @@ const PORTAL_BACKDROP_PATHS: string[] = [
   TIER3_ART.dimensionMarket,
   TIER3_ART.spaceportAqueous,
   TIER3_ART.themeParkMed,
+  SEED_ART.cosmicMandala,
+  SEED_ART.mirrorLabyrinth,
+  SEED_ART.submergedCitadel,
+  SEED_ART.clockworkForge,
+  SEED_ART.seaSpiderAbyss,
+  SEED_ART.ouroborosCyber,
+  SEED_ART.runicGrove,
   TIER2_ART.innerEarthSky,
   TIER2_ART.atlanteanAtrium,
   TIER2_ART.photonicSim,
@@ -91,6 +99,8 @@ export class BaseRenderer {
     return (
       type === 'd3_portal_gate' ||
       type === 'd3_dim_market' ||
+      type === 'd3_fate_orrery' ||
+      type === 'd3_mirror_labyrinth' ||
       type === 'd3_universe_exchange' ||
       type === 'd3_stargate_bazaar' ||
       type === 'ie_atlantean_embassy' ||
@@ -850,6 +860,8 @@ export class BaseRenderer {
     const isDimMarket =
       room.type === 'd3_portal_gate' ||
       room.type === 'd3_dim_market' ||
+      room.type === 'd3_fate_orrery' ||
+      room.type === 'd3_mirror_labyrinth' ||
       room.type === 'd3_universe_exchange' ||
       room.type === 'd3_stargate_bazaar';
 
@@ -1500,6 +1512,7 @@ export class BaseRenderer {
       room.type === 'hangar' ||
       room.type === 'ie_interceptor_bay' ||
       room.type === 'd3_spaceport' ||
+      room.type === 'd3_solar_sail_port' ||
       room.type === 'd3_kardashev_dock'
     ) {
       this.drawArmoryMechanisms(ctx, x, y, w, h, t, powered, seed);
@@ -1510,10 +1523,15 @@ export class BaseRenderer {
     if (
       room.type === 'd3_portal_gate' ||
       room.type === 'd3_dim_market' ||
+      room.type === 'd3_fate_orrery' ||
+      room.type === 'd3_mirror_labyrinth' ||
       room.type === 'd3_universe_exchange' ||
       room.type === 'd3_stargate_bazaar'
     ) {
       // Big rotating translucent portal aperture + sparkly phase-switch badge is rendered directly in drawRotatingPortalHole
+      if (room.bioPrinter) {
+        this.drawBioPrinterOverlay(ctx, x, y, w, h, room, t, 0.85);
+      }
       return;
     }
 
@@ -1566,9 +1584,11 @@ export class BaseRenderer {
 
     if (
       room.type === 'd3_dyson_kythera' ||
+      room.type === 'd3_kythera_forge' ||
       room.type === 'd3_singularity_core' ||
       room.type === 'd3_vampiric_antimatter' ||
-      room.type === 'd3_foam_reactor'
+      room.type === 'd3_foam_reactor' ||
+      room.type === 'ie_ouroboros_core'
     ) {
       const cx = x + w * 0.5;
       const cy = y + h * 0.48;
@@ -1576,11 +1596,13 @@ export class BaseRenderer {
       const color =
         room.type === 'd3_vampiric_antimatter'
           ? '#F43F5E'
-          : room.type === 'd3_dyson_kythera'
-            ? '#FDE047'
-            : room.type === 'd3_foam_reactor'
-              ? '#2DD4BF'
-              : '#818CF8';
+          : room.type === 'd3_kythera_forge' || room.type === 'ie_ouroboros_core'
+            ? '#FB923C'
+            : room.type === 'd3_dyson_kythera'
+              ? '#FDE047'
+              : room.type === 'd3_foam_reactor'
+                ? '#2DD4BF'
+                : '#818CF8';
       ctx.save();
       ctx.translate(cx, cy);
       for (let ring = 1; ring <= 4; ring += 1) {
@@ -1598,6 +1620,44 @@ export class BaseRenderer {
       ctx.arc(0, 0, 14 + Math.sin(t * 5) * 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+      if (room.bioPrinter) {
+        this.drawBioPrinterOverlay(ctx, x, y, w, h, room, t, 0.84);
+      }
+      return;
+    }
+
+    if (room.type === 'd3_chrono_reef' || room.type === 'd3_ring_citadel' || room.type === 'd3_runic_loom') {
+      if (powered) {
+        const sparkColor =
+          room.type === 'd3_runic_loom'
+            ? 'rgba(74, 222, 128, 0.72)'
+            : room.type === 'd3_ring_citadel'
+              ? 'rgba(56, 189, 248, 0.68)'
+              : 'rgba(167, 139, 250, 0.72)';
+        for (let i = 0; i < 12; i += 1) {
+          const sx = x + w * (0.1 + ((i * 0.08 + Math.sin(t * 0.7 + i) * 0.03) % 0.8));
+          const sy = y + h * (0.25 + ((i * 0.17 + Math.cos(t * 1.1 + i) * 0.08) % 0.55));
+          ctx.fillStyle = sparkColor;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2.4 + Math.sin(t * 4 + i) * 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (room.bioPrinter) {
+        this.drawBioPrinterOverlay(ctx, x, y, w, h, room, t, 0.84);
+      }
+      return;
+    }
+
+    if (room.type === 'alpine_lodge') {
+      if (powered) {
+        // Warm hearth & mountain beacon pulse
+        const glow = ctx.createRadialGradient(x + w * 0.34, y + h * 0.62, 4, x + w * 0.34, y + h * 0.62, 64);
+        glow.addColorStop(0, `rgba(251, 191, 36, ${0.26 + 0.08 * Math.sin(t * 3)})`);
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(x, y, w, h);
+      }
       return;
     }
 
@@ -2113,8 +2173,16 @@ export class BaseRenderer {
       const fs = flightStates[i];
       if (!fs || fs.phase === 'away') continue;
       anyVisible = true;
-      const useAqueous = (room.type === 'd3_spaceport' || room.type === 'd3_kardashev_dock') && (i % 2 === 1 || Math.floor(t / 12) % 2 === 1);
-      const shipImg = this.getRoomImage(useAqueous ? TIER3_ART.shipAqueous : TIER3_ART.shipOphanim);
+      const useSolarSail =
+        room.type === 'd3_solar_sail_port' ||
+        (room.type === 'd3_kardashev_dock' && i % 3 === 2);
+      const useAqueous =
+        !useSolarSail &&
+        (room.type === 'd3_spaceport' || room.type === 'd3_kardashev_dock') &&
+        (i % 2 === 1 || Math.floor(t / 12) % 2 === 1);
+      const shipImg = this.getRoomImage(
+        useSolarSail ? SEED_ART.solarSailShip : useAqueous ? TIER3_ART.shipAqueous : TIER3_ART.shipOphanim
+      );
       const scaleMult = fleetCount > 1 ? 0.72 : 1.0;
       const craftW = Math.min(320, w * 0.44 * scaleMult);
       const craftH = craftW * 0.56;

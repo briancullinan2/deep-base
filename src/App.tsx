@@ -95,6 +95,8 @@ const REFERENCE_IMAGE_URL = '/assets/aistudio/HZc1cENXMAAceey_22017f7a.jpg';
 const DIM_MARKET_ROOM_TYPES = new Set<RoomType>([
   'd3_portal_gate',
   'd3_dim_market',
+  'd3_fate_orrery',
+  'd3_mirror_labyrinth',
   'd3_universe_exchange',
   'd3_stargate_bazaar',
 ]);
@@ -210,10 +212,13 @@ function getRoomIcon(type: RoomType) {
       return <Coffee className="w-4 h-4" />;
     case 'hydrofarm':
     case 'ie_hydro_dome':
+    case 'd3_runic_loom':
       return <Sprout className="w-4 h-4" />;
     case 'ie_worm_nursery':
+    case 'd3_chrono_reef':
       return <Bug className="w-4 h-4" />;
     case 'ie_orchid_house':
+    case 'alpine_lodge':
       return <Flower2 className="w-4 h-4" />;
     case 'utilities':
     case 'ie_geothermal':
@@ -242,6 +247,8 @@ function getRoomIcon(type: RoomType) {
     case 'aether':
     case 'ie_free_energy':
     case 'd3_portal_gate':
+    case 'd3_fate_orrery':
+    case 'd3_mirror_labyrinth':
     case 'd3_stargate_bazaar':
       return <Orbit className="w-4 h-4" />;
     case 'ie_dark_energy':
@@ -249,7 +256,9 @@ function getRoomIcon(type: RoomType) {
     case 'd3_foam_reactor':
       return <Atom className="w-4 h-4" />;
     case 'ie_chaos_reactor':
+    case 'ie_ouroboros_core':
     case 'd3_vampiric_antimatter':
+    case 'd3_kythera_forge':
     case 'd3_dyson_kythera':
       return <Flame className="w-4 h-4" />;
     case 'training':
@@ -264,12 +273,14 @@ function getRoomIcon(type: RoomType) {
     case 'hangar':
     case 'ie_interceptor_bay':
     case 'd3_spaceport':
+    case 'd3_solar_sail_port':
     case 'd3_kardashev_dock':
       return <Plane className="w-4 h-4" />;
     case 'embassy':
       return <Building2 className="w-4 h-4" />;
     case 'ie_atlantean_embassy':
     case 'd3_aqueous_habitat':
+    case 'd3_ring_citadel':
       return <Droplets className="w-4 h-4" />;
     case 'reptilian':
     case 'ie_high_conclave':
@@ -1939,7 +1950,7 @@ export default function App() {
                       </div>
                     )}
 
-                    {['transit', 'ie_rail', 'd3_star_rail', 'hangar', 'ie_interceptor_bay', 'd3_spaceport', 'd3_kardashev_dock'].includes(selectedRoom.type) && (() => {
+                    {['transit', 'ie_rail', 'd3_star_rail', 'hangar', 'ie_interceptor_bay', 'd3_spaceport', 'd3_solar_sail_port', 'd3_kardashev_dock'].includes(selectedRoom.type) && (() => {
                       const fleet = sim.getTrainStates(selectedRoom.id);
                       const trainCount = selectedRoom.trainCount ?? fleet.length ?? 1;
                       const isRail = ['transit', 'ie_rail', 'd3_star_rail'].includes(selectedRoom.type);

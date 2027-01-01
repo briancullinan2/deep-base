@@ -49,6 +49,7 @@ export type RoomType =
   | 'vault'
   | 'zeropoint'
   | 'aether'
+  | 'alpine_lodge'
   // Tier 2: Inner Earth Metropolis (2X taller floors + 2X×2X heritage megachambers + Atlantean / Med / Photonic Universe)
   | 'ie_lobby'
   | 'ie_corridor'
@@ -76,19 +77,25 @@ export type RoomType =
   | 'ie_free_energy'
   | 'ie_dark_energy'
   | 'ie_chaos_reactor'
+  | 'ie_ouroboros_core'
   // Tier 3–10: Tropical Laser-Sun Garden, Geometric Simulation Marketplace, Aqueous Gateway, Neuro-Med & Cosmic Power
   | 'd3_lobby'
   | 'd3_corridor'
   | 'd3_spaceport'
+  | 'd3_solar_sail_port'
   | 'd3_portal_gate'
   | 'd3_star_rail'
   | 'd3_kardashev_dock'
   | 'd3_aqueous_habitat'
+  | 'd3_ring_citadel'
+  | 'd3_chrono_reef'
   | 'd3_aqueous_suite'
   | 'd3_sun_garden_cafe'
   | 'd3_foam_quarters'
   | 'd3_celestial_banquet'
   | 'd3_dim_market'
+  | 'd3_fate_orrery'
+  | 'd3_mirror_labyrinth'
   | 'd3_universe_exchange'
   | 'd3_stargate_bazaar'
   | 'd3_esoteric_archive'
@@ -97,12 +104,14 @@ export type RoomType =
   | 'd3_maid_pavilion'
   | 'd3_lobotomy_clinic'
   | 'd3_star_printer'
+  | 'd3_runic_loom'
   | 'd3_ophanim_sanctum'
   | 'd3_theme_park'
   | 'd3_paradox_theater'
   | 'd3_singularity_core'
   | 'd3_foam_reactor'
   | 'd3_vampiric_antimatter'
+  | 'd3_kythera_forge'
   | 'd3_dyson_kythera';
 
 export type AlienVariant =
@@ -780,6 +789,18 @@ export const TIER3_ART = {
   themeParkMed: '/src/assets/images/l3_theme_park_med_empty_1798804027237.jpg',
 };
 
+export const SEED_ART = {
+  seaSpiderAbyss: '/assets/aistudio/1000004969-0c5e337a899e5007_17b84efa.jpg',
+  cosmicMandala: '/assets/aistudio/455-a2c6a88f787f3155_553fb3a8.jpg',
+  submergedCitadel: '/assets/aistudio/I-8iGEnmJWV0VjbDs5GOz204U6hpPXqXx-a4ba2b36d1dfc04f_71460b19.jpg',
+  alpineLodge: '/assets/aistudio/QVQUA9dT6QP16SgMGXj8bYyOySw5Qvwax-1b4be2dac6362411_b9113186.jpg',
+  ouroborosCyber: '/assets/aistudio/B7JV6z836xuUo3YhDhbidERoaNEA7vSk1-d9a9816ad7c7dd7e_1cd988b5.jpg',
+  mirrorLabyrinth: '/assets/aistudio/O3t2lVeH4icllyeov3FLdAzKJpXOjkM3J-e178c9f47840a178_e506612f.jpg',
+  runicGrove: '/assets/aistudio/watermarked_img_28792913117314277-d690a36f2d7dca49_e0e72e04.png',
+  solarSailShip: '/assets/aistudio/watermarked_img_86435561274792427-92375ed2d0a60a23_70a64326.png',
+  clockworkForge: '/assets/aistudio/watermarked_img_15464799333759102-28536b2dd7189e7f_a53c5a14.jpg',
+};
+
 export interface DimensionRealm {
   id: number;
   name: string;
@@ -1361,6 +1382,34 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     accentHex: '#C084FC',
     imagePath: '/assets/rooms/freeenergy.jpg',
     placedPlatePath: '/assets/rooms/freeenergy.jpg',
+  },
+  alpine_lodge: {
+    type: 'alpine_lodge',
+    tier: 1,
+    name: 'Alpine Cover Sanctuary',
+    shortName: 'Alpine Lodge',
+    plateLabel: 'ALPINE LODGE',
+    category: 'diplomacy',
+    width: 6,
+    cost: 2900,
+    upkeepPerDay: 65,
+    powerDraw: 10,
+    incomePerVisit: 310,
+    rpPerCycle: 1.4,
+    lodgingCap: 10,
+    rationCap: 12,
+    utilityCap: 8,
+    coverCap: 34,
+    capacity: 12,
+    unlockRp: 12,
+    minFloor: 0,
+    maxFloor: 2,
+    preferredSpecies: ['operative', 'noble', 'tall_white'],
+    description: 'Secluded pine-valley switchback chalet masking subterranean heat plumes while lodging VIP guests.',
+    outputSummary: '+Cover +Lodging · Food Supply',
+    accentHex: '#34D399',
+    imagePath: SEED_ART.alpineLodge,
+    placedPlatePath: SEED_ART.alpineLodge,
   },
 
   // ================= TIER 2: INNER EARTH METROPOLIS (2X TALL FLOORS & 2X×2X MEGACHAMBERS) =================
@@ -2095,6 +2144,35 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     accentHex: '#F43F5E',
     imagePath: TIER2_ART.darkChaoticPower,
     placedPlatePath: TIER2_ART.darkChaoticPower,
+  },
+  ie_ouroboros_core: {
+    type: 'ie_ouroboros_core',
+    tier: 2,
+    name: 'Ouroboros Cyber-Core',
+    shortName: 'Ouroboros',
+    plateLabel: 'OUROBOROS',
+    category: 'power',
+    width: 12,
+    height: 2,
+    cost: 19500,
+    upkeepPerDay: 420,
+    powerDraw: -1450,
+    incomePerVisit: 1280,
+    rpPerCycle: 14.5,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 46,
+    coverCap: 22,
+    capacity: 10,
+    unlockRp: 38,
+    minFloor: 3,
+    maxFloor: 14,
+    preferredSpecies: ['reptilian', 'crystalline', 'tall_white'],
+    description: 'Two-story holographic serpent matrix looping recursive fusion fields with a built-in cyber-bio printer.',
+    outputSummary: '+1,450 MW · Bio-Print + Exotics',
+    accentHex: '#FB923C',
+    imagePath: SEED_ART.ouroborosCyber,
+    placedPlatePath: SEED_ART.ouroborosCyber,
   },
 
   // ================= TIER 3–10: HELIOS GARDEN, GEOMETRIC MARKETPLACE, AQUEOUS & COSMIC POWER =================
@@ -2879,6 +2957,209 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     imagePath: TIER2_ART.darkChaoticPower,
     placedPlatePath: TIER2_ART.darkChaoticPower,
   },
+  d3_chrono_reef: {
+    type: 'd3_chrono_reef',
+    tier: 3,
+    name: 'Chrono-Spider Pelagic Reef',
+    shortName: 'Chrono Reef',
+    plateLabel: 'CHRONO REEF',
+    category: 'aqueous',
+    width: 14,
+    height: 2,
+    cost: 34000,
+    upkeepPerDay: 520,
+    powerDraw: 85,
+    incomePerVisit: 5400,
+    rpPerCycle: 24,
+    lodgingCap: 16,
+    rationCap: 28,
+    utilityCap: 22,
+    coverCap: 24,
+    capacity: 18,
+    unlockRp: 10,
+    minFloor: 1,
+    maxFloor: 17,
+    preferredSpecies: ['chrono_spider', 'aqueous', 'living_river'],
+    description: 'Two-story bioluminescent ocean sanctuary where crystal sea-spiders & winged fish weave exotic pearls.',
+    outputSummary: '2-Floor · Exotics + Bio-Print',
+    accentHex: '#38BDF8',
+    imagePath: SEED_ART.seaSpiderAbyss,
+    placedPlatePath: SEED_ART.seaSpiderAbyss,
+  },
+  d3_ring_citadel: {
+    type: 'd3_ring_citadel',
+    tier: 3,
+    name: 'Submerged Ring Citadel',
+    shortName: 'Ring Citadel',
+    plateLabel: 'RING CITADEL',
+    category: 'aqueous',
+    width: 18,
+    height: 3,
+    cost: 68000,
+    upkeepPerDay: 890,
+    powerDraw: 110,
+    incomePerVisit: 8800,
+    rpPerCycle: 30,
+    lodgingCap: 46,
+    rationCap: 34,
+    utilityCap: 44,
+    coverCap: 50,
+    capacity: 32,
+    unlockRp: 22,
+    minFloor: 2,
+    maxFloor: 16,
+    preferredSpecies: ['aqueous', 'foam_hominoid', 'atlantean'],
+    description: 'Three-story concentric underwater arcology bathed in pelagic sunbeams, lodging huge marine delegations.',
+    outputSummary: '3-Floor · Massive Lodging + Coolant',
+    accentHex: '#0EA5E9',
+    imagePath: SEED_ART.submergedCitadel,
+    placedPlatePath: SEED_ART.submergedCitadel,
+  },
+  d3_fate_orrery: {
+    type: 'd3_fate_orrery',
+    tier: 3,
+    name: 'Cosmic Fate Orrery',
+    shortName: 'Fate Orrery',
+    plateLabel: 'FATE ORRERY',
+    category: 'market',
+    width: 14,
+    height: 3,
+    cost: 58000,
+    upkeepPerDay: 780,
+    powerDraw: 130,
+    incomePerVisit: 9200,
+    rpPerCycle: 36,
+    lodgingCap: 6,
+    rationCap: 0,
+    utilityCap: 30,
+    coverCap: 45,
+    capacity: 24,
+    unlockRp: 18,
+    minFloor: 1,
+    maxFloor: 16,
+    preferredSpecies: ['ophanim', 'living_star', 'geometric_archon'],
+    description: 'Three-story celestial sigil mandala spinning miniature ice worlds, crystal spheres, and micro-singularities for auction.',
+    outputSummary: '3-Floor Portal · High Revenue + Print',
+    accentHex: '#FBBF24',
+    imagePath: SEED_ART.cosmicMandala,
+    placedPlatePath: SEED_ART.cosmicMandala,
+  },
+  d3_mirror_labyrinth: {
+    type: 'd3_mirror_labyrinth',
+    tier: 3,
+    name: 'Multiverse Mirror Labyrinth',
+    shortName: 'Mirror Maze',
+    plateLabel: 'MIRROR MAZE',
+    category: 'market',
+    width: 14,
+    height: 3,
+    cost: 64000,
+    upkeepPerDay: 840,
+    powerDraw: 140,
+    incomePerVisit: 9800,
+    rpPerCycle: 38,
+    lodgingCap: 8,
+    rationCap: 0,
+    utilityCap: 28,
+    coverCap: 42,
+    capacity: 26,
+    unlockRp: 26,
+    minFloor: 1,
+    maxFloor: 16,
+    preferredSpecies: ['geometric_archon', 'star_weird', 'synthesis_being'],
+    description: 'Three-story promenade of floating holographic mirror-frames linking parallel cityscapes with sparkly portal phasing.',
+    outputSummary: '3-Floor Portal · ++++RP + Market',
+    accentHex: '#22D3EE',
+    imagePath: SEED_ART.mirrorLabyrinth,
+    placedPlatePath: SEED_ART.mirrorLabyrinth,
+  },
+  d3_runic_loom: {
+    type: 'd3_runic_loom',
+    tier: 3,
+    name: 'Runic Canopy Bio-Loom',
+    shortName: 'Runic Loom',
+    plateLabel: 'RUNIC LOOM',
+    category: 'neuro_med',
+    width: 12,
+    height: 2,
+    cost: 42000,
+    upkeepPerDay: 560,
+    powerDraw: 75,
+    incomePerVisit: 5900,
+    rpPerCycle: 28,
+    lodgingCap: 14,
+    rationCap: 24,
+    utilityCap: 32,
+    coverCap: 28,
+    capacity: 18,
+    unlockRp: 14,
+    minFloor: 1,
+    maxFloor: 17,
+    preferredSpecies: ['living_river', 'living_scroll', 'foam_hominoid', 'synthesis_being'],
+    description: 'Two-story moss-and-rune woodland oracle weaving living cellular serums and printing forest-born sentient beings.',
+    outputSummary: '2-Floor · Serums + Bio-Print',
+    accentHex: '#4ADE80',
+    imagePath: SEED_ART.runicGrove,
+    placedPlatePath: SEED_ART.runicGrove,
+  },
+  d3_solar_sail_port: {
+    type: 'd3_solar_sail_port',
+    tier: 3,
+    name: 'Solar-Sail Kardashev Port',
+    shortName: 'Solar Sail',
+    plateLabel: 'SOLAR SAIL',
+    category: 'spaceport',
+    width: 18,
+    height: 3,
+    cost: 84000,
+    upkeepPerDay: 1650,
+    powerDraw: 115,
+    incomePerVisit: 11200,
+    rpPerCycle: 40,
+    lodgingCap: 10,
+    rationCap: 0,
+    utilityCap: 42,
+    coverCap: 85,
+    capacity: 28,
+    unlockRp: 34,
+    minFloor: 0,
+    maxFloor: 15,
+    preferredSpecies: ['star_weird', 'living_star', 'ophanim', 'aqueous'],
+    description: 'Three-story orbital slipway launching iridescent prism-sail cruisers past miniature suns; supports up to 4 fleet vessels.',
+    outputSummary: '3-Floor Fleet · Up to 4 Vessels',
+    accentHex: '#A78BFA',
+    imagePath: SEED_ART.solarSailShip,
+    placedPlatePath: SEED_ART.solarSailShip,
+  },
+  d3_kythera_forge: {
+    type: 'd3_kythera_forge',
+    tier: 3,
+    name: 'Crimson Kythera Gear-Forge',
+    shortName: 'Gear Forge',
+    plateLabel: 'GEAR FORGE',
+    category: 'cosmic_power',
+    width: 16,
+    height: 3,
+    cost: 92000,
+    upkeepPerDay: 1240,
+    powerDraw: -8800,
+    incomePerVisit: 10400,
+    rpPerCycle: 46,
+    lodgingCap: 0,
+    rationCap: 0,
+    utilityCap: 110,
+    coverCap: 55,
+    capacity: 16,
+    unlockRp: 32,
+    minFloor: 2,
+    maxFloor: 16,
+    preferredSpecies: ['demon_scribe', 'vampiric_antimatter', 'geometric_archon'],
+    description: 'Three-story colossal magma-clockwork foundry forging exotic alloys while outputting 8,800 MW of singularity power.',
+    outputSummary: '+8,800 MW · Parts + Crystals',
+    accentHex: '#FB923C',
+    imagePath: SEED_ART.clockworkForge,
+    placedPlatePath: SEED_ART.clockworkForge,
+  },
 };
 
 export const TIER1_BUILDABLE_ORDER: RoomType[] = [
@@ -2897,6 +3178,7 @@ export const TIER1_BUILDABLE_ORDER: RoomType[] = [
   'power',
   'hangar',
   'embassy',
+  'alpine_lodge',
   'reptilian',
   'vault',
   'zeropoint',
@@ -2928,20 +3210,26 @@ export const TIER2_BUILDABLE_ORDER: RoomType[] = [
   'ie_high_conclave',
   'ie_free_energy',
   'ie_dark_energy',
+  'ie_ouroboros_core',
   'ie_chaos_reactor',
 ];
 
 export const TIER3_BUILDABLE_ORDER: RoomType[] = [
   'd3_corridor',
   'd3_spaceport',
+  'd3_solar_sail_port',
   'd3_star_rail',
   'd3_kardashev_dock',
   'd3_dim_market',
+  'd3_fate_orrery',
+  'd3_mirror_labyrinth',
   'd3_portal_gate',
   'd3_universe_exchange',
   'd3_stargate_bazaar',
   'd3_esoteric_archive',
   'd3_aqueous_habitat',
+  'd3_chrono_reef',
+  'd3_ring_citadel',
   'd3_aqueous_suite',
   'd3_sun_garden_cafe',
   'd3_foam_quarters',
@@ -2950,6 +3238,7 @@ export const TIER3_BUILDABLE_ORDER: RoomType[] = [
   'd3_bci_eeg_lab',
   'd3_maid_pavilion',
   'd3_lobotomy_clinic',
+  'd3_runic_loom',
   'd3_star_printer',
   'd3_ophanim_sanctum',
   'd3_theme_park',
@@ -2957,6 +3246,7 @@ export const TIER3_BUILDABLE_ORDER: RoomType[] = [
   'd3_singularity_core',
   'd3_foam_reactor',
   'd3_vampiric_antimatter',
+  'd3_kythera_forge',
   'd3_dyson_kythera',
 ];
 
@@ -3407,6 +3697,60 @@ export const WIKI_ARTICLES: Partial<Record<RoomType, WikiArticle>> = {
     theorySummary: 'Theme parks combine centripetal force rides, sightline storytelling, and biophilic landscaping to evoke awe and sustained delight.',
     alienTwist: 'Pastel baroque carousels let giant and diminutive species ride zero-g rings together.',
     wikiTitle: 'Amusement park', wikiUrl: 'https://en.wikipedia.org/wiki/Amusement_park',
+  },
+  alpine_lodge: {
+    roomType: 'alpine_lodge', title: 'Infrared Camouflage & Cover Ops', field: 'Thermal Stealth Architecture',
+    theorySummary: 'Subterranean bases disguise exhaust and access tunnels beneath ordinary mountain lodges, forests, and winding switchback roads.',
+    alienTwist: 'Doubles as a warm pine-valley guest sanctuary housing visiting off-world dignitaries.',
+    wikiTitle: 'Underground base', wikiUrl: 'https://en.wikipedia.org/wiki/Underground_base',
+  },
+  ie_ouroboros_core: {
+    roomType: 'ie_ouroboros_core', title: 'Ouroboros Cybernetics & Self-Reference', field: 'Systems Theory & Fusion',
+    theorySummary: 'The ancient Ouroboros symbol—a serpent devouring its tail—represents closed-loop feedback systems central to Wiener’s cybernetics and magnetic confinement.',
+    alienTwist: 'Recursive plasma coils both power Inner Earth sectors and print cybernetic Reptilian hosts.',
+    wikiTitle: 'Ouroboros', wikiUrl: 'https://en.wikipedia.org/wiki/Ouroboros',
+  },
+  d3_chrono_reef: {
+    roomType: 'd3_chrono_reef', title: 'Abyssal Bioluminescence & Deep-Sea Ecology', field: 'Marine Biology',
+    theorySummary: 'Deep pelagic organisms generate cold light via luciferin-luciferase reactions to navigate, hunt, and signal across dark ocean zones.',
+    alienTwist: 'Crystalline chrono-spiders stride atop moonlit cosmic surf while harvesting exotic pearls.',
+    wikiTitle: 'Bioluminescence', wikiUrl: 'https://en.wikipedia.org/wiki/Bioluminescence',
+  },
+  d3_ring_citadel: {
+    roomType: 'd3_ring_citadel', title: 'Submerged Arcology & Concentric Urbanism', field: 'Marine Architecture',
+    theorySummary: 'Concentric ringed cities inspired by Plato’s Atlantis balance hydrostatic pressure domes, radial transit, and tiered ocean habitats.',
+    alienTwist: 'Hosts multi-story pelagic suites cooled by deep thermal currents.',
+    wikiTitle: 'Arcology', wikiUrl: 'https://en.wikipedia.org/wiki/Arcology',
+  },
+  d3_fate_orrery: {
+    roomType: 'd3_fate_orrery', title: 'Celestial Mechanics & Armillary Orreries', field: 'Astronomical Instrumentation',
+    theorySummary: 'Orreries and armillary spheres model planetary orbits and celestial coordinates through nested rotating rings and calibrated gears.',
+    alienTwist: 'Projects live pocket galaxies, ice worlds, and Dyson spheres on an inter-dimensional trading floor.',
+    wikiTitle: 'Orrery', wikiUrl: 'https://en.wikipedia.org/wiki/Orrery',
+  },
+  d3_mirror_labyrinth: {
+    roomType: 'd3_mirror_labyrinth', title: 'Holographic Principle & Parallel Mirrors', field: 'Quantum Gravity',
+    theorySummary: 'The holographic principle posits that all information inside a volume of space can be encoded on a lower-dimensional boundary screen.',
+    alienTwist: 'Suspended holographic portals let travelers step directly across mirrored parallel metropolises.',
+    wikiTitle: 'Holographic principle', wikiUrl: 'https://en.wikipedia.org/wiki/Holographic_principle',
+  },
+  d3_runic_loom: {
+    roomType: 'd3_runic_loom', title: 'Biophotonics & Living Cellular Matrices', field: 'Synthetic Ecology',
+    theorySummary: 'Biophotonic signaling studies ultra-weak coherent light emitted by living cells and forest ecosystems during metabolic regulation.',
+    alienTwist: 'Runic forest spires channel luminescent orbs to weave serums and animate living matter.',
+    wikiTitle: 'Biophoton', wikiUrl: 'https://en.wikipedia.org/wiki/Biophoton',
+  },
+  d3_solar_sail_port: {
+    roomType: 'd3_solar_sail_port', title: 'Photon Propulsion & Solar Sails', field: 'Spacecraft Propulsion',
+    theorySummary: 'Solar sails harness radiation pressure from starlight photons bouncing off ultra-thin reflective membranes for propellantless acceleration.',
+    alienTwist: 'Iridescent prism-sail cruisers launch past miniature stars toward neighboring singularities.',
+    wikiTitle: 'Solar sail', wikiUrl: 'https://en.wikipedia.org/wiki/Solar_sail',
+  },
+  d3_kythera_forge: {
+    roomType: 'd3_kythera_forge', title: 'Plasma Metallurgy & Megastructure Forges', field: 'High-Energy Engineering',
+    theorySummary: 'High-temperature magnetohydrodynamic plasma containment enables synthesis of dense metamaterials and exotic crystal lattices.',
+    alienTwist: 'Giant magma-lit clockwork gears hammer singularity cores into exotic spacecraft alloys.',
+    wikiTitle: 'Magnetohydrodynamics', wikiUrl: 'https://en.wikipedia.org/wiki/Magnetohydrodynamics',
   },
 };
 

@@ -819,6 +819,7 @@ export class GameSimulation {
       type === 'hangar' ||
       type === 'ie_interceptor_bay' ||
       type === 'd3_spaceport' ||
+      type === 'd3_solar_sail_port' ||
       type === 'd3_star_rail' ||
       type === 'd3_kardashev_dock'
     );
@@ -833,7 +834,11 @@ export class GameSimulation {
       type === 'ie_venom_foundry' ||
       type === 'ie_photonic_sim' ||
       type === 'ie_cryo_vault' ||
+      type === 'ie_ouroboros_core' ||
       type === 'd3_star_printer' ||
+      type === 'd3_runic_loom' ||
+      type === 'd3_chrono_reef' ||
+      type === 'd3_fate_orrery' ||
       type === 'd3_ophanim_sanctum' ||
       type === 'd3_bci_eeg_lab' ||
       type === 'd3_mri_suite'
@@ -844,6 +849,8 @@ export class GameSimulation {
     return (
       type === 'd3_portal_gate' ||
       type === 'd3_dim_market' ||
+      type === 'd3_fate_orrery' ||
+      type === 'd3_mirror_labyrinth' ||
       type === 'd3_universe_exchange' ||
       type === 'd3_stargate_bazaar'
     );
@@ -1402,6 +1409,19 @@ export class GameSimulation {
           autoLabel: 'Auto-issue high-value envoy relics',
           restockCost: 0,
         };
+      case 'alpine_lodge':
+        return {
+          supplyType: 'food',
+          role: 'producer',
+          produces: ['food', 'snacks'],
+          label: 'Alpine Hearth Pantry',
+          stock: 7,
+          maxStock: 12,
+          autoAction: true,
+          manualLabel: 'Restock Lodge Provisions',
+          autoLabel: 'Auto-route alpine rations & snacks',
+          restockCost: 0,
+        };
       // Tier 1 Consumers
       case 'mess':
         return {
@@ -1587,15 +1607,16 @@ export class GameSimulation {
         };
       case 'ie_atlantean_embassy':
       case 'ie_high_conclave':
+      case 'ie_ouroboros_core':
         return {
           supplyType: 'exotics',
           role: 'producer',
           produces: ['exotics'],
-          label: 'Abyssal Treaty Artifacts',
+          label: type === 'ie_ouroboros_core' ? 'Ouroboros Cyber-Artifacts' : 'Abyssal Treaty Artifacts',
           stock: 7,
           maxStock: 14,
           autoAction: true,
-          manualLabel: 'Collect Treaty Artifacts',
+          manualLabel: type === 'ie_ouroboros_core' ? 'Mint Cyber-Artifacts' : 'Collect Treaty Artifacts',
           autoLabel: 'Auto-route artifacts to Supply Market',
           restockCost: 0,
         };
@@ -1705,11 +1726,12 @@ export class GameSimulation {
           restockCost: 0,
         };
       case 'd3_aqueous_habitat':
+      case 'd3_ring_citadel':
         return {
           supplyType: 'coolant',
           role: 'producer',
           produces: ['coolant', 'food'],
-          label: 'Pelagic Coolant & Kelp',
+          label: type === 'd3_ring_citadel' ? 'Citadel Thermal Coolant' : 'Pelagic Coolant & Kelp',
           stock: 10,
           maxStock: 16,
           autoAction: true,
@@ -1718,13 +1740,14 @@ export class GameSimulation {
           restockCost: 0,
         };
       case 'd3_star_printer':
+      case 'd3_runic_loom':
       case 'd3_mri_suite':
       case 'd3_maid_pavilion':
         return {
           supplyType: 'serums',
           role: 'producer',
           produces: ['serums'],
-          label: 'Neural & Star Elixirs',
+          label: type === 'd3_runic_loom' ? 'Runic Forest Elixirs' : 'Neural & Star Elixirs',
           stock: 8,
           maxStock: 16,
           autoAction: true,
@@ -1749,30 +1772,32 @@ export class GameSimulation {
         };
       case 'd3_foam_reactor':
       case 'd3_vampiric_antimatter':
+      case 'd3_kythera_forge':
         return {
           supplyType: 'parts',
           role: 'producer',
-          produces: ['parts', 'coolant'],
-          label: 'Quantum Spares & Coolant',
+          produces: type === 'd3_kythera_forge' ? ['parts', 'crystals'] : ['parts', 'coolant'],
+          label: type === 'd3_kythera_forge' ? 'Clockwork Forge Alloys' : 'Quantum Spares & Coolant',
           stock: 9,
           maxStock: 16,
           autoAction: true,
-          manualLabel: 'Forge Spares & Coolant',
-          autoLabel: 'Auto-fabricate spares & antimatter coolant',
+          manualLabel: 'Forge Spares & Alloys',
+          autoLabel: 'Auto-fabricate spares & alloys',
           restockCost: 0,
         };
       case 'd3_dim_market':
       case 'd3_stargate_bazaar':
       case 'd3_esoteric_archive':
+      case 'd3_chrono_reef':
         return {
           supplyType: 'exotics',
           role: 'producer',
           produces: ['exotics'],
-          label: 'Bottled Pocket Realities',
+          label: type === 'd3_chrono_reef' ? 'Pelagic Chrono-Pearls' : 'Bottled Pocket Realities',
           stock: 8,
           maxStock: 16,
           autoAction: true,
-          manualLabel: 'Bottle Pocket Realities',
+          manualLabel: type === 'd3_chrono_reef' ? 'Harvest Chrono-Pearls' : 'Bottle Pocket Realities',
           autoLabel: 'Auto-mint dimensional trade goods',
           restockCost: 0,
         };
@@ -1828,6 +1853,8 @@ export class GameSimulation {
           restockCost: 1800,
         };
       case 'd3_portal_gate':
+      case 'd3_fate_orrery':
+      case 'd3_mirror_labyrinth':
       case 'd3_ophanim_sanctum':
       case 'd3_kardashev_dock':
         return {
@@ -1855,6 +1882,7 @@ export class GameSimulation {
           restockCost: 2600,
         };
       case 'd3_spaceport':
+      case 'd3_solar_sail_port':
       case 'd3_foam_quarters':
         return {
           supplyType: 'coolant',
@@ -1877,17 +1905,23 @@ export class GameSimulation {
     const variant = BIO_VARIANTS[Math.floor(Math.random() * BIO_VARIANTS.length)];
     const defaultSpecies: SpeciesType =
       this.tier >= 3
-        ? type === 'd3_ophanim_sanctum'
+        ? type === 'd3_ophanim_sanctum' || type === 'd3_fate_orrery'
           ? 'ophanim'
           : type === 'd3_bci_eeg_lab'
             ? 'geometric_archon'
             : type === 'd3_mri_suite'
               ? 'aqueous'
-              : 'star_weird'
+              : type === 'd3_chrono_reef'
+                ? 'chrono_spider'
+                : type === 'd3_runic_loom'
+                  ? 'living_river'
+                  : 'star_weird'
         : this.tier === 2
           ? type === 'ie_photonic_sim'
             ? 'tall_white'
-            : 'atlantean'
+            : type === 'ie_ouroboros_core'
+              ? 'reptilian'
+              : 'atlantean'
           : 'grey';
     return {
       phase: 'idle',
@@ -2284,19 +2318,20 @@ export class GameSimulation {
     const { produced } = this.getPowerStats();
     let remaining = produced;
     const priority: RoomType[] = [
-      'lobby', 'ie_lobby',
-      'ie_chaos_reactor', 'ie_dark_energy', 'ie_free_energy',
+      'lobby', 'ie_lobby', 'd3_lobby',
+      'ie_chaos_reactor', 'ie_ouroboros_core', 'ie_dark_energy', 'ie_free_energy',
+      'd3_dyson_kythera', 'd3_kythera_forge', 'd3_vampiric_antimatter', 'd3_foam_reactor', 'd3_singularity_core',
       'aether', 'zeropoint', 'power',
       'utilities', 'ie_geothermal', 'ie_med_bay',
       'hydrofarm', 'ie_worm_nursery', 'ie_hydro_dome', 'ie_orchid_house',
-      'transit', 'ie_rail', 'hangar', 'ie_interceptor_bay',
-      'command', 'ie_throne_ops',
+      'transit', 'ie_rail', 'hangar', 'ie_interceptor_bay', 'd3_spaceport', 'd3_solar_sail_port', 'd3_star_rail', 'd3_kardashev_dock',
+      'command', 'ie_throne_ops', 'd3_ophanim_sanctum',
       'training', 'ie_training_arena', 'armory', 'ie_armory_vault', 'memory', 'ie_neuro_salon',
       'research', 'vault', 'ie_armani_lab', 'ie_photonic_sim', 'ie_venom_foundry', 'ie_cryo_vault',
-      'quarters', 'ie_bunks', 'ie_penthouse',
+      'quarters', 'ie_bunks', 'ie_penthouse', 'alpine_lodge',
       'mess', 'breakroom', 'ie_canteen', 'ie_banquet',
       'embassy', 'reptilian', 'ie_atlantean_embassy', 'ie_high_conclave',
-      'hallway', 'ie_corridor',
+      'hallway', 'ie_corridor', 'd3_corridor',
     ];
     const sorted = [...this.rooms].sort((a, b) => priority.indexOf(a.type) - priority.indexOf(b.type));
     for (const r of sorted) {
@@ -2364,11 +2399,11 @@ export class GameSimulation {
       const nextT = this.tier < 10 ? this.tier + 1 : 10;
       const goalGoal = cfg.descentGoal || TIER3_DESCENT_GOAL_LX;
       const maxRepeat = repeatMax(['d3_lobby', 'd3_corridor']);
-      const portalCount = countOf('d3_portal_gate', 'd3_dim_market', 'd3_universe_exchange', 'd3_stargate_bazaar');
-      const medCount = countOf('d3_mri_suite', 'd3_bci_eeg_lab', 'd3_maid_pavilion', 'd3_lobotomy_clinic');
-      const powerCount = countOf('d3_singularity_core', 'd3_foam_reactor', 'd3_vampiric_antimatter', 'd3_dyson_kythera');
+      const portalCount = countOf('d3_portal_gate', 'd3_dim_market', 'd3_fate_orrery', 'd3_mirror_labyrinth', 'd3_universe_exchange', 'd3_stargate_bazaar');
+      const medCount = countOf('d3_mri_suite', 'd3_bci_eeg_lab', 'd3_maid_pavilion', 'd3_lobotomy_clinic', 'd3_runic_loom');
+      const powerCount = countOf('d3_singularity_core', 'd3_foam_reactor', 'd3_vampiric_antimatter', 'd3_kythera_forge', 'd3_dyson_kythera');
       const parkCount = countOf('d3_theme_park', 'd3_paradox_theater');
-      const portCount = countOf('d3_spaceport', 'd3_kardashev_dock', 'd3_star_rail');
+      const portCount = countOf('d3_spaceport', 'd3_solar_sail_port', 'd3_kardashev_dock', 'd3_star_rail');
       const maxHubFleet = Math.max(0, ...this.rooms.filter((r) => this.isTransitRoom(r.type)).map((r) => r.trainCount ?? 1));
 
       return [
@@ -2408,7 +2443,7 @@ export class GameSimulation {
       const hasChaos = this.rooms.some((r) => r.type === 'ie_chaos_reactor');
       const maxRepeat = repeatMax(['ie_lobby', 'ie_corridor']);
       const labCount = countOf('ie_armani_lab', 'ie_photonic_sim', 'ie_med_bay', 'ie_venom_foundry', 'ie_cryo_vault');
-      const powerCount = countOf('ie_free_energy', 'ie_dark_energy', 'ie_chaos_reactor');
+      const powerCount = countOf('ie_free_energy', 'ie_dark_energy', 'ie_ouroboros_core', 'ie_chaos_reactor');
       const maxHubFleet = Math.max(0, ...this.rooms.filter((r) => this.isTransitRoom(r.type)).map((r) => r.trainCount ?? 1));
 
       return [
@@ -3257,9 +3292,18 @@ export class GameSimulation {
       case 'utilities':
       case 'ie_geothermal': return 'Thermal';
       case 'embassy':
+      case 'alpine_lodge':
       case 'reptilian':
       case 'ie_atlantean_embassy':
       case 'ie_high_conclave': return 'Diplomacy';
+      case 'ie_ouroboros_core':
+      case 'd3_kythera_forge': return 'Core Forge';
+      case 'd3_chrono_reef':
+      case 'd3_ring_citadel': return 'Pelagic';
+      case 'd3_fate_orrery':
+      case 'd3_mirror_labyrinth': return 'Portals';
+      case 'd3_runic_loom': return 'Bio-Loom';
+      case 'd3_solar_sail_port': return 'Solar Fleet';
       default: return 'Transit';
     }
   }
@@ -4016,6 +4060,7 @@ export class GameSimulation {
               hub.type === 'hangar' ||
               hub.type === 'ie_interceptor_bay' ||
               hub.type === 'd3_spaceport' ||
+              hub.type === 'd3_solar_sail_port' ||
               hub.type === 'd3_kardashev_dock';
             const waveCount = hub.powered ? 2 + Math.min(3, hub.level) : 1;
             const arrivalFloor = this.getRoomEntryFloor(hub);
@@ -4058,7 +4103,7 @@ export class GameSimulation {
             }
             const basePerGuest =
               this.tier >= 3
-                ? (hub.type === 'd3_kardashev_dock' ? 2800 : 1200) * Math.pow(1.4, Math.max(0, this.tier - 3))
+                ? (hub.type === 'd3_kardashev_dock' ? 2800 : hub.type === 'd3_solar_sail_port' ? 2200 : 1200) * Math.pow(1.4, Math.max(0, this.tier - 3))
                 : this.tier === 2
                   ? hub.type === 'ie_interceptor_bay'
                     ? 420
