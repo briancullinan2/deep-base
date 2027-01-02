@@ -73,6 +73,7 @@ const SPECIES_META: Record<SpeciesType, { label: string; color: string }> = {
   living_scroll: { label: 'Living Scroll', color: '#FCD34D' },
   living_star: { label: 'Living Star', color: '#FEF08A' },
   synthesis_being: { label: 'Synthesis', color: '#67E8F9' },
+  titan_homunculus: { label: 'Titan Homunculus', color: '#FACC15' },
 };
 
 const TIER1_BIO_PRINT_OPTIONS: Array<{ species: SpeciesType; label: string; cost: number; note: string }> = [

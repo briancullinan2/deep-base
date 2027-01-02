@@ -8,6 +8,7 @@ import {
   FLOOR_SLAB_H,
   GRID_COLS,
   MAX_FLOOR,
+  EXTRA_ART,
   PlacedRoom,
   ROOM_CATALOG,
   RoomType,
@@ -20,6 +21,7 @@ import {
   TierLayoutConfig,
   ToolType,
   getElevatorStyle,
+  getThemeParkStyle,
   getThemedRoomDef,
   getTierConfig,
 } from './types';
@@ -73,6 +75,12 @@ const PORTAL_BACKDROP_PATHS: string[] = [
   TIER3_ART.dimensionMarket,
   TIER3_ART.spaceportAqueous,
   TIER3_ART.themeParkMed,
+  EXTRA_ART.parkMallOfCosmos,
+  EXTRA_ART.parkAbyssalSolaris,
+  EXTRA_ART.parkBaroqueSurreal,
+  EXTRA_ART.parkEclipseVoid,
+  EXTRA_ART.hyperverseBazaar,
+  EXTRA_ART.biomedCryoTankSuite,
   SEED_ART.cosmicMandala,
   SEED_ART.mirrorLabyrinth,
   SEED_ART.submergedCitadel,
@@ -102,6 +110,7 @@ export class BaseRenderer {
       type === 'd3_fate_orrery' ||
       type === 'd3_mirror_labyrinth' ||
       type === 'd3_universe_exchange' ||
+      type === 'd3_hyperverse_bazaar' ||
       type === 'd3_stargate_bazaar' ||
       type === 'ie_atlantean_embassy' ||
       type === 'ie_chaos_reactor' ||
@@ -253,8 +262,8 @@ export class BaseRenderer {
       this.drawSurfaceSkyAndMountains(ctx, sim.hour, t, worldW);
     }
 
-    // 2. Subterranean rock body
-    this.drawSubterraneanRock(ctx, cfg, worldW, worldH);
+    // 2. Subterranean / dimension-matched animated placement background
+    this.drawSubterraneanRock(ctx, cfg, worldW, worldH, t);
 
     // 3. Faint excavation grid lines
     this.drawBuildGrid(ctx, activeTool, cfg, worldW);
@@ -577,6 +586,14 @@ export class BaseRenderer {
       ctx.fill();
       ctx.fillStyle = '#FACC15';
       ctx.fillRect(actor.facing * 3 - 1, -58, 3, 2);
+    } else if (actor.species === 'titan_homunculus') {
+      ctx.translate(0, -30 + Math.sin(t * 4.6 + actor.walkPhase) * 6);
+      this.drawTitanHomunculus(
+        ctx,
+        t,
+        Math.floor(t * 0.45 + actor.xCol) % 2 === 0 ? 'baby_baphomet' : 'hyper_glyph',
+        1.15
+      );
     } else {
       // Compact Reptilian Inner Earth scout
       ctx.scale(0.84, 0.84);
@@ -746,43 +763,343 @@ export class BaseRenderer {
     ctx: CanvasRenderingContext2D,
     cfg: TierLayoutConfig,
     worldW: number,
-    worldH: number
+    worldH: number,
+    t: number
   ): void {
     const padX = 520;
     const x0 = -padX;
     const w = worldW + padX * 2;
     const y0 = WORLD_SURFACE_Y;
     const h = worldH - y0 + 260;
+    const tier = cfg.tier;
 
-    const pattern = this.ensureRockPattern(ctx, cfg.tier);
-    ctx.fillStyle = pattern ?? (cfg.tier === 2 ? '#100E16' : '#151314');
-    ctx.fillRect(x0, y0, w, h);
+    // Distinct dimension-matched placement backgrounds per base level!
+    if (tier === 4) {
+      // Solaris Underwater Ocean Trenches
+      const ocean = ctx.createLinearGradient(0, y0, 0, worldH);
+      ocean.addColorStop(0, '#073647');
+      ocean.addColorStop(0.35, '#06263A');
+      ocean.addColorStop(0.75, '#041727');
+      ocean.addColorStop(1, '#020B16');
+      ctx.fillStyle = ocean;
+      ctx.fillRect(x0, y0, w, h);
 
-    const depthGrad = ctx.createLinearGradient(0, y0, 0, worldH);
-    if (cfg.tier === 2) {
-      depthGrad.addColorStop(0, 'rgba(8, 12, 18, 0.15)');
-      depthGrad.addColorStop(0.55, 'rgba(18, 10, 26, 0.38)');
-      depthGrad.addColorStop(1, 'rgba(42, 12, 18, 0.65)');
+      // Undulating underwater caustic light shafts
+      ctx.save();
+      for (let i = 0; i < 12; i += 1) {
+        const bx = x0 + (i / 11) * w + Math.sin(t * 0.45 + i * 1.3) * 90;
+        const beamW = 90 + (i % 3) * 45;
+        const grad = ctx.createLinearGradient(bx, y0, bx + 60, y0 + h * 0.72);
+        grad.addColorStop(0, `rgba(94, 234, 212, ${0.13 + Math.sin(t * 1.2 + i) * 0.04})`);
+        grad.addColorStop(1, 'rgba(6, 182, 212, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(bx - beamW * 0.3, y0);
+        ctx.lineTo(bx + beamW * 0.3, y0);
+        ctx.lineTo(bx + beamW * 1.15, y0 + h * 0.75);
+        ctx.lineTo(bx - beamW * 0.55, y0 + h * 0.75);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Swaying abyssal kelp silhouettes & rising bioluminescent bubbles
+      ctx.strokeStyle = 'rgba(20, 184, 166, 0.22)';
+      ctx.lineWidth = 6;
+      for (let k = 0; k < 24; k += 1) {
+        const kx = x0 + ((k * 271) % w);
+        const kh = 260 + (k % 5) * 95;
+        ctx.beginPath();
+        ctx.moveTo(kx, y0 + h);
+        ctx.bezierCurveTo(
+          kx + Math.sin(t * 0.9 + k) * 42,
+          y0 + h - kh * 0.4,
+          kx - Math.cos(t * 0.7 + k) * 38,
+          y0 + h - kh * 0.75,
+          kx + Math.sin(t * 1.1 + k * 0.6) * 52,
+          y0 + h - kh
+        );
+        ctx.stroke();
+      }
+      for (let b = 0; b < 42; b += 1) {
+        const bx = x0 + ((b * 197.3) % w) + Math.sin(t * 1.1 + b) * 18;
+        const by = y0 + h - (((t * (28 + (b % 5) * 9) + b * 140) % h));
+        const br = 3 + (b % 4) * 2.2;
+        ctx.strokeStyle = 'rgba(165, 243, 252, 0.35)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (tier === 3) {
+      // Sunlit tropical sandstone strata + turquoise crystal veins & hanging vines
+      const sand = ctx.createLinearGradient(0, y0, 0, worldH);
+      sand.addColorStop(0, '#2B2418');
+      sand.addColorStop(0.5, '#172326');
+      sand.addColorStop(1, '#0F1B24');
+      ctx.fillStyle = sand;
+      ctx.fillRect(x0, y0, w, h);
+      ctx.save();
+      for (let i = 0; i < 16; i += 1) {
+        const sy = y0 + 80 + i * 240;
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(56, 189, 248, 0.14)' : 'rgba(251, 191, 36, 0.1)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let px = x0; px <= x0 + w; px += 120) {
+          const yy = sy + Math.sin(px * 0.004 + i + t * 0.25) * 26;
+          if (px === x0) ctx.moveTo(px, yy);
+          else ctx.lineTo(px, yy);
+        }
+        ctx.stroke();
+      }
+      for (let s = 0; s < 28; s += 1) {
+        const sx = x0 + ((s * 241) % w);
+        const sy = y0 + ((s * 317 + Math.sin(t + s) * 25) % (h * 0.9));
+        ctx.fillStyle = `rgba(94, 234, 212, ${0.18 + Math.sin(t * 2.1 + s) * 0.12})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (tier === 5) {
+      // Seraphim gilded obsidian + amber plasma arcs & halo rings
+      const bg = ctx.createLinearGradient(0, y0, 0, worldH);
+      bg.addColorStop(0, '#1C140A');
+      bg.addColorStop(0.55, '#120C14');
+      bg.addColorStop(1, '#26130B');
+      ctx.fillStyle = bg;
+      ctx.fillRect(x0, y0, w, h);
+      ctx.save();
+      for (let r = 0; r < 6; r += 1) {
+        const rx = x0 + w * (0.16 + r * 0.14);
+        const ry = y0 + h * (0.2 + (r % 2) * 0.34);
+        ctx.strokeStyle = `rgba(251, 191, 36, ${0.12 + 0.05 * Math.sin(t * 1.4 + r)})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(rx, ry, 260, 88, t * 0.08 * (r % 2 === 0 ? 1 : -1), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (tier === 6) {
+      // Logos indigo crystalline wireframe blueprint grid
+      const bg = ctx.createLinearGradient(0, y0, 0, worldH);
+      bg.addColorStop(0, '#0B1026');
+      bg.addColorStop(0.5, '#0F1233');
+      bg.addColorStop(1, '#070A1B');
+      ctx.fillStyle = bg;
+      ctx.fillRect(x0, y0, w, h);
+      ctx.save();
+      const step = 140;
+      ctx.strokeStyle = 'rgba(129, 140, 248, 0.12)';
+      ctx.lineWidth = 1.4;
+      for (let gx = x0; gx < x0 + w; gx += step) {
+        ctx.beginPath();
+        ctx.moveTo(gx, y0);
+        ctx.lineTo(gx, y0 + h);
+        ctx.stroke();
+      }
+      for (let gy = y0; gy < y0 + h; gy += step) {
+        ctx.beginPath();
+        ctx.moveTo(x0, gy);
+        ctx.lineTo(x0 + w, gy);
+        ctx.stroke();
+      }
+      // Travelling Logos signal pulses
+      for (let p = 0; p < 14; p += 1) {
+        const px = x0 + ((p * 379 + t * 75) % w);
+        const py = y0 + (Math.floor((p * 251) % Math.max(1, h / step)) * step);
+        ctx.fillStyle = `rgba(167, 139, 250, ${0.25 + 0.2 * Math.sin(t * 4 + p)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (tier === 7) {
+      // Loom of Life living bark / emerald root veins & golden pollen
+      const bg = ctx.createLinearGradient(0, y0, 0, worldH);
+      bg.addColorStop(0, '#102117');
+      bg.addColorStop(0.55, '#0B1A14');
+      bg.addColorStop(1, '#14240E');
+      ctx.fillStyle = bg;
+      ctx.fillRect(x0, y0, w, h);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.13)';
+      ctx.lineWidth = 4;
+      for (let v = 0; v < 18; v += 1) {
+        const vx = x0 + ((v * 290) % w);
+        ctx.beginPath();
+        ctx.moveTo(vx, y0);
+        ctx.bezierCurveTo(
+          vx + Math.sin(v + t * 0.3) * 140,
+          y0 + h * 0.33,
+          vx - Math.cos(v + t * 0.25) * 140,
+          y0 + h * 0.66,
+          vx + Math.sin(v * 2) * 80,
+          y0 + h
+        );
+        ctx.stroke();
+      }
+      for (let s = 0; s < 32; s += 1) {
+        const sx = x0 + ((s * 223) % w) + Math.sin(t * 0.9 + s) * 28;
+        const sy = y0 + h - ((t * 19 + s * 133) % h);
+        ctx.fillStyle = 'rgba(190, 242, 100, 0.32)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (tier === 8) {
+      // Baroque / Dalí / Moroccan pastel arches & faintly rotating brass clockwork
+      const bg = ctx.createLinearGradient(0, y0, 0, worldH);
+      bg.addColorStop(0, '#2A1D28');
+      bg.addColorStop(0.5, '#1B1A2E');
+      bg.addColorStop(1, '#261822');
+      ctx.fillStyle = bg;
+      ctx.fillRect(x0, y0, w, h);
+      ctx.save();
+      for (let g = 0; g < 10; g += 1) {
+        const gx = x0 + ((g * 470 + 180) % w);
+        const gy = y0 + 280 + (g % 3) * 520;
+        const gr = 120 + (g % 3) * 65;
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate(t * (g % 2 === 0 ? 0.12 : -0.1));
+        ctx.strokeStyle = g % 2 === 0 ? 'rgba(244, 114, 182, 0.14)' : 'rgba(251, 191, 36, 0.13)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, gr, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let tIdx = 0; tIdx < 12; tIdx += 1) {
+          const a = (tIdx / 12) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * (gr - 12), Math.sin(a) * (gr - 12));
+          ctx.lineTo(Math.cos(a) * (gr + 12), Math.sin(a) * (gr + 12));
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    } else if (tier === 9) {
+      // Erebus dark obsidian void with rising crimson embers
+      const bg = ctx.createLinearGradient(0, y0, 0, worldH);
+      bg.addColorStop(0, '#0D0609');
+      bg.addColorStop(0.55, '#12050B');
+      bg.addColorStop(1, '#22060F');
+      ctx.fillStyle = bg;
+      ctx.fillRect(x0, y0, w, h);
+      ctx.save();
+      for (let e = 0; e < 36; e += 1) {
+        const ex = x0 + ((e * 257) % w) + Math.sin(t * 1.4 + e) * 26;
+        const ey = y0 + h - ((t * (32 + (e % 5) * 12) + e * 149) % h);
+        ctx.fillStyle = `rgba(244, 63, 94, ${0.22 + 0.18 * Math.sin(t * 4 + e)})`;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 2.5 + (e % 3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (tier === 10) {
+      // Twin-Arc Synthesis gold & obsidian aurora waves
+      const bg = ctx.createLinearGradient(0, y0, 0, worldH);
+      bg.addColorStop(0, '#090910');
+      bg.addColorStop(0.5, '#16111F');
+      bg.addColorStop(1, '#1F1809');
+      ctx.fillStyle = bg;
+      ctx.fillRect(x0, y0, w, h);
+      ctx.save();
+      for (let a = 0; a < 8; a += 1) {
+        const ay = y0 + 220 + a * 340;
+        ctx.strokeStyle = a % 2 === 0 ? 'rgba(253, 224, 71, 0.15)' : 'rgba(232, 121, 249, 0.14)';
+        ctx.lineWidth = 18;
+        ctx.beginPath();
+        for (let px = x0; px <= x0 + w; px += 90) {
+          const yy = ay + Math.sin(px * 0.002 + t * 0.8 + a) * 58;
+          if (px === x0) ctx.moveTo(px, yy);
+          else ctx.lineTo(px, yy);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
     } else {
-      depthGrad.addColorStop(0, 'rgba(12, 10, 10, 0.1)');
-      depthGrad.addColorStop(0.55, 'rgba(8, 9, 13, 0.32)');
-      depthGrad.addColorStop(1, 'rgba(20, 14, 10, 0.58)');
-    }
-    ctx.fillStyle = depthGrad;
-    ctx.fillRect(x0, y0, w, h);
+      // Tier 1 bedrock & Tier 2 Inner Earth basalt with animated conduits / magma veins!
+      const pattern = this.ensureRockPattern(ctx, tier);
+      ctx.fillStyle = pattern ?? (tier === 2 ? '#100E16' : '#151314');
+      ctx.fillRect(x0, y0, w, h);
 
-    ctx.fillStyle = cfg.tier === 2 ? '#231C28' : '#2A231E';
+      const depthGrad = ctx.createLinearGradient(0, y0, 0, worldH);
+      if (tier === 2) {
+        depthGrad.addColorStop(0, 'rgba(8, 12, 18, 0.15)');
+        depthGrad.addColorStop(0.55, 'rgba(18, 10, 26, 0.38)');
+        depthGrad.addColorStop(1, 'rgba(54, 14, 22, 0.68)');
+      } else {
+        depthGrad.addColorStop(0, 'rgba(12, 10, 10, 0.1)');
+        depthGrad.addColorStop(0.55, 'rgba(8, 9, 13, 0.32)');
+        depthGrad.addColorStop(1, 'rgba(20, 14, 10, 0.58)');
+      }
+      ctx.fillStyle = depthGrad;
+      ctx.fillRect(x0, y0, w, h);
+
+      ctx.save();
+      if (tier === 2) {
+        // Subtle pulsing magma veins
+        for (let m = 0; m < 10; m += 1) {
+          const mx = x0 + ((m * 390) % w);
+          ctx.strokeStyle = `rgba(251, 146, 60, ${0.09 + 0.05 * Math.sin(t * 1.5 + m)})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(mx, y0 + h);
+          ctx.quadraticCurveTo(mx + Math.sin(m) * 180, y0 + h * 0.6, mx - 90, y0 + h * 0.25);
+          ctx.stroke();
+        }
+      } else {
+        // Subtle glowing subterranean utility conduits
+        for (let c = 0; c < 6; c += 1) {
+          const cy = y0 + 180 + c * 155;
+          ctx.fillStyle = `rgba(56, 189, 248, ${0.05 + 0.03 * Math.sin(t * 2 + c)})`;
+          ctx.fillRect(x0, cy, w, 2);
+        }
+      }
+      ctx.restore();
+    }
+
+    const lipColor =
+      tier === 4
+        ? '#0E7490'
+        : tier === 3
+          ? '#3F3220'
+          : tier === 7
+            ? '#1E3A26'
+            : tier === 8
+              ? '#3E283B'
+              : tier === 9
+                ? '#2B0E17'
+                : tier === 10
+                  ? '#3B2F12'
+                  : tier === 2
+                    ? '#231C28'
+                    : '#2A231E';
+    ctx.fillStyle = lipColor;
     ctx.beginPath();
     ctx.moveTo(x0, y0 - 2);
     for (let px = x0; px <= x0 + w; px += 32) {
-      ctx.lineTo(px, y0 - 3 + Math.sin(px * 0.03) * 4);
+      ctx.lineTo(px, y0 - 3 + Math.sin(px * 0.03 + (tier === 4 ? t * 2.5 : 0)) * 4);
     }
     ctx.lineTo(x0 + w, y0 + 16);
     ctx.lineTo(x0, y0 + 16);
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = cfg.tier === 2 ? 'rgba(234, 182, 86, 0.28)' : 'rgba(212, 162, 78, 0.22)';
+    const borderHex =
+      tier === 4
+        ? 'rgba(94, 234, 212, 0.34)'
+        : tier === 6
+          ? 'rgba(129, 140, 248, 0.34)'
+          : tier === 9
+            ? 'rgba(244, 63, 94, 0.32)'
+            : tier === 10
+              ? 'rgba(253, 224, 71, 0.38)'
+              : tier === 2
+                ? 'rgba(234, 182, 86, 0.28)'
+                : 'rgba(212, 162, 78, 0.22)';
+    ctx.strokeStyle = borderHex;
     ctx.lineWidth = 1.5;
     ctx.strokeRect(0, y0 + 12, worldW, (cfg.maxFloor + 1) * cfg.floorH - 12);
   }
@@ -854,8 +1171,11 @@ export class BaseRenderer {
     ctx.fillStyle = '#121318';
     ctx.fillRect(x, y, w, h);
 
-    // IMPORTANT: Placed rooms render unpopulated empty artwork (placedPlatePath) or clean empty interiors
-    const emptyPlate = this.getRoomImage(def.placedPlatePath);
+    const isThemeParkRoom = room.type === 'd3_theme_park' || room.type === 'd3_paradox_theater';
+    const parkStyle = isThemeParkRoom
+      ? getThemeParkStyle(cfg.tier, room.type === 'd3_paradox_theater')
+      : null;
+    const emptyPlate = this.getRoomImage(parkStyle ? parkStyle.imagePath : def.placedPlatePath);
     const isPortalRoom = this.isPortalRoomType(room.type);
     const isDimMarket =
       room.type === 'd3_portal_gate' ||
@@ -863,6 +1183,7 @@ export class BaseRenderer {
       room.type === 'd3_fate_orrery' ||
       room.type === 'd3_mirror_labyrinth' ||
       room.type === 'd3_universe_exchange' ||
+      room.type === 'd3_hyperverse_bazaar' ||
       room.type === 'd3_stargate_bazaar';
 
     if (isPortalRoom && room.powered) {
@@ -877,7 +1198,8 @@ export class BaseRenderer {
             : 0;
       ctx.save();
       if (isDimMarket && room.powered) ctx.globalAlpha = 0.78;
-      if (cfg.tier >= 4 && room.type.startsWith('d3_')) {
+      // Theme parks already have distinct generated art per tier—skip heavy hue-shift filter so each looks truly unique!
+      if (cfg.tier >= 4 && room.type.startsWith('d3_') && !isThemeParkRoom) {
         ctx.filter = cfg.skyFilter || 'none';
       }
       this.drawCoverImage(ctx, emptyPlate, x, y, w, h, cropInset);
@@ -1223,6 +1545,7 @@ export class BaseRenderer {
     const isLargePortal =
       room.type === 'd3_portal_gate' ||
       room.type === 'd3_universe_exchange' ||
+      room.type === 'd3_hyperverse_bazaar' ||
       room.type === 'd3_stargate_bazaar' ||
       room.type === 'd3_dim_market' ||
       room.type === 'ie_atlantean_embassy';
@@ -1535,50 +1858,105 @@ export class BaseRenderer {
       return;
     }
 
+    if (room.type === 'd3_hyperverse_bazaar') {
+      this.drawHyperverseOverlay(ctx, x, y, w, h, room, t, powered);
+      return;
+    }
+
+    if (room.type === 'd3_biomed_foundry' || room.type === 'd3_titan_nursery') {
+      if (powered) {
+        // Scanning robotic lasers & dual live EKG/DNA readouts alongside detailed stasis biotank
+        ctx.save();
+        const scanX = x + w * (0.2 + 0.15 * Math.sin(t * 2.1 + seed));
+        const scanY = y + h * (0.35 + 0.22 * Math.cos(t * 1.6 + seed));
+        ctx.strokeStyle = room.type === 'd3_titan_nursery' ? 'rgba(250, 204, 21, 0.72)' : 'rgba(34, 211, 238, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.12, y + 18);
+        ctx.lineTo(scanX, scanY);
+        ctx.stroke();
+        ctx.fillStyle = room.type === 'd3_titan_nursery' ? '#FDE047' : '#67E8F9';
+        ctx.beginPath();
+        ctx.arc(scanX, scanY, 5 + Math.sin(t * 9) * 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Live DNA double helix & EKG waveform
+        const hx = x + w * 0.18;
+        const hy = y + h * 0.52;
+        for (let k = 0; k < 14; k += 1) {
+          const yy = hy - 68 + k * 10;
+          const dx = Math.sin(t * 3.5 + k * 0.65) * 14;
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.45)';
+          ctx.beginPath();
+          ctx.moveTo(hx - dx, yy);
+          ctx.lineTo(hx + dx, yy);
+          ctx.stroke();
+          ctx.fillStyle = room.type === 'd3_titan_nursery' ? '#FACC15' : '#22D3EE';
+          ctx.beginPath();
+          ctx.arc(hx - dx, yy, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#F472B6';
+          ctx.beginPath();
+          ctx.arc(hx + dx, yy, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      if (room.bioPrinter) {
+        this.drawBioPrinterOverlay(ctx, x, y, w, h, room, t, 0.72);
+      }
+      return;
+    }
+
     if (room.type === 'd3_mri_suite' || room.type === 'd3_bci_eeg_lab') {
       const cx = x + w * 0.5;
       const cy = y + h * 0.52;
       if (powered) {
         ctx.save();
-        ctx.strokeStyle = room.type === 'd3_mri_suite' ? '#34D399' : '#22D3EE';
-        ctx.lineWidth = 3.5;
+        const col = room.type === 'd3_mri_suite' ? '#34D399' : '#22D3EE';
+        // Rotating gantry arcs & sweeping laser scan line
+        for (let rIdx = 0; rIdx < 2; rIdx += 1) {
+          ctx.strokeStyle = rIdx === 0 ? col : '#A78BFA';
+          ctx.lineWidth = rIdx === 0 ? 4.5 : 2.5;
+          ctx.beginPath();
+          const rad = Math.min(w, h) * (0.24 + rIdx * 0.08);
+          const ang = t * (rIdx === 0 ? 2.2 : -1.5);
+          ctx.arc(cx, cy, rad, ang, ang + Math.PI * 1.45);
+          ctx.stroke();
+        }
+        const sweepY = y + h * (0.3 + 0.4 * (0.5 + 0.5 * Math.sin(t * 2.8)));
+        ctx.strokeStyle = 'rgba(103, 232, 249, 0.65)';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(cx, cy, Math.min(w, h) * 0.26, t * 2, t * 2 + Math.PI * 1.5);
+        ctx.moveTo(x + w * 0.25, sweepY);
+        ctx.lineTo(x + w * 0.75, sweepY);
         ctx.stroke();
-        // Oscillating EEG waveform monitor
+        // Oscillating EEG/EKG waveform monitor
+        ctx.fillStyle = 'rgba(5, 16, 24, 0.7)';
+        ctx.fillRect(x + 24, y + 24, Math.min(260, w * 0.34), 48);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
+        const mw = Math.min(240, w * 0.31);
         for (let k = 0; k < 44; k += 1) {
-          const wx = x + 36 + k * ((w - 72) / 44);
-          const wy = y + 48 + Math.sin(k * 0.65 + t * 8) * 10 + Math.cos(k * 1.3 - t * 5) * 5;
+          const wx = x + 34 + (k / 43) * mw;
+          const spike = k % 11 === 4 ? -14 : k % 11 === 5 ? 9 : 0;
+          const wy = y + 48 + Math.sin(k * 0.65 + t * 8) * 6 + spike;
           if (k === 0) ctx.moveTo(wx, wy);
           else ctx.lineTo(wx, wy);
         }
         ctx.stroke();
         ctx.restore();
       }
+      if (room.bioPrinter) {
+        this.drawBioPrinterOverlay(ctx, x, y, w, h, room, t, 0.82);
+      }
       return;
     }
 
     if (room.type === 'd3_theme_park' || room.type === 'd3_paradox_theater') {
-      const cx = x + w * 0.5;
-      const cy = y + h * 0.44;
-      const rad = Math.min(w, h) * 0.28;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(t * 0.55);
-      ctx.strokeStyle = 'rgba(244,114,182,0.8)';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, rad, 0, Math.PI * 2);
-      ctx.stroke();
-      for (let i = 0; i < 8; i += 1) {
-        const ang = (i / 8) * Math.PI * 2;
-        ctx.fillStyle = i % 2 === 0 ? '#FDE047' : '#38BDF8';
-        ctx.beginPath();
-        ctx.arc(Math.cos(ang) * rad, Math.sin(ang) * rad, 9, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
+      const style = getThemeParkStyle(sim.tier, room.type === 'd3_paradox_theater');
+      this.drawThemeParkRides(ctx, x, y, w, h, style, t, powered, seed);
       return;
     }
 
@@ -2465,19 +2843,55 @@ export class BaseRenderer {
     const bp = room.bioPrinter;
     if (!bp) return;
 
-    const tankW = 98;
-    const tankH = Math.min(248, h - 38);
+    const tankW = 104;
+    const tankH = Math.min(256, h - 38);
     const tx = x + w * cxRatio - tankW * 0.5;
     const ty = y + h - tankH - 18;
     const cx = tx + tankW * 0.5;
     const cy = ty + tankH * 0.52;
 
-    ctx.fillStyle = 'rgba(6, 18, 22, 0.72)';
-    ctx.fillRect(tx, ty, tankW, tankH);
+    // Species-tinted bioluminescent fluid hues!
+    const fluidHue =
+      bp.targetSpecies === 'titan_homunculus'
+        ? { top: 'rgba(250, 204, 21, 0.72)', bot: 'rgba(192, 38, 211, 0.76)', edge: '#FDE047' }
+        : bp.targetSpecies === 'vampiric_antimatter'
+          ? { top: 'rgba(251, 113, 133, 0.66)', bot: 'rgba(136, 19, 55, 0.78)', edge: '#FDA4AF' }
+          : bp.targetSpecies === 'star_weird' || bp.targetSpecies === 'geometric_archon'
+            ? { top: 'rgba(192, 132, 252, 0.66)', bot: 'rgba(67, 56, 202, 0.78)', edge: '#DDD6FE' }
+            : { top: 'rgba(94, 234, 212, 0.64)', bot: 'rgba(13, 148, 136, 0.76)', edge: '#99F6E4' };
+
+    ctx.fillStyle = 'rgba(5, 16, 22, 0.8)';
+    ctx.beginPath();
+    ctx.roundRect(tx, ty, tankW, tankH, 10);
+    ctx.fill();
+
+    // Side conduit pipes & dual analog pressure gauges with swinging needles
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(tx - 10, ty + 28, 10, 12);
+    ctx.fillRect(tx + tankW, ty + 28, 10, 12);
+    ctx.fillRect(tx - 10, ty + tankH - 42, 10, 12);
+    ctx.fillRect(tx + tankW, ty + tankH - 42, 10, 12);
+    for (const gx of [tx - 14, tx + tankW + 14]) {
+      const gy = ty + 62;
+      ctx.fillStyle = '#0F172A';
+      ctx.strokeStyle = '#EAB656';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      const ang = -1.2 + Math.sin(t * 2.7 + gx) * 0.9;
+      ctx.strokeStyle = '#F43F5E';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx + Math.cos(ang) * 7, gy + Math.sin(ang) * 7);
+      ctx.stroke();
+    }
 
     const fluidRatio =
       bp.phase === 'idle'
-        ? 0.85
+        ? 0.86
         : bp.phase === 'incubating'
           ? 0.25 + bp.progress * 0.72
           : bp.phase === 'draining'
@@ -2485,19 +2899,41 @@ export class BaseRenderer {
             : 0;
 
     if (fluidRatio > 0.01) {
-      const fh = tankH * fluidRatio;
-      const fy = ty + tankH - fh;
+      const fh = (tankH - 8) * fluidRatio;
+      const fy = ty + tankH - 4 - fh;
       const lg = ctx.createLinearGradient(tx, fy, tx, ty + tankH);
-      lg.addColorStop(0, bp.phase === 'draining' ? 'rgba(165, 243, 252, 0.75)' : 'rgba(45, 212, 191, 0.58)');
-      lg.addColorStop(1, 'rgba(13, 148, 136, 0.72)');
+      lg.addColorStop(0, bp.phase === 'draining' ? 'rgba(224, 242, 254, 0.78)' : fluidHue.top);
+      lg.addColorStop(1, fluidHue.bot);
       ctx.fillStyle = lg;
       ctx.fillRect(tx + 4, fy, tankW - 8, fh);
 
-      ctx.strokeStyle = 'rgba(204, 251, 241, 0.9)';
-      ctx.lineWidth = 2;
+      // Rising oxygen/plasma bubbles inside the glass cylinder
+      for (let b = 0; b < 9; b += 1) {
+        const bx = tx + 14 + ((b * 11 + Math.sin(t * 2.4 + b) * 6) % (tankW - 28));
+        const by = ty + tankH - 12 - ((t * (26 + (b % 3) * 14) + b * 27) % Math.max(18, fh - 10));
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(bx, by, 2 + (b % 3) * 1.4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = 'rgba(240, 253, 250, 0.92)';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(tx + 4, fy);
       ctx.quadraticCurveTo(cx, fy + Math.sin(t * 7) * 3.5, tx + tankW - 4, fy);
+      ctx.stroke();
+    }
+
+    // Laser calibration bar sweeping vertically during incubation
+    if (bp.phase === 'incubating') {
+      const ly = ty + 18 + (0.5 + 0.5 * Math.sin(t * 3.4)) * (tankH - 36);
+      ctx.strokeStyle = fluidHue.edge;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(tx + 5, ly);
+      ctx.lineTo(tx + tankW - 5, ly);
       ctx.stroke();
     }
 
@@ -2507,10 +2943,12 @@ export class BaseRenderer {
       ctx.translate(cx, cy + bob);
       const scale = bp.phase === 'incubating' ? 0.6 + bp.progress * 0.45 : 1.05;
       ctx.scale(scale, scale);
-      ctx.fillStyle = bp.phase === 'idle' ? 'rgba(94, 234, 212, 0.45)' : 'rgba(204, 251, 241, 0.85)';
-      ctx.strokeStyle = 'rgba(153, 246, 228, 0.9)';
+      ctx.fillStyle = bp.phase === 'idle' ? 'rgba(204, 251, 241, 0.62)' : 'rgba(255, 255, 255, 0.92)';
+      ctx.strokeStyle = fluidHue.edge;
       ctx.lineWidth = 2;
-      if (bp.targetVariant === 'jelly') {
+      if (bp.targetVariant === 'hyper_glyph' || bp.targetVariant === 'baby_baphomet' || bp.targetSpecies === 'titan_homunculus') {
+        this.drawTitanHomunculus(ctx, t, bp.targetVariant === 'baby_baphomet' ? 'baby_baphomet' : 'hyper_glyph', 1);
+      } else if (bp.targetVariant === 'jelly') {
         ctx.beginPath();
         ctx.arc(0, -10, 18, Math.PI, 0);
         ctx.fill();
@@ -2581,8 +3019,8 @@ export class BaseRenderer {
       }
       ctx.restore();
     } else {
-      const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, 62);
-      halo.addColorStop(0, 'rgba(204, 251, 241, 0.85)');
+      const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, 66);
+      halo.addColorStop(0, 'rgba(204, 251, 241, 0.9)');
       halo.addColorStop(1, 'rgba(45, 212, 191, 0)');
       ctx.fillStyle = halo;
       ctx.fillRect(tx, ty, tankW, tankH);
@@ -2591,17 +3029,41 @@ export class BaseRenderer {
     const openFrac = bp.phase === 'opening' ? bp.progress : bp.phase === 'releasing' ? 1 : 0;
     const doorW = (tankW * 0.5) * (1 - openFrac * 0.92);
     if (doorW > 1) {
-      ctx.fillStyle = 'rgba(20, 48, 56, 0.36)';
+      ctx.fillStyle = 'rgba(20, 48, 56, 0.28)';
       ctx.fillRect(tx, ty, doorW, tankH);
       ctx.fillRect(tx + tankW - doorW, ty, doorW, tankH);
     }
 
-    ctx.strokeStyle = bp.phase === 'idle' ? 'rgba(45, 212, 191, 0.55)' : '#5EEAD4';
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(tx, ty, tankW, tankH);
-    ctx.fillStyle = '#253139';
-    ctx.fillRect(tx - 4, ty - 6, tankW + 8, 10);
-    ctx.fillRect(tx - 4, ty + tankH - 4, tankW + 8, 10);
+    // Curved glass specular highlight streaks
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(tx + 9, ty + 8, 8, tankH - 16);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(tx + tankW - 14, ty + 14, 4, tankH - 28);
+
+    // Titanium glass frame + bolted brass endcaps
+    ctx.strokeStyle = bp.phase === 'idle' ? 'rgba(234, 182, 86, 0.55)' : fluidHue.edge;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.roundRect(tx, ty, tankW, tankH, 10);
+    ctx.stroke();
+
+    for (const ey of [ty - 8, ty + tankH - 6]) {
+      const capGrad = ctx.createLinearGradient(tx - 6, ey, tx + tankW + 6, ey);
+      capGrad.addColorStop(0, '#3B2F1E');
+      capGrad.addColorStop(0.5, '#D4A24E');
+      capGrad.addColorStop(1, '#2D2419');
+      ctx.fillStyle = capGrad;
+      ctx.beginPath();
+      ctx.roundRect(tx - 6, ey, tankW + 12, 13, 3);
+      ctx.fill();
+      // Bolts
+      ctx.fillStyle = '#0F172A';
+      for (let bx = tx + 6; bx <= tx + tankW - 6; bx += 22) {
+        ctx.beginPath();
+        ctx.arc(bx, ey + 6.5, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
 
     if (bp.phase !== 'idle') {
       const txt =
@@ -2612,13 +3074,434 @@ export class BaseRenderer {
             : bp.phase === 'opening'
               ? 'OPEN'
               : 'EMERGE';
-      ctx.fillStyle = 'rgba(9, 14, 18, 0.86)';
-      ctx.fillRect(cx - 32, ty + tankH - 26, 64, 18);
-      ctx.fillStyle = '#5EEAD4';
+      ctx.fillStyle = 'rgba(9, 14, 18, 0.88)';
+      ctx.fillRect(cx - 32, ty + tankH - 28, 64, 18);
+      ctx.fillStyle = fluidHue.edge;
       ctx.font = '700 11px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(txt, cx, ty + tankH - 13);
+      ctx.fillText(txt, cx, ty + tankH - 15);
     }
+  }
+
+  private drawThemeParkRides(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    style: ReturnType<typeof getThemeParkStyle>,
+    t: number,
+    powered: boolean,
+    seed: number
+  ): void {
+    ctx.save();
+    const speed = powered ? 1 : 0.12;
+
+    // 1. Twinkling ceiling marquee festoon bulbs across the atrium
+    const bulbCount = 16;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x + 20, y + 26);
+    ctx.quadraticCurveTo(x + w * 0.5, y + 66, x + w - 20, y + 26);
+    ctx.stroke();
+    for (let i = 0; i < bulbCount; i += 1) {
+      const f = i / (bulbCount - 1);
+      const bx = x + 20 + f * (w - 40);
+      const by = y + 26 + 4 * f * (1 - f) * 40;
+      const lit = Math.sin(t * 7 * speed + i * 0.9) > -0.2;
+      ctx.fillStyle = lit ? (i % 2 === 0 ? style.marqueeHex : style.carHex) : 'rgba(255,255,255,0.2)';
+      ctx.beginPath();
+      ctx.arc(bx, by, lit ? 4.2 : 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. Animated Roller Coaster spline with hills, vertical loop-de-loop, supports, and 5-car train!
+    const coasterPoint = (u: number): { px: number; py: number; ang: number } => {
+      // Loop region between u = 0.42 and 0.62
+      if (u >= 0.4 && u <= 0.62 && style.rideMode !== 'baroque_carousel') {
+        const lu = (u - 0.4) / 0.22;
+        const theta = Math.PI * 0.5 - lu * Math.PI * 2;
+        const lcx = x + w * 0.5;
+        const lcy = y + h * 0.48;
+        const lr = Math.min(w * 0.1, h * 0.24);
+        return {
+          px: lcx + Math.cos(theta) * lr,
+          py: lcy + Math.sin(theta) * lr,
+          ang: theta + Math.PI * 0.5,
+        };
+      }
+      const px = x + 28 + u * (w - 56);
+      const hill =
+        Math.sin(u * Math.PI * 3.1 + seed) * (h * 0.18) +
+        Math.cos(u * Math.PI * 5.2) * (h * 0.06);
+      const py = y + h * 0.62 + hill;
+      const py2 =
+        y +
+        h * 0.62 +
+        Math.sin((u + 0.01) * Math.PI * 3.1 + seed) * (h * 0.18) +
+        Math.cos((u + 0.01) * Math.PI * 5.2) * (h * 0.06);
+      return { px, py, ang: Math.atan2(py2 - py, (w - 56) * 0.01) };
+    };
+
+    // Vertical struts
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 2;
+    for (let s = 0.04; s <= 0.96; s += 0.08) {
+      const p = coasterPoint(s);
+      ctx.beginPath();
+      ctx.moveTo(p.px, p.py);
+      ctx.lineTo(p.px, y + h - 8);
+      ctx.stroke();
+    }
+
+    // Track rails
+    ctx.strokeStyle = style.trackHex;
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    const steps = 90;
+    for (let i = 0; i <= steps; i += 1) {
+      const p = coasterPoint(i / steps);
+      if (i === 0) ctx.moveTo(p.px, p.py);
+      else ctx.lineTo(p.px, p.py);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Multi-car illuminated roller coaster train with tiny riders!
+    if (powered) {
+      const headU = ((t * 0.22 + (seed % 10) * 0.11) % 1 + 1) % 1;
+      for (let c = 0; c < 5; c += 1) {
+        const cu = ((headU - c * 0.022) % 1 + 1) % 1;
+        const p = coasterPoint(cu);
+        ctx.save();
+        ctx.translate(p.px, p.py - 5);
+        ctx.rotate(p.ang);
+        ctx.fillStyle = c === 0 ? style.carHex : style.accentHex;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(-10, -7, 20, 11, 3);
+        ctx.fill();
+        ctx.stroke();
+        // Tiny cheering rider silhouette
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.arc(0, -10, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        if (c === 0) {
+          // Headlight cone
+          const beam = ctx.createLinearGradient(10, -2, 60, -2);
+          beam.addColorStop(0, 'rgba(254, 240, 138, 0.72)');
+          beam.addColorStop(1, 'rgba(254, 240, 138, 0)');
+          ctx.fillStyle = beam;
+          ctx.beginPath();
+          ctx.moveTo(10, -4);
+          ctx.lineTo(58, -18);
+          ctx.lineTo(58, 12);
+          ctx.lineTo(10, 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // 3. Rotating Ferris Wheel on the right side with upright swinging gondolas & riders!
+    const fx = x + w * 0.78;
+    const fy = y + h * 0.48;
+    const fr = Math.min(w * 0.14, h * 0.34);
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(fx - fr * 0.58, y + h - 8);
+    ctx.lineTo(fx, fy);
+    ctx.lineTo(fx + fr * 0.58, y + h - 8);
+    ctx.stroke();
+
+    ctx.strokeStyle = style.wheelHex;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(fx, fy, fr * 0.68, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const spokes = 10;
+    for (let i = 0; i < spokes; i += 1) {
+      const ang = (i / spokes) * Math.PI * 2 + t * 0.42 * speed;
+      const gx = fx + Math.cos(ang) * fr;
+      const gy = fy + Math.sin(ang) * fr;
+      ctx.strokeStyle = 'rgba(255,255,255,0.38)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(gx, gy);
+      ctx.stroke();
+
+      // Upright swinging gondola!
+      const sway = Math.sin(t * 2.5 + i) * 0.12;
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.rotate(sway);
+      ctx.fillStyle = i % 2 === 0 ? style.carHex : style.marqueeHex;
+      ctx.beginPath();
+      ctx.roundRect(-7, 2, 14, 11, 4);
+      ctx.fill();
+      // Tiny rider heads inside gondola
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.arc(-2.5, 4, 2.2, 0, Math.PI * 2);
+      ctx.arc(2.5, 4, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(fx, fy, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 4. Secondary Ride on the left side varied by park theme!
+    const lx = x + w * 0.21;
+    const ly = y + h * 0.56;
+    if (style.rideMode === 'eclipse_drop' || style.rideMode === 'mall_coaster' || style.rideMode === 'synthesis_sky') {
+      // Drop Tower with flashing rail & bouncing rider carriage
+      const topY = y + h * 0.14;
+      const botY = y + h - 18;
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(lx - 8, topY, 16, botY - topY);
+      ctx.strokeStyle = style.accentHex;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(lx - 8, topY, 16, botY - topY);
+      const dropPhase = (t * 0.55 * speed) % 1;
+      const frac = dropPhase < 0.65 ? dropPhase / 0.65 : 1 - Math.pow((dropPhase - 0.65) / 0.35, 2);
+      const carY = botY - frac * (botY - topY - 26);
+      ctx.fillStyle = style.carHex;
+      ctx.beginPath();
+      ctx.roundRect(lx - 22, carY, 44, 14, 4);
+      ctx.fill();
+      for (let r = -14; r <= 14; r += 7) {
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.arc(lx + r, carY - 3, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Baroque / Abyssal / Canopy Spinning Carousel with bobbing rides!
+      const cw = 96;
+      ctx.fillStyle = style.wheelHex;
+      ctx.beginPath();
+      ctx.moveTo(lx - cw * 0.55, ly - 32);
+      ctx.lineTo(lx, ly - 64);
+      ctx.lineTo(lx + cw * 0.55, ly - 32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(lx - cw * 0.5, ly + 28, cw, 12);
+      for (let p = 0; p < 5; p += 1) {
+        const ang = (p / 5) * Math.PI * 2 + t * 1.4 * speed;
+        const px = lx + Math.cos(ang) * (cw * 0.38);
+        const bob = Math.sin(ang * 2 + t * 3) * 10;
+        ctx.strokeStyle = '#FDE047';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px, ly - 32);
+        ctx.lineTo(px, ly + 28);
+        ctx.stroke();
+        ctx.fillStyle = p % 2 === 0 ? style.carHex : style.marqueeHex;
+        ctx.beginPath();
+        ctx.ellipse(px, ly + bob, 9, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Floating soap-bubble rides inside the Solaris Abyssal Dome
+    if (style.rideMode === 'abyssal_dome' && powered) {
+      for (let b = 0; b < 8; b += 1) {
+        const bx = x + 60 + ((b * 119 + Math.sin(t * 0.9 + b) * 34) % (w - 120));
+        const by = y + h - 24 - ((t * 28 + b * 67) % (h - 60));
+        ctx.strokeStyle = 'rgba(165, 243, 252, 0.72)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(bx, by, 10 + (b % 3) * 4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawHyperverseOverlay(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    room: PlacedRoom,
+    t: number,
+    powered: boolean
+  ): void {
+    if (!powered) return;
+    const cx = x + w * 0.5;
+    const cy = y + h * 0.48;
+    const glyphs = ['Ω', 'Ψ', 'Φ', 'Λ', 'Δ', 'Θ', 'Σ', 'Π', 'Ξ', 'Γ', 'α', 'β', 'ζ'];
+    ctx.save();
+    // Foaming iridescent bubbles between orbiting mini-multiverses ("multiverse with ADHD")
+    for (let i = 0; i < 6; i += 1) {
+      const ang = t * (0.65 + (i % 3) * 0.25) * (i % 2 === 0 ? 1 : -1) + i * 1.05;
+      const rad = Math.min(w, h) * (0.22 + (i % 3) * 0.08);
+      const gx = cx + Math.cos(ang) * rad * 1.25;
+      const gy = cy + Math.sin(ang) * rad * 0.72;
+      const hue = (t * 140 + i * 60) % 360;
+      // Foaming bridge arc to center
+      ctx.strokeStyle = `hsla(${hue}, 90%, 72%, 0.52)`;
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.quadraticCurveTo(
+        (cx + gx) * 0.5 + Math.sin(t * 7 + i) * 32,
+        (cy + gy) * 0.5 + Math.cos(t * 6 + i) * 24,
+        gx,
+        gy
+      );
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Orbiting mini-universe foam sphere
+      const og = ctx.createRadialGradient(gx, gy, 2, gx, gy, 22);
+      og.addColorStop(0, '#FFFFFF');
+      og.addColorStop(0.45, `hsla(${hue}, 95%, 65%, 0.85)`);
+      og.addColorStop(1, `hsla(${(hue + 80) % 360}, 95%, 55%, 0)`);
+      ctx.fillStyle = og;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Constantly snapping ADHD universal vector arrow!
+      const vAng = Math.floor(t * 3.8 + i * 2.1) * 1.17 + room.specimenSeed;
+      ctx.strokeStyle = `hsl(${(hue + 150) % 360}, 95%, 78%)`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx + Math.cos(vAng) * 32, gy + Math.sin(vAng) * 32);
+      ctx.stroke();
+
+      // Phase-shifting Greek symbol hovering inside the foam orb
+      const gIdx = Math.floor(t * 5 + i * 3) % glyphs.length;
+      ctx.fillStyle = '#0F172A';
+      ctx.font = '700 18px "Cinzel", Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(glyphs[gIdx], gx, gy);
+    }
+    ctx.restore();
+  }
+
+  private drawTitanHomunculus(
+    ctx: CanvasRenderingContext2D,
+    t: number,
+    variant: 'hyper_glyph' | 'baby_baphomet',
+    scale = 1
+  ): void {
+    const glyphs = ['Ω', 'Ψ', 'Φ', 'Λ', 'Δ', 'Θ', 'Σ', 'Π', 'Ξ', 'Γ', 'α', 'β', 'ζ'];
+    const hue = (t * 165) % 360;
+    const primary = `hsl(${hue}, 95%, 66%)`;
+    const secondary = `hsl(${(hue + 140) % 360}, 95%, 70%)`;
+    ctx.save();
+    ctx.scale(scale, scale);
+
+    // Jagged phase-shifting symbolic halo behind the spoiled constant
+    const spikes = 9;
+    ctx.save();
+    ctx.rotate(t * 2.1);
+    ctx.strokeStyle = secondary;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i <= spikes * 2; i += 1) {
+      const a = (i / (spikes * 2)) * Math.PI * 2;
+      const r = i % 2 === 0 ? 22 + Math.sin(t * 11 + i) * 3.5 : 11;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    if (variant === 'baby_baphomet') {
+      // Cute-weird horned baby-beast homunculus silhouette ("baby Baphomet")
+      ctx.fillStyle = `hsl(${(hue + 20) % 360}, 62%, 34%)`;
+      // Tiny flapping wings
+      const wing = Math.sin(t * 9) * 5;
+      ctx.beginPath();
+      ctx.moveTo(-6, -2);
+      ctx.lineTo(-22, -12 + wing);
+      ctx.lineTo(-14, 6);
+      ctx.moveTo(6, -2);
+      ctx.lineTo(22, -12 + wing);
+      ctx.lineTo(14, 6);
+      ctx.fill();
+      // Chubby baby-beast torso & big head
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 9, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = primary;
+      ctx.beginPath();
+      ctx.arc(0, -7, 10, 0, Math.PI * 2);
+      ctx.fill();
+      // Curved goat horns
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-5, -14);
+      ctx.quadraticCurveTo(-15, -26, -6, -28);
+      ctx.moveTo(5, -14);
+      ctx.quadraticCurveTo(15, -26, 6, -28);
+      ctx.stroke();
+      // Glowing mischievous eyes + Greek forehead sigil
+      ctx.fillStyle = '#09090B';
+      ctx.beginPath();
+      ctx.arc(-4, -6, 2.2, 0, Math.PI * 2);
+      ctx.arc(4, -6, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '700 11px "Cinzel", Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(glyphs[Math.floor(t * 4.5) % glyphs.length], 0, -12);
+    } else {
+      // Pure sharp color-changing, phase-shifting Greek symbol Titan!
+      const glitchX = Math.sin(t * 23) > 0.7 ? (Math.random() - 0.5) * 5 : 0;
+      ctx.font = '900 32px "Cinzel", Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = secondary;
+      ctx.fillText(glyphs[Math.floor(t * 5.2 + 1) % glyphs.length], glitchX + 2.5, 1.5);
+      ctx.fillStyle = primary;
+      ctx.fillText(glyphs[Math.floor(t * 5.2) % glyphs.length], glitchX, 0);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.2;
+      ctx.strokeText(glyphs[Math.floor(t * 5.2) % glyphs.length], glitchX, 0);
+    }
+
+    // Foaming multiverse soap bubbles popping around the Titan
+    for (let f = 0; f < 4; f += 1) {
+      const fa = t * 2.2 + f * 1.57;
+      const fx = Math.cos(fa) * (16 + Math.sin(t * 4 + f) * 5);
+      const fy = Math.sin(fa) * 14;
+      ctx.strokeStyle = `hsla(${(hue + f * 75) % 360}, 95%, 80%, 0.75)`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 3 + (f % 2) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   private drawMaglevOverlay(
@@ -4250,8 +5133,17 @@ export class BaseRenderer {
         a.bioVariant === 'helix_loom' ||
         a.bioVariant === 'paradox_prism' ||
         a.bioVariant === 'void_crown' ||
-        a.bioVariant === 'aurora_seraph'
+        a.bioVariant === 'aurora_seraph' ||
+        a.bioVariant === 'hyper_glyph' ||
+        a.bioVariant === 'baby_baphomet'
       ) {
+        if (a.bioVariant === 'hyper_glyph' || a.bioVariant === 'baby_baphomet') {
+          ctx.translate(0, -28 + Math.sin(t * 4.8 + phase * 0.35) * 7);
+          this.drawTitanHomunculus(ctx, t, a.bioVariant, 1.05);
+          ctx.restore();
+          ctx.restore();
+          return;
+        }
         // Sparkling animated universal cosmic morphs (L3–L10!)
         ctx.translate(0, -28 + Math.sin(t * 3.4 + phase * 0.25) * 6);
         const glowColor = a.accentColor || '#38BDF8';
@@ -4602,6 +5494,10 @@ export class BaseRenderer {
       ctx.ellipse(-3.8, -46, 2.8, 4.2, -0.28, 0, Math.PI * 2);
       ctx.ellipse(3.8, -46, 2.8, 4.2, 0.28, 0, Math.PI * 2);
       ctx.fill();
+    } else if (a.species === 'titan_homunculus') {
+      // Spoiled-constant Greek Titan / horned Baby Baphomet homunculus
+      ctx.translate(0, -28 + Math.sin(t * 5.2 + phase * 0.4) * 7);
+      this.drawTitanHomunculus(ctx, t, Math.floor(t * 0.4 + phase) % 2 === 0 ? 'baby_baphomet' : 'hyper_glyph', 1.1);
     } else {
       // Reptilian & Haute Inner Earth Noble
       const isNoble = a.species === 'noble';

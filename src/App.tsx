@@ -98,6 +98,7 @@ const DIM_MARKET_ROOM_TYPES = new Set<RoomType>([
   'd3_fate_orrery',
   'd3_mirror_labyrinth',
   'd3_universe_exchange',
+  'd3_hyperverse_bazaar',
   'd3_stargate_bazaar',
 ]);
 
@@ -125,6 +126,7 @@ const T3_PRINT_SPECIES: Array<{ id: SpeciesType; label: string; cost: number }> 
   { id: 'living_scroll', label: 'Scrol', cost: 6400 },
   { id: 'living_star', label: 'LStar', cost: 6800 },
   { id: 'synthesis_being', label: 'Sync', cost: 8500 },
+  { id: 'titan_homunculus', label: 'Titan', cost: 9200 },
 ];
 
 const ALL_PRINT_VARIANTS: Array<{ id: AlienVariant; label: string }> = [
@@ -148,6 +150,8 @@ const ALL_PRINT_VARIANTS: Array<{ id: AlienVariant; label: string }> = [
   { id: 'paradox_prism', label: 'Prism' },
   { id: 'void_crown', label: 'Crown' },
   { id: 'aurora_seraph', label: 'Serph' },
+  { id: 'hyper_glyph', label: 'Glyph' },
+  { id: 'baby_baphomet', label: 'Bapho' },
 ];
 
 function getCategoryIcon(category: RoomCategory) {
@@ -231,6 +235,8 @@ function getRoomIcon(type: RoomType) {
       return <FlaskConical className="w-4 h-4" />;
     case 'ie_med_bay':
     case 'd3_mri_suite':
+    case 'd3_biomed_foundry':
+    case 'd3_titan_nursery':
     case 'd3_bci_eeg_lab':
     case 'd3_maid_pavilion':
     case 'd3_lobotomy_clinic':
@@ -289,6 +295,7 @@ function getRoomIcon(type: RoomType) {
     case 'ie_cryo_vault':
     case 'd3_dim_market':
     case 'd3_universe_exchange':
+    case 'd3_hyperverse_bazaar':
     case 'd3_theme_park':
     case 'd3_paradox_theater':
       return <Sparkles className="w-4 h-4" />;

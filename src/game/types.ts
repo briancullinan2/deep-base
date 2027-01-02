@@ -25,7 +25,8 @@ export type SpeciesType =
   | 'living_river'
   | 'living_scroll'
   | 'living_star'
-  | 'synthesis_being';
+  | 'synthesis_being'
+  | 'titan_homunculus';
 
 export type RoomType =
   // Tier 1: Earth Surface / MIB Underground Base
@@ -112,7 +113,10 @@ export type RoomType =
   | 'd3_foam_reactor'
   | 'd3_vampiric_antimatter'
   | 'd3_kythera_forge'
-  | 'd3_dyson_kythera';
+  | 'd3_dyson_kythera'
+  | 'd3_biomed_foundry'
+  | 'd3_hyperverse_bazaar'
+  | 'd3_titan_nursery';
 
 export type AlienVariant =
   | 'standard'
@@ -136,7 +140,9 @@ export type AlienVariant =
   | 'helix_loom'
   | 'paradox_prism'
   | 'void_crown'
-  | 'aurora_seraph';
+  | 'aurora_seraph'
+  | 'hyper_glyph'
+  | 'baby_baphomet';
 
 export type SupplyKey =
   | 'food'
@@ -145,7 +151,10 @@ export type SupplyKey =
   | 'serums'
   | 'crystals'
   | 'exotics'
-  | 'coolant';
+  | 'coolant'
+  | 'elixirs'
+  | 'hyper_foam'
+  | 'titans_tears';
 
 export const SUPPLY_KEYS: SupplyKey[] = [
   'food',
@@ -155,6 +164,9 @@ export const SUPPLY_KEYS: SupplyKey[] = [
   'crystals',
   'exotics',
   'coolant',
+  'elixirs',
+  'hyper_foam',
+  'titans_tears',
 ];
 
 export interface SupplyProductDef {
@@ -238,6 +250,36 @@ export const SUPPLY_CATALOG: Record<SupplyKey, SupplyProductDef> = {
     accentHex: '#2DD4BF',
     producedByHint: 'Utilities, Aqueous Basin, Foam & Antimatter Cores',
     neededByHint: 'Transit Hubs, Spaceports, Chaos Reactor, Foam Pods',
+  },
+  elixirs: {
+    key: 'elixirs',
+    label: 'Xeno-Elixirs',
+    tier2Label: 'Limb-Regen Sap',
+    tier3Label: 'Chrysalis Gel',
+    basePrice: 112,
+    accentHex: '#22D3EE',
+    producedByHint: 'Cryo-Tank Bio-Suite, MRI Suite, Runic Loom',
+    neededByHint: 'Titan Nursery, Lobotomy Bay, MAID Lotus Suite',
+  },
+  hyper_foam: {
+    key: 'hyper_foam',
+    label: 'Hyper-Foam',
+    tier2Label: 'Quantum Spume',
+    tier3Label: 'ADHD Hyper-Verse',
+    basePrice: 245,
+    accentHex: '#E879F9',
+    producedByHint: 'Hyper-Verse Bazaar, Foam Reactor, Universe Exchange',
+    neededByHint: 'Titan Nursery, Stargate Bazaar, Paradox Stage',
+  },
+  titans_tears: {
+    key: 'titans_tears',
+    label: 'Constant Ichor',
+    tier2Label: 'Phase Amber',
+    tier3Label: 'Titan Tears',
+    basePrice: 310,
+    accentHex: '#FACC15',
+    producedByHint: 'Titan Nursery, Dyson-Kythera, Ophanim Sanctum',
+    neededByHint: 'Hyper-Verse Bazaar, Fate Orrery, Eclipse Theater',
   },
 };
 
@@ -800,6 +842,151 @@ export const SEED_ART = {
   solarSailShip: '/assets/aistudio/watermarked_img_86435561274792427-92375ed2d0a60a23_70a64326.png',
   clockworkForge: '/assets/aistudio/watermarked_img_15464799333759102-28536b2dd7189e7f_a53c5a14.jpg',
 };
+
+export const EXTRA_ART = {
+  parkMallOfCosmos: '/src/assets/images/theme_park_mall_of_cosmos_1798879624436.jpg',
+  parkAbyssalSolaris: '/src/assets/images/theme_park_abyssal_solaris_1798879625966.jpg',
+  parkBaroqueSurreal: '/src/assets/images/theme_park_baroque_surreal_1798879626497.jpg',
+  parkEclipseVoid: '/src/assets/images/theme_park_eclipse_void_1798879626568.jpg',
+  hyperverseBazaar: '/src/assets/images/hyperverse_bazaar_empty_1798879627692.jpg',
+  biomedCryoTankSuite: '/src/assets/images/biomed_cryo_tank_suite_1798879626263.jpg',
+};
+
+export interface ThemeParkStyle {
+  imagePath: string;
+  parkName: string;
+  shortName: string;
+  plateLabel: string;
+  accentHex: string;
+  trackHex: string;
+  carHex: string;
+  wheelHex: string;
+  marqueeHex: string;
+  rideMode: 'mall_coaster' | 'abyssal_dome' | 'baroque_carousel' | 'eclipse_drop' | 'pastel_mirage' | 'synthesis_sky';
+}
+
+export function getThemeParkStyle(tier: BaseTier, isTheater = false): ThemeParkStyle {
+  if (isTheater && tier <= 7 && tier !== 4) {
+    return {
+      imagePath: tier === 5 || tier === 6 ? EXTRA_ART.parkBaroqueSurreal : EXTRA_ART.parkMallOfCosmos,
+      parkName: tier === 6 ? 'Logos Paradox Amphitheater' : 'Dalí & Baroque Paradox Amphitheater',
+      shortName: 'Paradox Stage',
+      plateLabel: 'PARADOX STAGE',
+      accentHex: '#FB923C',
+      trackHex: '#F59E0B',
+      carHex: '#38BDF8',
+      wheelHex: '#FDE047',
+      marqueeHex: '#F472B6',
+      rideMode: 'baroque_carousel',
+    };
+  }
+  switch (tier) {
+    case 3:
+      return {
+        imagePath: EXTRA_ART.parkMallOfCosmos,
+        parkName: 'Space Mall of the Cosmos',
+        shortName: 'Space Mall',
+        plateLabel: 'SPACE MALL PARK',
+        accentHex: '#F472B6',
+        trackHex: '#38BDF8',
+        carHex: '#FDE047',
+        wheelHex: '#F472B6',
+        marqueeHex: '#22D3EE',
+        rideMode: 'mall_coaster',
+      };
+    case 4:
+      return {
+        imagePath: EXTRA_ART.parkAbyssalSolaris,
+        parkName: 'Solaris Abyssal Ocean Dome',
+        shortName: 'Abyssal Park',
+        plateLabel: 'SOLARIS DOME',
+        accentHex: '#2DD4BF',
+        trackHex: '#5EEAD4',
+        carHex: '#F472B6',
+        wheelHex: '#38BDF8',
+        marqueeHex: '#A5F3FC',
+        rideMode: 'abyssal_dome',
+      };
+    case 5:
+      return {
+        imagePath: EXTRA_ART.parkBaroqueSurreal,
+        parkName: 'Kardashev Gilded Orrery Carnival',
+        shortName: 'Orrery Park',
+        plateLabel: 'GILDED CARNIVAL',
+        accentHex: '#FBBF24',
+        trackHex: '#FDE047',
+        carHex: '#FB7185',
+        wheelHex: '#F59E0B',
+        marqueeHex: '#FEF08A',
+        rideMode: 'baroque_carousel',
+      };
+    case 6:
+      return {
+        imagePath: EXTRA_ART.parkMallOfCosmos,
+        parkName: 'Hyper-Vector Coaster Mall',
+        shortName: 'Vector Mall',
+        plateLabel: 'VECTOR MALL',
+        accentHex: '#A78BFA',
+        trackHex: '#818CF8',
+        carHex: '#34D399',
+        wheelHex: '#C084FC',
+        marqueeHex: '#38BDF8',
+        rideMode: 'mall_coaster',
+      };
+    case 7:
+      return {
+        imagePath: TIER3_ART.themeParkMed,
+        parkName: 'Canopy Mirage Amusement Park',
+        shortName: 'Canopy Park',
+        plateLabel: 'CANOPY PARK',
+        accentHex: '#4ADE80',
+        trackHex: '#86EFAC',
+        carHex: '#FBBF24',
+        wheelHex: '#2DD4BF',
+        marqueeHex: '#F472B6',
+        rideMode: 'pastel_mirage',
+      };
+    case 8:
+      return {
+        imagePath: EXTRA_ART.parkBaroqueSurreal,
+        parkName: 'Dalí & Moroccan Paradox Carnival',
+        shortName: 'Paradox Park',
+        plateLabel: 'PARADOX CARNIVAL',
+        accentHex: '#F472B6',
+        trackHex: '#FBBF24',
+        carHex: '#2DD4BF',
+        wheelHex: '#F472B6',
+        marqueeHex: '#FDE047',
+        rideMode: 'baroque_carousel',
+      };
+    case 9:
+      return {
+        imagePath: EXTRA_ART.parkEclipseVoid,
+        parkName: 'Erebus Eclipse Void Coaster',
+        shortName: 'Eclipse Park',
+        plateLabel: 'ECLIPSE COASTER',
+        accentHex: '#F43F5E',
+        trackHex: '#FB7185',
+        carHex: '#FDE047',
+        wheelHex: '#E11D48',
+        marqueeHex: '#C084FC',
+        rideMode: 'eclipse_drop',
+      };
+    default:
+      return {
+        imagePath: EXTRA_ART.parkEclipseVoid,
+        parkName: 'Twin-Arc Celestial Mall & Coaster',
+        shortName: 'Twin-Arc Park',
+        plateLabel: 'TWIN-ARC PARK',
+        accentHex: '#FDE047',
+        trackHex: '#38BDF8',
+        carHex: '#FDE047',
+        wheelHex: '#E879F9',
+        marqueeHex: '#FFFFFF',
+        rideMode: 'synthesis_sky',
+      };
+  }
+}
 
 export interface DimensionRealm {
   id: number;
@@ -2809,8 +2996,8 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     description: 'Pastel-coral baroque alien amusement park with anti-gravity carousels, nebula Ferris rings & joy surges.',
     outputSummary: '3-Floor · +++Happiness · +++++LX',
     accentHex: '#F472B6',
-    imagePath: TIER3_ART.themeParkMed,
-    placedPlatePath: TIER3_ART.themeParkMed,
+    imagePath: EXTRA_ART.parkMallOfCosmos,
+    placedPlatePath: EXTRA_ART.parkMallOfCosmos,
   },
   d3_paradox_theater: {
     type: 'd3_paradox_theater',
@@ -2838,8 +3025,8 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     description: 'Surreal rotating orrery stage performing impossible plays for visiting gods, fungi, rivers, and shoppers.',
     outputSummary: '2-Floor · ++++Entertainment LX',
     accentHex: '#FB923C',
-    imagePath: TIER3_ART.themeParkMed,
-    placedPlatePath: TIER3_ART.themeParkMed,
+    imagePath: EXTRA_ART.parkBaroqueSurreal,
+    placedPlatePath: EXTRA_ART.parkBaroqueSurreal,
   },
   d3_singularity_core: {
     type: 'd3_singularity_core',
@@ -3160,6 +3347,93 @@ export const ROOM_CATALOG: Record<RoomType, RoomDefinition> = {
     imagePath: SEED_ART.clockworkForge,
     placedPlatePath: SEED_ART.clockworkForge,
   },
+  d3_biomed_foundry: {
+    type: 'd3_biomed_foundry',
+    tier: 3,
+    name: 'Cryo-Tank Bio-Med Foundry',
+    shortName: 'Bio-Med Tanks',
+    plateLabel: 'BIOMED TANKS',
+    category: 'neuro_med',
+    width: 14,
+    height: 2,
+    cost: 42000,
+    upkeepPerDay: 980,
+    powerDraw: 58,
+    incomePerVisit: 6900,
+    rpPerCycle: 28,
+    lodgingCap: 6,
+    rationCap: 0,
+    utilityCap: 85,
+    coverCap: 25,
+    capacity: 18,
+    unlockRp: 10,
+    minFloor: 1,
+    maxFloor: 20,
+    preferredSpecies: ['aqueous', 'foam_hominoid', 'mycelian', 'tall_white', 'titan_homunculus'],
+    description: 'Curved brass-capped stasis biotanks with live DNA readouts, robotic laser arms, limb-regen serums, and bio-printer bays.',
+    outputSummary: '2-Floor · Xeno-Elixirs · Prints Morphs',
+    accentHex: '#22D3EE',
+    imagePath: EXTRA_ART.biomedCryoTankSuite,
+    placedPlatePath: EXTRA_ART.biomedCryoTankSuite,
+  },
+  d3_hyperverse_bazaar: {
+    type: 'd3_hyperverse_bazaar',
+    tier: 3,
+    name: 'Hyper-Verse ADHD Bazaar',
+    shortName: 'Hyper-Verse',
+    plateLabel: 'HYPER-VERSE',
+    category: 'market',
+    width: 16,
+    height: 3,
+    cost: 78000,
+    upkeepPerDay: 1420,
+    powerDraw: 92,
+    incomePerVisit: 13800,
+    rpPerCycle: 52,
+    lodgingCap: 0,
+    rationCap: 10,
+    utilityCap: 35,
+    coverCap: 40,
+    capacity: 24,
+    unlockRp: 18,
+    minFloor: 2,
+    maxFloor: 18,
+    preferredSpecies: ['titan_homunculus', 'star_weird', 'geometric_archon', 'synthesis_being'],
+    description: 'A multiverse with ADHD—constantly flipping universal vectors, spawning foaming pocket realities, and retailing bottled Hyper-Verses.',
+    outputSummary: '3-Floor · Sells Hyper-Verses · +++++LX',
+    accentHex: '#E879F9',
+    imagePath: EXTRA_ART.hyperverseBazaar,
+    placedPlatePath: EXTRA_ART.hyperverseBazaar,
+  },
+  d3_titan_nursery: {
+    type: 'd3_titan_nursery',
+    tier: 3,
+    name: 'Titan Homunculus Nursery',
+    shortName: 'Titan Nursery',
+    plateLabel: 'TITAN NURSERY',
+    category: 'neuro_med',
+    width: 14,
+    height: 2,
+    cost: 64000,
+    upkeepPerDay: 1180,
+    powerDraw: 76,
+    incomePerVisit: 11400,
+    rpPerCycle: 44,
+    lodgingCap: 18,
+    rationCap: 18,
+    utilityCap: 45,
+    coverCap: 20,
+    capacity: 18,
+    unlockRp: 16,
+    minFloor: 2,
+    maxFloor: 20,
+    preferredSpecies: ['titan_homunculus', 'demon_scribe', 'ophanim', 'foam_hominoid'],
+    description: 'Reinforced nursery catering to "spoiled constant" Greek Titans—foaming baby-beast homunculi and baby Baphomet sprites.',
+    outputSummary: '2-Floor · Constant Ichor · Prints Titans',
+    accentHex: '#FACC15',
+    imagePath: EXTRA_ART.biomedCryoTankSuite,
+    placedPlatePath: EXTRA_ART.biomedCryoTankSuite,
+  },
 };
 
 export const TIER1_BUILDABLE_ORDER: RoomType[] = [
@@ -3225,6 +3499,7 @@ export const TIER3_BUILDABLE_ORDER: RoomType[] = [
   'd3_mirror_labyrinth',
   'd3_portal_gate',
   'd3_universe_exchange',
+  'd3_hyperverse_bazaar',
   'd3_stargate_bazaar',
   'd3_esoteric_archive',
   'd3_aqueous_habitat',
@@ -3234,6 +3509,8 @@ export const TIER3_BUILDABLE_ORDER: RoomType[] = [
   'd3_sun_garden_cafe',
   'd3_foam_quarters',
   'd3_celestial_banquet',
+  'd3_biomed_foundry',
+  'd3_titan_nursery',
   'd3_mri_suite',
   'd3_bci_eeg_lab',
   'd3_maid_pavilion',
@@ -3396,7 +3673,17 @@ export function getThemedRoomDef(type: RoomType, tier: BaseTier): RoomDefinition
   let shortName = base.shortName;
   let plateLabel = base.plateLabel;
   let accentHex = base.accentHex;
-  if (tier === 4 && type === 'd3_dim_market') { name = 'Solaris Ocean Exchange'; shortName = 'Ocean Market'; plateLabel = 'OCEAN MARKET'; }
+  let imagePath = base.imagePath;
+  let placedPlatePath = base.placedPlatePath;
+  if (type === 'd3_theme_park' || type === 'd3_paradox_theater') {
+    const style = getThemeParkStyle(tier, type === 'd3_paradox_theater');
+    name = style.parkName;
+    shortName = style.shortName;
+    plateLabel = style.plateLabel;
+    accentHex = style.accentHex;
+    imagePath = style.imagePath;
+    placedPlatePath = style.imagePath;
+  } else if (tier === 4 && type === 'd3_dim_market') { name = 'Solaris Ocean Exchange'; shortName = 'Ocean Market'; plateLabel = 'OCEAN MARKET'; }
   else if (tier === 5 && type === 'd3_universe_exchange') { name = 'Religious Fate Singularity'; shortName = 'Fate Market'; plateLabel = 'FATE MARKET'; }
   else if (tier === 5 && type === 'd3_dyson_kythera') { name = 'Kardashev V Planck Engine'; shortName = 'K-V Planck'; plateLabel = 'K-V PLANCK'; }
   else if (tier === 6 && type === 'd3_portal_gate') { name = 'Time-Spider Wormhole Gate'; shortName = 'Wormhole Gate'; plateLabel = 'WORMHOLE'; }
@@ -3428,6 +3715,8 @@ export function getThemedRoomDef(type: RoomType, tier: BaseTier): RoomDefinition
     shortName,
     plateLabel,
     accentHex,
+    imagePath,
+    placedPlatePath,
     maxFloor: dynamicMaxFloor,
     cost: Math.round((base.cost * costMult) / 100) * 100,
     upkeepPerDay: Math.round((base.upkeepPerDay * costMult * 0.85) / 10) * 10,
@@ -3752,6 +4041,24 @@ export const WIKI_ARTICLES: Partial<Record<RoomType, WikiArticle>> = {
     alienTwist: 'Giant magma-lit clockwork gears hammer singularity cores into exotic spacecraft alloys.',
     wikiTitle: 'Magnetohydrodynamics', wikiUrl: 'https://en.wikipedia.org/wiki/Magnetohydrodynamics',
   },
+  d3_biomed_foundry: {
+    roomType: 'd3_biomed_foundry', title: 'Bioreactors & Regenerative Cryonics', field: 'Biomedical Engineering',
+    theorySummary: 'Curved sterile bioreactors regulate fluid shear, oxygen tension, and optical sensors to grow tissues and preserve complex organisms.',
+    alienTwist: 'Dual brass-capped stasis tanks monitor DNA helices and robotic laser scalpels while dispensing xeno-elixirs.',
+    wikiTitle: 'Bioreactor', wikiUrl: 'https://en.wikipedia.org/wiki/Bioreactor',
+  },
+  d3_hyperverse_bazaar: {
+    roomType: 'd3_hyperverse_bazaar', title: 'Multiverse Foam & Chaotic Vector Fields', field: 'Speculative Cosmology',
+    theorySummary: 'In eternal inflation and quantum foam models, bubbling pocket universes nucleate continuously with divergent physical constants.',
+    alienTwist: 'A hyper-verse behaves like a multiverse with ADHD—constantly flipping vector axes and foaming new realities for sale.',
+    wikiTitle: 'Multiverse', wikiUrl: 'https://en.wikipedia.org/wiki/Multiverse',
+  },
+  d3_titan_nursery: {
+    roomType: 'd3_titan_nursery', title: 'Homunculus Alchemy & Mythic Constants', field: 'History of Science & Myth',
+    theorySummary: 'Classical mythology framed fundamental cosmic forces as unruly Titans, while alchemical treatises imagined miniature living homunculi.',
+    alienTwist: 'Spoiled-constant Titans phase-shift through Greek glyphs and horned baby-beast silhouettes while sipping Constant Ichor.',
+    wikiTitle: 'Homunculus', wikiUrl: 'https://en.wikipedia.org/wiki/Homunculus',
+  },
 };
 
 export function getWikiArticle(roomType: RoomType): WikiArticle {
@@ -3987,6 +4294,7 @@ export interface Agent {
   visitsRemaining: number;
   accentColor: string;
   sizeScale?: number; // L3+: 0.75x to 2.8x natural model scale variation
+  walkSpeed?: number; // Individualized walking pace multiplier per species & agent
 }
 
 export interface SceneryActor {
@@ -4007,7 +4315,8 @@ export interface SceneryActor {
     | 'living_river'
     | 'living_scroll'
     | 'living_star'
-    | 'synthesis_being';
+    | 'synthesis_being'
+    | 'titan_homunculus';
   pauseTimer: number;
 }
 
@@ -4119,6 +4428,9 @@ export interface BaseSupplies {
   crystals: number;
   exotics: number;
   coolant: number;
+  elixirs: number;
+  hyper_foam: number;
+  titans_tears: number;
   pairedCouples: number;
   pairProgress: number;
 }
